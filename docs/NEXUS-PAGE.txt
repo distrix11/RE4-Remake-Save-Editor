@@ -44,7 +44,7 @@ Edit your save in a clean local window: it runs on your PC and never sends your 
 [*][b]Money[/b]: Pesetas and Spinel.
 [*][b]Attaché case[/b]: add, copy and delete items (about 220 in the catalogue, grenades and eggs included), set gems in the sockets of treasures, change counts, ammo and durability, delete equipped weapons, the [b]case size[/b] and the [b]case look[/b] (Silver, Black, Leather, Gold, Classic).
 [*][b]Case view[/b]: your case lying down like in the game, with an original 3D-rendered icon for every item and weapon. Drag items to move them, rotate them (R), or press [b]Sort[/b] to tidy the case. Click an item to edit everything about it, right-click it for a menu, right-click an empty place to add an item or a weapon right there.
-[*][b]Add weapons[/b]: [b]Add weapon...[/b] puts a new weapon into your case (28 for the main campaign, 13 for Separate Ways), or copies one from another of your slots of the same campaign, and shows whether it fits. Not all new weapons are tested yet, and the game deletes bonus or DLC weapons you have not unlocked.
+[*][b]Add weapons[/b]: [b]Add weapon...[/b] puts a new weapon into your case (28 for the main campaign, 13 for Separate Ways), or copies one from another of your slots of the same campaign, and shows whether it fits. Every weapon of the list was checked in the game; the game deletes bonus or DLC weapons you have not unlocked.
 [*][b]Weapon upgrades[/b]: levels 0-4 set with steps like at the Merchant, [b]Full upgrade[/b] and [b]Upgrade all weapons[/b], and a switch for the exclusive upgrade.
 [*][b]Storage[/b]: move weapons (with the attachments fitted to them) and attachments between it and the case, upgrade weapons there, put a new weapon straight into it when the case is full.
 [*][b]Quick buttons[/b]: [b]Repair knives[/b] and [b]Fill ammo stacks[/b].
@@ -75,8 +75,8 @@ This package needs [url=https://nodejs.org]Node.js[/url] 20 or newer, installed 
 
 [size=5][b]Good to know[/b][/size]
 [list]
-[*]Item sizes in the case are estimates; a few items may look slightly different in the game.
-[*]Weapon upgrade levels are limited to 0-4. A few weapons are not in the list of new weapons (Minecart Red9, Krauser's Bow, the Kitchen Knife of Separate Ways). The game deletes bonus or DLC weapons you have not unlocked.
+[*]Item sizes in the case are taken from real layouts and checked in the game; a few rare items (for example the large Black Bass) are not checked yet.
+[*]Weapon upgrade levels go from 0 to 4, as in the game (every fully upgraded weapon has 4 in each upgrade). A few weapons are not in the list of new weapons (Minecart Red9, Krauser's Bow, the Kitchen Knife of Separate Ways). The game deletes bonus or DLC weapons you have not unlocked.
 [*]Checked in the game on one game version. After a game patch the editor can disable structural edits and tells you why.
 [*]Windows and the Steam version only.
 [*]The package is plain JavaScript you can read, with no executables. One antivirus engine out of ~60 on VirusTotal shows a generic script heuristic for the start script (a false positive); the [url=https://github.com/distrix11/RE4-Remake-Save-Editor]full source is on GitHub[/url].
