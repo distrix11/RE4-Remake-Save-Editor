@@ -190,11 +190,13 @@ function drawCase3D(holder, inv) {
       if (!fits3(sel, sel.slot.x, sel.slot.y, nfp)) { toast('The rotated item does not fit here', 'err'); return; }
       return structural('move', { inv: inv.index, idx: sel.idx, x: sel.slot.x, y: sel.slot.y, dir: nd }, 'Item rotated');
     };
-    let fu = null;
+    let fu = null, ru = null;
     if (sel.upg) {
       fu = document.createElement('button'); fu.className = 'sm'; fu.innerHTML = ic('tools') + 'Full upgrade'; fu.title = 'Every normal upgrade of this weapon to the maximum (4)';
       fu.onclick = () => structural('upgrade-all', { inv: inv.index, idx: sel.idx, level: 4 }, 'Weapon fully upgraded');
-      bar.append(fu);
+      ru = document.createElement('button'); ru.className = 'sm'; ru.innerHTML = ic('undo') + 'Reset upgrades'; ru.title = 'Every upgrade back to zero, including the exclusive one';
+      ru.onclick = () => structural('upgrade-all', { inv: inv.index, idx: sel.idx, level: 0 }, 'Upgrades reset');
+      bar.append(fu, ru);
     }
     const key = inv.index + ':' + sel.idx;
     const ub = sel.upg ? document.createElement('button') : null;
@@ -208,7 +210,7 @@ function drawCase3D(holder, inv) {
     del.onclick = async () => { if (await confirmDelete(sel, nm)) { ui.sel = null; return structural('remove', { inv: inv.index, idx: sel.idx }, 'Removed'); } };
     bar.append(Object.assign(document.createElement('span'), { className: 'sp' }), rot, ...(ub ? [ub] : []), ...(sb ? [sb] : []), dup, del);
     caseKeys.cur.rotate = rot.onclick; caseKeys.cur.remove = del.onclick;
-    caseKeys.cur.menu = [rot, fu, ub, sb, dup, del].filter(Boolean); // the right-click menu offers the same buttons
+    caseKeys.cur.menu = [rot, fu, ru, ub, sb, dup, del].filter(Boolean); // the right-click menu offers the same buttons
     rot.title = 'Key: R'; del.title = 'Key: Delete';
     bar.append(Object.assign(document.createElement('div'), { className: 'dim', textContent: 'Keys: R rotate · Delete remove · arrows move (past items in the way) · Esc deselect · Ctrl+Z undo', style: 'flex-basis:100%;font-size:12px' }));
   } else bar.innerHTML = '<span class="dim">Click an item to edit it; drag it to move it; right-click for a menu or, on an empty place, to add an item or a weapon there.</span>';

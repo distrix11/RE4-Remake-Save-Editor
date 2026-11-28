@@ -642,8 +642,12 @@ function sortCase(S, invIdx) {
 // the effect fields of that entry, so they are all written together with _NowLevel; only an entry that is all zero falls back to the defaults.
 // The level of some upgrades is kept in other fields than usual (seen on weapons the game upgraded itself). A weapon at level 0 has none
 // of them set yet, so the editor must know them: writing the usual field instead makes the game reset all upgrades of that weapon.
-const RELOAD_NUM = new Set(['275638656', '275475456', '278217856']); // Handcannon, SR M1903, SR M1903 of Separate Ways
-const PUMP_RAPID = new Set(['275475456', '278217856']);              // both SR M1903 also have a bolt-action fire rate
+// Seen in saves where the game itself bought the upgrades: Handcannon, both SR M1903, Broken Butterfly, Riot Gun, Striker, Skull Shaker
+// and Bolt Thrower keep the reload level in _ReloadNumLevel. The W-870 and the Sawed-off W-870 of Separate Ways are not seen yet: they are
+// pump-action shotguns like the Riot Gun, so they are given the same field.
+const RELOAD_NUM = new Set(['275638656', '275475456', '278217856', '275635456', '274997056', '274998656', '278037056', '275795456', '274995456', '278195456']);
+// a second fire-rate field: both SR M1903, Skull Shaker and Bolt Thrower (seen); not the Riot Gun or the Striker
+const PUMP_RAPID = new Set(['275475456', '278217856', '278037056', '275795456']);
 function effectFields(S, c) {
   return c.f.filter(([name, id]) => /Level$/.test(name) && name !== '_NowLevel' && S.parsed.nodes[id] && S.parsed.nodes[id].k === 'v' && Number(readValue(S.buf, S.parsed.nodes[id])) !== 0).map(([name]) => name);
 }
