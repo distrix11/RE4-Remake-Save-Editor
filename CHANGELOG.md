@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased (for 1.0.1)
+- **Fixed**: upgrading the Rifle SR M1903 of Separate Ways had no effect: the game reset all its upgrades (issue #1). Its reload and fire-rate levels are kept in other fields than usual, as for the M1903 of the main game; the editor now writes those, and corrects a weapon an older version wrote wrongly.
+
 ## 1.0.0
 - **Stable release**: every feature of the pre-releases was checked in the game, from start to end (the checklist is in docs/TESTING.md).
 - **Merchant requests**: all 26 names are confirmed.

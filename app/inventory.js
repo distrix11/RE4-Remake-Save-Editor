@@ -640,8 +640,10 @@ function sortCase(S, invIdx) {
 // Weapon upgrade levels. Every normal upgrade category entry holds a _NowLevel plus the effect fields it drives (which fields differ by weapon:
 // e.g. the Handcannon and the SR M1903 reload through _ReloadNumLevel, other guns through _ReloadSpeedRateLevel). The fields that are non-zero now are
 // the effect fields of that entry, so they are all written together with _NowLevel; only an entry that is all zero falls back to the defaults.
-const RELOAD_NUM = new Set(['275638656', '275475456']); // Handcannon, SR M1903
-const PUMP_RAPID = new Set(['275475456']);               // SR M1903 also has a bolt-action fire rate
+// The level of some upgrades is kept in other fields than usual (seen on weapons the game upgraded itself). A weapon at level 0 has none
+// of them set yet, so the editor must know them: writing the usual field instead makes the game reset all upgrades of that weapon.
+const RELOAD_NUM = new Set(['275638656', '275475456', '278217856']); // Handcannon, SR M1903, SR M1903 of Separate Ways
+const PUMP_RAPID = new Set(['275475456', '278217856']);              // both SR M1903 also have a bolt-action fire rate
 function effectFields(S, c) {
   return c.f.filter(([name, id]) => /Level$/.test(name) && name !== '_NowLevel' && S.parsed.nodes[id] && S.parsed.nodes[id].k === 'v' && Number(readValue(S.buf, S.parsed.nodes[id])) !== 0).map(([name]) => name);
 }
@@ -665,11 +667,10 @@ function writeLevel(S, w, key, level) {
     const c = S.parsed.nodes[cid]; const catN = F(S, c, u.catField);
     if (!catN || readValue(S.buf, catN) !== u.cat) continue;
     let fields = effectFields(S, c);
-    if (!fields.length) {
-      fields = [...u.fields];
-      if (key === 'reload' && RELOAD_NUM.has(w.wid)) fields = ['_ReloadNumLevel'];
-      if (key === 'rapid' && PUMP_RAPID.has(w.wid)) fields.push('_PumpActionRapidSpeedLevel');
-    }
+    // the weapons whose fields are known always get exactly those (an older write may have set the usual field instead: it is cleared)
+    const known = key === 'reload' && RELOAD_NUM.has(w.wid) ? ['_ReloadNumLevel'] : key === 'rapid' && PUMP_RAPID.has(w.wid) ? ['_RapidSpeedLevel', '_PumpActionRapidSpeedLevel'] : null;
+    if (known) { for (const fld of fields) if (!known.includes(fld)) { const n = F(S, c, fld); if (n) writeValue(S.buf, n, '0'); } fields = known; }
+    else if (!fields.length) fields = [...u.fields];
     for (const fld of [...fields, '_NowLevel']) { const n = F(S, c, fld); if (n) writeValue(S.buf, n, String(level)); }
     done++;
   }
