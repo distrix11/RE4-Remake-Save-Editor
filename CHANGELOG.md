@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased (for 1.0.1)
+## 1.0.1
+- **Fixed: weapon upgrades that did not stick.** For the Rifle SR M1903 of Separate Ways, the Broken Butterfly, the Riot Gun, the Striker, the Skull Shaker, the Bolt Thrower and the W-870s the game reset every upgrade after an edit. Their levels are now written where the game keeps them (checked in the game), and a weapon written by 1.0.0 is repaired the next time it is upgraded.
+- **Reset upgrades** in the Case view: in the bar of the selected weapon and in its right-click menu.
+
+### Details
 - **Fixed**: the same for the **Broken Butterfly**, **Riot Gun**, **Striker**, **Skull Shaker** and **Bolt Thrower** (checked in saves where the game bought the upgrades), and for the **W-870** and the **Sawed-off W-870** (pump-action shotguns like the Riot Gun): their reload level, and for some the fire rate, is kept in other fields, so the game reset their upgrades.
 - **Reset upgrades** in the Case view too: in the bar of the selected weapon and in its right-click menu.
 - **Fixed**: upgrading the Rifle SR M1903 of Separate Ways had no effect: the game reset all its upgrades (issue #1). Its reload and fire-rate levels are kept in other fields than usual, as for the M1903 of the main game; the editor now writes those, and corrects a weapon an older version wrote wrongly.

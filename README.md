@@ -15,7 +15,7 @@ It runs on your own computer, opens in your browser or its own window and never 
 > [!NOTE]
 > Version 1.0: every feature was checked in the game (see `docs/TESTING.md`). Please report what you find.
 
-**New in 1.0:** the first stable release: everything checked in the game, all merchant requests named, item sizes checked, new pictures for the rocket launchers, the Killer7 and the Chicago Sweeper. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.0.0)
+**New in 1.0.1:** a fix for weapon upgrades that the game reset (the M1903 of Separate Ways, the Broken Butterfly, the shotguns and the Bolt Thrower) and **Reset upgrades** in the Case view. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.0.1)
 
 ## Features
 
