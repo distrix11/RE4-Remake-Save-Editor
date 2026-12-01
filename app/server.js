@@ -267,11 +267,21 @@ function allBackups() {
   }
   return out.sort((x, y) => y.when - x.when);
 }
+// Reads a save that comes from the disk. If its layout is not understood somewhere (a damaged file, or a game update that changed the
+// format), the parser's message ("resync failed @0x...", "unknown class ...") means nothing to a player: say what happened and what to do,
+// and keep the technical part for the diagnostics.
+function readSave(buf, name) {
+  try { return parse(buf); } catch (e) {
+    const err = new Error(`${name ? name + ': ' : ''}this save could not be read: its layout is not understood at one place (a damaged file, or a game update that changed the format). Nothing was changed. Please report it with Settings > Copy diagnostics. (Details: ${e.message})`);
+    console.error('could not read ' + (name || 'a save') + ': ' + e.message);
+    throw err;
+  }
+}
 async function restoreFrom(name, srcPath, force) {
   if (!force && await gameRunning()) return { running: true };
   // validate: it must decrypt with this account and parse
   const plain = await unpackFile(name, srcPath);
-  parse(plain);
+  readSave(plain, name);
   const dest = path.join(cfg.saveDir, name);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '_before-restore';
   const bk = path.join(BACKUPS, stamp);
@@ -309,7 +319,7 @@ async function copySlot(from, to, force) {
   if (!force && await gameRunning()) return { running: true };
   const S0 = sessions.get(from);
   const plain = S0 && S0.dirty ? Buffer.from(S0.buf) : await unpackCached(from);
-  const parsed = parse(plain);
+  const parsed = readSave(plain, from);
   retargetSlot(plain, parsed, Number(SLOT_RE.exec(to)[1]));
   parse(plain); // sanity
   const packed = await packBuffer(to, plain);
@@ -469,14 +479,14 @@ const routes = {
   'GET /api/config': async () => ({ version: VERSION, advancedAccepted: cfg.advancedAccepted === true, noSaveDir: !cfg.saveDir, files: fileList(), catalog: INV.CATALOG, categories: INV.CATEGORIES, questInfo: QUEST_INFO }),
   'POST /api/summary': async (b) => {
     if (!/Slot.bin$/.test(b.name || '') || !SAVE_RE.test(b.name)) throw new Error('Invalid file name');
-    const S = { buf: await unpackCached(b.name) }; S.parsed = parse(S.buf);
+    const S = { buf: await unpackCached(b.name) }; S.parsed = readSave(S.buf, b.name);
     const ov = INV.overview(S);
     return { ptas: ov.ptas && ov.ptas.value, playTime: ov.playTime && ov.playTime.value, saveCount: ov.saveCount && ov.saveCount.value, difficulty: ov.difficulty && ov.difficulty.value, difficultyName: ov.difficultyName, slotInfo: ov.slotInfo, caseSkin: ov.caseSkin, case: miniCase(S) };
   },
   'POST /api/open': async (b) => {
     if (!SAVE_RE.test(b.name || '')) throw new Error('Invalid file name');
     const buf = await unpackCached(b.name);
-    const parsed = parse(buf);
+    const parsed = readSave(buf, b.name);
     const S = { name: b.name, buf, orig: Buffer.from(buf), parsed, dirty: false, edits: {}, undo: [] };
     S.warnings = /Slot\.bin$/.test(b.name) ? formatWarnings(S) : [];
     S.stamp = diskStamp(b.name);
@@ -526,10 +536,10 @@ const routes = {
     for (const n of S.parsed.nodes) {
       if (((n.n && n.n.toLowerCase().includes(q)) || (n.c && n.c.toLowerCase().includes(q))) && n.p >= 0) {
         out.push({ id: n.id, parent: n.p, name: n.n, kind: n.k, cls: n.c, value: n.k === 'v' ? readValue(S.buf, n) : undefined });
-        if (out.length >= 150) break;
+        if (out.length >= 150) return { results: out, more: true };
       }
     }
-    return { results: out };
+    return { results: out, more: false };
   },
   // "Add … here" of the Case view: the new item goes to the clicked cell when it fits there
   // (caseCount and placed are used by add and add-weapon)
@@ -559,7 +569,7 @@ const routes = {
     if (b.lib) { const r = INV.addWeaponFromLibrary(S, String(b.lib), isSeparateWaysSlot(b.name)); S.dirty = true; return { ...r, ...placed(S, n, b.at), ...fresh(S) }; }
     if (!SAVE_RE.test(b.from || '') || !/Slot\.bin$/.test(b.from) || b.from === b.name) throw new Error('Invalid source slot');
     if (isSeparateWaysSlot(b.from) !== isSeparateWaysSlot(b.name)) throw new Error('The game removes weapons of the other campaign (Separate Ways and the main game do not share weapons), so this copy would be lost. Take the weapon from a slot of the same campaign.');
-    const buf = await unpackCached(b.from); const src = { name: b.from, buf, parsed: parse(buf) };
+    const buf = await unpackCached(b.from); const src = { name: b.from, buf, parsed: readSave(buf, b.from) };
     const r = INV.addWeaponFrom(S, src, Number(b.idx)); S.dirty = true; return { ...r, ...placed(S, n, b.at), ...fresh(S) };
   },
   'POST /api/to-storage': async (b) => { const S = need(b.name); guard(S); const r = INV.caseToStorage(S, Number(b.idx)); S.dirty = true; return { ...r, ...fresh(S) }; },
@@ -574,7 +584,7 @@ const routes = {
     if (target === 'game' && !b.force && await gameRunning()) return { running: true };
     if (target === 'game' && !b.forceChanged && changedOnDisk(S)) return { changed: true };
     // sanity: the edited buffer must still parse and keep its length
-    parse(S.buf);
+    try { parse(S.buf); } catch (e) { throw new Error('The edited slot does not read back correctly, so nothing was written. Undo the last change and try again, or report it with Settings > Copy diagnostics. (Details: ' + e.message + ')'); }
     const packed = await packBuffer(b.name, S.buf);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     if (target === 'game') {

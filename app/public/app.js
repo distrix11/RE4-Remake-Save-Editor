@@ -615,6 +615,7 @@ async function showSearch(out, q) {
     t.append(tr);
   }
   out.append(t);
+  if (r.more) { const n = document.createElement('p'); n.className = 'note'; n.textContent = 'Only the first 150 results are shown. Type more of the name to narrow the search.'; out.append(n); }
   if (!r.results.length) out.innerHTML = '<div class="empty">Nothing found</div>';
 }
 async function showNode(out, id) {

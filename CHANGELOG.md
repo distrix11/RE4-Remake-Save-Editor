@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- A save that cannot be read (a damaged file, or a game update that changed the format) now gives a clear message with what to do, instead of "resync failed"; a failed check before a write says that nothing was written.
+- The search of the Advanced tab says when only the first 150 results are shown.
+
 ## 1.0.1
 - **Fixed: weapon upgrades that did not stick.** For the Rifle SR M1903 of Separate Ways, the Broken Butterfly, the Riot Gun, the Striker, the Skull Shaker, the Bolt Thrower and the W-870s the game reset every upgrade after an edit. Their levels are now written where the game keeps them (checked in the game), and a weapon written by 1.0.0 is repaired the next time it is upgraded.
 - **Reset upgrades** in the Case view: in the bar of the selected weapon and in its right-click menu.
