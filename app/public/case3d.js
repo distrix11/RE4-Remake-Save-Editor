@@ -116,7 +116,7 @@ function drawCase3D(holder, inv) {
     if (art.svg && art.turn) inner = `<div class="turned" style="width:${bh - 4}px;height:${bw - 4}px">${art.svg}</div>`;
     else if (art.svg) inner = art.svg;
     else inner = `<span class="fallback">${ic(it.cat || 'box')}</span>`;
-    el.innerHTML = '<div class="in">' + inner + (it.count && Number(it.count.value) > 1 ? '<span class="cn">' + it.count.value + '</span>' : '') + '</div>';
+    el.innerHTML = '<div class="in">' + inner + (it.quick ? '<span class="qk" title="Quick slot ' + it.quick + '">' + it.quick + '</span>' : '') + (it.count && Number(it.count.value) > 1 ? '<span class="cn">' + it.count.value + '</span>' : '') + '</div>';
     if (it.cat !== 'weapon' && art.svg) turnToFit(el.querySelector('.in'), bw, bh); // weapons are handled above (art.turn)
     // right click: select the item and show its actions next to the mouse
     el.oncontextmenu = (e) => {
@@ -183,6 +183,17 @@ function drawCase3D(holder, inv) {
     for (const [k, label] of [['count', 'Count'], ['ammo', 'Ammo'], ['durability', 'Durability']]) {
       if (!show[k] || !sel[k]) continue;
       const l = document.createElement('label'); l.className = 'f'; l.style.width = '110px'; l.innerHTML = '<span>' + label + '</span>'; l.append(field(sel[k], { width: '100%' })); bar.append(l);
+    }
+    // the quick slot (keys 1-8): weapons and grenades, not knives (they have their own key)
+    if (inv.index === 0 && sel.cls === 'WeaponItem' && !/Knife/.test(sel.name || '') && !(sel.upg || []).some((u) => u.key === 'dura')) {
+      const l = document.createElement('label'); l.className = 'f'; l.style.width = '150px'; l.innerHTML = '<span>Quick slot</span>';
+      const qs = document.createElement('select'); qs.style.width = '100%';
+      const on = {}; for (const x of inv.items) if (x.quick) on[x.quick] = itemName(x) || 'Item #' + x.itemId.value;
+      qs.innerHTML = '<option value="0">— none —</option>' + [1, 2, 3, 4, 5, 6, 7, 8].map((k) => '<option value="' + k + '">' + k + (on[k] && k !== sel.quick ? ' (now ' + esc(on[k]) + ')' : '') + '</option>').join('');
+      qs.value = String(sel.quick || 0);
+      qs.title = 'The key 1-8 of this weapon in the game. What is on that key now moves off it.';
+      qs.onchange = () => structural('quick-slot', { idx: sel.idx, key: Number(qs.value) }, qs.value === '0' ? 'Quick slot cleared' : nm + ' is on quick slot ' + qs.value);
+      l.append(qs); bar.append(l);
     }
     const rot = document.createElement('button'); rot.className = 'sm'; rot.innerHTML = ic('rotate') + 'Rotate';
     rot.onclick = () => {

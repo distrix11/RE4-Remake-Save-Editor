@@ -572,6 +572,7 @@ const routes = {
     const buf = await unpackCached(b.from); const src = { name: b.from, buf, parsed: readSave(buf, b.from) };
     const r = INV.addWeaponFrom(S, src, Number(b.idx)); S.dirty = true; return { ...r, ...placed(S, n, b.at), ...fresh(S) };
   },
+  'POST /api/quick-slot': async (b) => { const S = need(b.name); guard(S); const r = INV.setQuickSlot(S, Number(b.idx), Number(b.key)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/to-storage': async (b) => { const S = need(b.name); guard(S); const r = INV.caseToStorage(S, Number(b.idx)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/from-storage': async (b) => { const S = need(b.name); guard(S); const r = INV.storageToCase(S, Number(b.idx)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/lib-to-storage': async (b) => { const S = need(b.name); guard(S); const r = INV.libraryToStorage(S, String(b.lib), isSeparateWaysSlot(b.name)); S.dirty = true; return { ...r, ...fresh(S) }; },
@@ -610,7 +611,7 @@ function placed(S, n, at) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {};
   return INV.placeNewAt(S, n, at) ? { placedAt: true } : { placedAt: false };
 }
-const UNDOABLE = new Set(['set', 'add', 'remove', 'dup', 'move', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'repair-knives', 'fill-stacks', 'upgrade-weapons', 'gem', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
+const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'repair-knives', 'fill-stacks', 'upgrade-weapons', 'gem', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
 const UNDO_STEPS = 30;
 async function withUndo(key, body) {
   const S = UNDOABLE.has(key) ? sessions.get(body.name) : null;

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Quick slots** (keys 1-8): the Case view shows the quick slot of each weapon in its corner, as the game does, and the selected weapon or grenade can be put on a quick slot (or taken off it). What was on that key moves off it. Mapped from saves where the game had all eight set, for Leon and Ada.
 - A save that cannot be read (a damaged file, or a game update that changed the format) now gives a clear message with what to do, instead of "resync failed"; a failed check before a write says that nothing was written.
 - The search of the Advanced tab says when only the first 150 results are shown.
 

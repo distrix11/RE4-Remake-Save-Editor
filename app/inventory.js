@@ -132,6 +132,7 @@ function model(S) {
     const size = F(S, inv, 'InventorySize');
     const sz = size ? scalar(S, F(S, size, 'CurrInventorySize')) : null;
     const grid = sz ? CASE_DIMS[sz.value] || null : null;
+    if (index === 0) { const q = quickSlots(S); for (const it of items) for (const [k, g] of Object.entries(q)) if (it.guid === g) it.quick = Number(k); } // its key 1-8
     return { index, kind: inv.c.split('.').pop(), size: sz, grid, sizes: sz ? Object.entries(CASE_DIMS).map(([level, [w, h]]) => ({ level: Number(level), w, h })) : null, hasSlots: items.some((i) => i.slot), items };
   });
 }
@@ -745,6 +746,42 @@ function freeQuickSlots(S, guid) {
     S.buf.fill(0, g.off, g.off + 16); writeValue(S.buf, F(S, o, 'ItemId'), '-1'); writeValue(S.buf, F(S, o, 'ItemCount'), '4294967295');
   }
 }
+// Quick slots 1-8 (keys 1-8 on PC, the two pages of the d-pad on a pad). Each is a record of ShortcutInfos with a fixed ShortcutType and
+// Direction; seen in saves where the game itself had all eight set (Leon and Ada alike). Record 4 (type 0, direction 4) is not on a key,
+// record 9 (EquipType 1) is the knife's.
+const QUICK_KEYS = { 1: [0, 3], 2: [0, 0], 3: [0, 2], 4: [0, 1], 5: [2, 3], 6: [2, 0], 7: [2, 2], 8: [2, 1] }; // key -> [ShortcutType, Direction]
+function quickRecords(S) {
+  const inv = inventories(S)[0]; const sc = inv && F(S, inv, 'ShortcutInfos'); if (!sc || !sc.items) return {};
+  const out = {};
+  for (const id of sc.items) {
+    const o = S.parsed.nodes[id]; const v = (k) => { const n = F(S, o, k); return n ? Number(readValue(S.buf, n)) : null; };
+    if (v('EquipType') !== 0) continue;
+    for (const [key, [t, d]] of Object.entries(QUICK_KEYS)) if (v('ShortcutType') === t && v('Direction') === d) out[key] = o;
+  }
+  return out;
+}
+// key -> GUID (hex) of the item on it, for the model
+function quickSlots(S) {
+  const out = {};
+  for (const [key, o] of Object.entries(quickRecords(S))) { const g = F(S, o, 'ID'); const h = g && g.sz === 16 ? S.buf.subarray(g.off, g.off + 16).toString('hex') : ''; if (h && !/^0+$/.test(h)) out[key] = h; }
+  return out;
+}
+// Put the weapon or grenade idx of the case on quick slot key (1-8), or take it off every quick slot (key 0). What was on that key before
+// is taken off it, and the item leaves the key it had, as in the game (one key per item).
+function setQuickSlot(S, idx, key) {
+  const it = model(S)[0] && model(S)[0].items[idx]; if (!it) throw new Error('No such item');
+  if (it.cls !== 'WeaponItem') throw new Error('Only weapons and grenades can be put on a quick slot');
+  if (/Knife/.test(it.name || '') || (it.upg || []).some((u) => u.key === 'dura')) throw new Error('Knives are used with their own key, not with a quick slot');
+  const guid = guidOf(S, caseEntry(S, idx)); if (!guid) throw new Error('This item has no ID');
+  const recs = quickRecords(S); if (!Object.keys(recs).length) throw new Error('This slot has no quick slots');
+  const clear = (o) => { const g = F(S, o, 'ID'); S.buf.fill(0, g.off, g.off + 16); writeValue(S.buf, F(S, o, 'ItemId'), '-1'); writeValue(S.buf, F(S, o, 'ItemCount'), '4294967295'); };
+  for (const o of Object.values(recs)) { const g = F(S, o, 'ID'); if (S.buf.subarray(g.off, g.off + 16).equals(guid)) clear(o); }
+  key = Number(key); if (!key) return { ok: true, key: 0 };
+  const o = recs[key]; if (!o) throw new Error('No such quick slot');
+  const g = F(S, o, 'ID'); guid.copy(S.buf, g.off);
+  writeValue(S.buf, F(S, o, 'ItemId'), String(it.itemId.value)); writeValue(S.buf, F(S, o, 'ItemCount'), '1');
+  return { ok: true, key };
+}
 // a weapon of the case goes into the storage (the same item: upgrades, ammo, its GUID)
 // What the game lets the player put into the storage: weapons (not grenades or eggs) and weapon attachments. Other things are
 // refused by the game (checked in the game); a few the game itself puts there (bonus first aid sprays) are left as they are.
@@ -906,6 +943,7 @@ function describeChanges(S, origBuf, questName) {
       if (o.slot && n.slot && (o.slot.x !== n.slot.x || o.slot.y !== n.slot.y)) parts.push(`cell ${o.slot.x},${o.slot.y} → ${n.slot.x},${n.slot.y}`);
       if (o.dir !== n.dir) parts.push('rotated');
       if (o.upg && n.upg) for (const u of n.upg) { const ou = o.upg.find((x) => x.key === u.key); if (ou && String(ou.level.value) !== String(u.level.value)) parts.push(`${u.label.toLowerCase()} ${ou.level.value} → ${u.level.value}`); }
+      if ((o.quick || 0) !== (n.quick || 0)) parts.push(`quick slot ${o.quick || 'none'} → ${n.quick || 'none'}`);
       if (parts.length) out.push({ icon: 'save', text: `${label(n)}: ${parts.join(', ')}` });
     }
   });
@@ -1047,6 +1085,7 @@ function weaponStatus(S) {
 }
 
 module.exports = {
+  quickSlots, setQuickSlot,
   STORAGE_ONLY,
   placeNewAt,
   gameStats, rangeStats, weaponStatus,

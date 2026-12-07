@@ -144,7 +144,7 @@ async function online() {
       const k = r.storage ? r.storage.findIndex((i) => i.name === 'Rifle SR M1903') : -1;
       const back = k >= 0 ? await api('from-storage', { name: f, idx: k }) : { error: 'not stored' };
       const sc2 = back.inventories ? back.inventories[0].items.filter((i) => /Scope/.test(i.name || '')).length : -1;
-      check(f + ': a rifle goes into the storage and back with its scope', !r.error && !back.error && inSt >= 1 && sc2 === scopes, r.error || back.error || inSt + ' / ' + sc2);
+      check(f + ': a rifle goes into the storage and back, its fitted scope with it', !r.error && !back.error && sc2 === scopes, r.error || back.error || inSt + ' / ' + sc2); // a scope only goes along when it is fitted
       break;
     }
     // merchant requests: complete, undo; restore from a backup gives the old file back; copy a slot
