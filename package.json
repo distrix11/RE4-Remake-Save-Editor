@@ -1,6 +1,6 @@
 {
   "name": "re4-remake-save-editor",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Unofficial local save editor for Resident Evil 4 (2023, Steam)",
   "private": true,
   "license": "MIT",

@@ -11,7 +11,7 @@ TAGS (suggestions)
 save editor, utility, inventory, attache case, money, pesetas, weapon upgrades, backup, tool
 
 VERSION
-1.0.1
+1.0.2
 
 SHORT SUMMARY (max ~350 characters)
 Unofficial local save editor for Resident Evil 4 (2023) on Steam: add weapons, change money, edit and sort your attaché case with drag and drop, upgrade weapons, change case size and look, with automatic backups. Runs on your PC, sends nothing anywhere.
@@ -20,7 +20,7 @@ REQUIREMENTS FIELD
 Windows 10/11, Steam version of Resident Evil 4 (2023), Node.js 20 or newer (LTS). No .NET needed.
 
 FILE
-RE4SaveEditor-1.0.1-nexus.zip  (main file)
+RE4SaveEditor-1.0.2-nexus.zip  (main file)
 File description: Script-only package. Install Node.js LTS once, extract the zip, double-click Start RE4 Save Editor.js.
 
 ==========================================================================================
@@ -43,7 +43,7 @@ Edit your save in a clean local window: it runs on your PC and never sends your 
 [list]
 [*][b]Money[/b]: Pesetas and Spinel.
 [*][b]Attaché case[/b]: add, copy and delete items (about 220 in the catalogue, grenades and eggs included), set gems in the sockets of treasures, change counts, ammo and durability, delete equipped weapons, the [b]case size[/b] and the [b]case look[/b] (Silver, Black, Leather, Gold, Classic).
-[*][b]Case view[/b]: your case lying down like in the game, with an original 3D-rendered icon for every item and weapon. Drag items to move them, rotate them (R), or press [b]Sort[/b] to tidy the case. Click an item to edit everything about it, right-click it for a menu, right-click an empty place to add an item or a weapon right there.
+[*][b]Case view[/b]: your case lying down like in the game, with an original 3D-rendered icon for every item and weapon. Drag items to move them, rotate them (R), or press [b]Sort[/b] to tidy the case. Click an item to edit everything about it, right-click it for a menu, right-click an empty place to add an item or a weapon right there. Choose the [b]quick slot[/b] (keys 1-8) of a weapon or grenade; the key of every weapon is shown in its corner, as in the game.
 [*][b]Add weapons[/b]: [b]Add weapon...[/b] puts a new weapon into your case (28 for the main campaign, 13 for Separate Ways), or copies one from another of your slots of the same campaign, and shows whether it fits. Every weapon of the list was checked in the game; the game deletes bonus or DLC weapons you have not unlocked.
 [*][b]Weapon upgrades[/b]: levels 0-4 set with steps like at the Merchant, [b]Full upgrade[/b], [b]Reset upgrades[/b] and [b]Upgrade all weapons[/b], and a switch for the exclusive upgrade. Every weapon gets its levels where the game keeps them.
 [*][b]Storage[/b]: move weapons (with the attachments fitted to them) and attachments between it and the case, upgrade weapons there, put a new weapon straight into it when the case is full.
@@ -96,7 +96,8 @@ This package needs [url=https://nodejs.org]Node.js[/url] 20 or newer, installed 
 [size=2][i]Unofficial fan tool, not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. The package contains no game assets.[/i][/size]
 
 ==========================================================================================
-CHANGELOG ENTRY FOR THE FILE (version 1.0.1)
+CHANGELOG ENTRY FOR THE FILE (version 1.0.2)
 ==========================================================================================
-- Fixed: weapon upgrades that did not stick. For the Rifle SR M1903 of Separate Ways, the Broken Butterfly, the Riot Gun, the Striker, the Skull Shaker, the Bolt Thrower and the W-870s the game reset every upgrade after an edit. Their levels are now written where the game keeps them (checked in the game), and a weapon written by 1.0.0 is repaired the next time it is upgraded.
-- Reset upgrades in the Case view: in the bar of the selected weapon and in its right-click menu.
+- Quick slots (keys 1-8): the Case view shows the quick slot of each weapon in its corner, as the game does; choose the quick slot of the selected weapon or grenade, or take it off.
+- A save that cannot be read now says so clearly, with what to do.
+- The search of the Advanced tab says when only the first 150 results are shown.

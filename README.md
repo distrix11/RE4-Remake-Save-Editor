@@ -15,7 +15,7 @@ It runs on your own computer, opens in your browser or its own window and never 
 > [!NOTE]
 > Version 1.0: every feature was checked in the game (see `docs/TESTING.md`). Please report what you find.
 
-**New in 1.0.1:** a fix for weapon upgrades that the game reset (the M1903 of Separate Ways, the Broken Butterfly, the shotguns and the Bolt Thrower) and **Reset upgrades** in the Case view. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.0.1)
+**New in 1.0.2:** **quick slots** (keys 1-8) in the Case view: see the key of every weapon and choose it for the selected weapon or grenade. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.0.2)
 
 ## Features
 
@@ -35,7 +35,7 @@ It runs on your own computer, opens in your browser or its own window and never 
   The first time the editor runs it keeps a protected copy of every slot. If a game update changes the save layout,
   adding, moving and removing items is disabled and a banner explains why.
 - <img src="icons/items/herb_green.png" height="26" align="top"> **Case view**: a pale-green theme in the spirit of the original game and a static perspective view of your attaché case with 3D-rendered item icons.
-  The case takes the look (Silver, Black, Leather, Gold, Classic) of the skin selected in your save. Every catalogue item has its own icon (original 3D models, weapons included, rendered by `scripts/icon-render`); you can add your own pictures for any item in `icons/user/<item id>.png`. Items are moved by dragging them in the Case view. A click on an item shows everything about it (count, ammo, durability, upgrades, gem sockets, To storage), a right click opens a menu of its actions, and a right click on an empty place offers **Add item here…** and **Add weapon here…**. For the selected item R rotates (its picture turns too), Delete removes, the arrows move and Esc deselects.
+  The case takes the look (Silver, Black, Leather, Gold, Classic) of the skin selected in your save. Every catalogue item has its own icon (original 3D models, weapons included, rendered by `scripts/icon-render`); you can add your own pictures for any item in `icons/user/<item id>.png`. Items are moved by dragging them in the Case view. A click on an item shows everything about it (count, ammo, durability, upgrades, gem sockets, To storage), a right click opens a menu of its actions, and a right click on an empty place offers **Add item here…** and **Add weapon here…**. The selected weapon or grenade can be put on a **quick slot** (keys 1-8); the key of every weapon is shown in its corner, as in the game. For the selected item R rotates (its picture turns too), Delete removes, the arrows move and Esc deselects.
 - <img src="icons/items/crown.png" height="26" align="top"> **Motion**: a start screen, the attaché case opens, items slide and settle into their cells, soft transitions between tabs and windows. If animation effects are turned off in Windows, choose Settings > Animations > On to see them.
 - <img src="icons/items/compass.png" height="26" align="top"> **Updates and About**: the first start of a new version shows what changed (**What's new**, also in the **?** dialog); once a day (can be turned off in the **?** dialog) the editor asks GitHub for the latest release number and offers to open the download page. Nothing is downloaded or installed automatically, and no personal data is sent.
 - <img src="icons/items/cog.png" height="26" align="top"> **Advanced**: a raw tree view of every field in the save file with search.
