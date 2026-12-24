@@ -2,11 +2,56 @@
 // real firearms they are named after. Each is drawn in a box of w x h case cells, 100 units per cell, x to the right
 // (muzzle), y down - the same as sketching on the case grid. makeGuns(THREE) returns { name: { w, h, build() } }.
 export function makeGuns(THREE) {
-  const M = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
-  const metal = M(0x4a5158, 0.75, 0.36), metalDark = M(0x2b3035, 0.7, 0.42), bright = M(0xb9c0c6, 0.95, 0.26), black = M(0x1a1d20, 0.35, 0.5),
-    poly = M(0x33383d, 0.15, 0.58), polyDark = M(0x23272b, 0.1, 0.65), wood = M(0x7d4a27, 0.05, 0.5), woodDark = M(0x4a2a17, 0.05, 0.55),
-    grey = M(0xa3b0b7, 0.12, 0.52), greyDark = M(0x67727a, 0.15, 0.55), camo = M(0x7a7344, 0.1, 0.6), camoDark = M(0x45432a, 0.1, 0.65),
-    red = M(0xc4362c, 0.1, 0.45), brass = M(0xc99a45, 0.85, 0.32);
+  const makeTex = (draw, rep = 0.7) => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    draw(c.getContext('2d'), 256, 256);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  // subtle machined brushed gunmetal, oiled walnut grain, and matte tactical polymer micro-stipple
+  const brushed = (base, streak, alpha = 0.14) => makeTex((x, w, h) => {
+    x.fillStyle = base; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 420; i++) {
+      const y = (i * 37) % h, lum = (i % 2 ? 255 : 0);
+      x.fillStyle = `rgba(${lum},${lum},${lum},${(alpha * (0.35 + ((i * 19) % 10) / 14)).toFixed(3)})`;
+      x.fillRect(0, y, w, 1 + (i % 2));
+    }
+    x.fillStyle = streak; x.fillRect(0, 0, w, 2);
+  }, 0.55);
+  const woodTex = (c1, c2, c3) => makeTex((x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, c1); g.addColorStop(0.5, c2); g.addColorStop(1, c1);
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      x.strokeStyle = i % 3 ? c3 : 'rgba(255,220,175,0.08)';
+      x.lineWidth = 1 + (i % 3); x.beginPath();
+      const y0 = (i / 70) * h;
+      for (let px = 0; px <= w; px += 16) {
+        const py = y0 + Math.sin(px * 0.045 + i * 0.7) * 5 + Math.cos(px * 0.02 - i) * 3;
+        if (px === 0) x.moveTo(px, py); else x.lineTo(px, py);
+      }
+      x.stroke();
+    }
+  }, 0.45);
+  const stippleTex = (base) => makeTex((x, w, h) => {
+    x.fillStyle = base; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1600; i++) {
+      const px = (i * 73) % w, py = (i * 131 + Math.floor(i / 4) * 17) % h;
+      x.fillStyle = i % 2 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.09)';
+      x.fillRect(px, py, 2, 2);
+    }
+  }, 1.2);
+  const M = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, envMapIntensity: metalness > 0.5 ? 1.35 : 1.0, ...extra });
+  const metal = M(0xffffff, 0.86, 0.28, { map: brushed('#5f6873', 'rgba(255,255,255,0.08)', 0.12) }),
+    metalDark = M(0xffffff, 0.82, 0.33, { map: brushed('#3a4149', 'rgba(255,255,255,0.06)', 0.1) }),
+    bright = M(0xffffff, 0.96, 0.2, { map: brushed('#cbd3da', 'rgba(255,255,255,0.16)', 0.1), envMapIntensity: 1.55 }),
+    black = M(0xffffff, 0.44, 0.42, { map: stippleTex('#24282e') }),
+    poly = M(0xffffff, 0.16, 0.5, { map: stippleTex('#3c424a') }),
+    polyDark = M(0xffffff, 0.14, 0.56, { map: stippleTex('#292e34') }),
+    wood = M(0xffffff, 0.06, 0.42, { map: woodTex('#8a522b', '#6d3e1e', 'rgba(38,18,6,0.28)') }),
+    woodDark = M(0xffffff, 0.06, 0.46, { map: woodTex('#57321b', '#3f2211', 'rgba(20,9,3,0.34)') }),
+    grey = M(0xffffff, 0.18, 0.46, { map: stippleTex('#aebbc2') }),
+    greyDark = M(0xffffff, 0.22, 0.48, { map: stippleTex('#6f7b84') }),
+    camo = M(0x7d7648, 0.12, 0.56), camoDark = M(0x4a482e, 0.12, 0.6),
+    red = M(0xc8322a, 0.12, 0.4), brass = M(0xd6a64c, 0.88, 0.26, { envMapIntensity: 1.45 });
 
   const S = 0.01; // 100 units = one cell
   function kit(g, W, H) {

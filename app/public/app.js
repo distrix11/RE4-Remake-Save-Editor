@@ -2,14 +2,15 @@
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 let cfg = null, cur = null, data = null, tab = 'money';
-const ui = { inv: 0, q: '', cat: 'all', sort: 'game', dir: 1, view: 'list', sel: null, upg: {} };
-const DIRTY_ROUTES = new Set(['quick-slot', 'to-storage', 'from-storage', 'lib-to-storage', 'gem', 'set', 'add', 'remove', 'dup', 'move', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete']); // repair-knives and fill-stacks report "dirty" only when they change something
+const ui = { inv: 0, q: '', cat: 'all', sort: 'game', dir: 1, view: 'list', sel: null, upg: {}, questFilter: 'all' };
+const DIRTY_ROUTES = new Set(['quick-slot', 'to-storage', 'from-storage', 'lib-to-storage', 'gem', 'gems', 'set', 'add', 'remove', 'dup', 'move', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete']); // repair-knives and fill-stacks report "dirty" only when they change something
 const LS = 'RE4_item_names';
 const userNames = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } })();
 const summaries = {};
+let pendingSet = Promise.resolve();
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const fmt = (n) => Number(n).toLocaleString('en-US');
+const fmt = (n) => Number(n).toLocaleString(I18N.locale());
 const fmtSize = (n) => { n = Number(n) || 0; return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB'; };
 async function api(path, body) {
   const r = await fetch('/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -17,7 +18,9 @@ async function api(path, body) {
   if (j.error) throw new Error(j.error);
   if (DIRTY_ROUTES.has(path) && data) { data.dirty = true; updateDirty(); }
   if ((path === 'repair-knives' || path === 'fill-stacks' || path === 'upgrade-weapons') && j.changed && data) data.dirty = true;
-  if (j.undo !== undefined && data) { data.undo = j.undo; updateDirty(); }
+  if (j.undo !== undefined && data) data.undo = j.undo;
+  if (j.redo !== undefined && data) data.redo = j.redo;
+  if ((j.undo !== undefined || j.redo !== undefined) && data) updateDirty();
   return j;
 }
 let tt;
@@ -33,12 +36,18 @@ const catName = (c) => (c && cfg.categories[c]) || 'Other';
 
 function setButtons() { const on = !!(data && cur); $('#bMore').disabled = !on; for (const id of ['bRevert', 'bRestore', 'bOut', 'bGame']) $('#' + id).disabled = !on;
   $('#bCopy').disabled = !(on && /^data\d{3}Slot\.bin$/.test(cur)); updateDirty(); }
-// ---- undo (button and Ctrl+Z); a text field keeps its own Ctrl+Z
+// ---- undo / redo (buttons and Ctrl+Z / Ctrl+Y); a text field keeps its own Ctrl+Z
 let undoBusy = false;
 async function undo() {
   if (undoBusy || !data || !cur || !data.undo) return;
   undoBusy = true;
-  try { const r = await api('undo', { name: cur }); applyFresh(r); ui.sel = null; setButtons(); render(); toast(r.nothing ? 'Nothing to undo' : 'Last change taken back' + (r.undo ? ' (' + r.undo + ' more)' : ''), 'ok'); }
+  try { const r = await api('undo', { name: cur }); applyFresh(r); ui.sel = null; setButtons(); render(); toast(r.nothing ? t('toastNothingUndo') : t('toastUndone') + (r.undo ? ' (' + r.undo + ')' : ''), 'ok'); }
+  catch (e) { toast(e.message, 'err'); } finally { undoBusy = false; }
+}
+async function redo() {
+  if (undoBusy || !data || !cur || !data.redo) return;
+  undoBusy = true;
+  try { const r = await api('redo', { name: cur }); applyFresh(r); ui.sel = null; setButtons(); render(); toast(r.nothing ? t('toastNothingRedo') : t('toastRedone') + (r.redo ? ' (' + r.redo + ')' : ''), 'ok'); }
   catch (e) { toast(e.message, 'err'); } finally { undoBusy = false; }
 }
 // ---- questions in the editor's own window (instead of the plain Windows box)
@@ -57,17 +66,53 @@ function ask({ title, text, buttons }) {
     (f.querySelector('button.pri') || f.lastChild).focus();
   });
 }
-const sure = (title, text, ok, o = {}) => ask({ title, text, buttons: [{ id: 'no', label: o.cancel || 'Cancel' }, { id: 'yes', label: ok, kind: o.danger ? 'pri danger-pri' : 'pri' }] }).then((v) => v === 'yes');
+function askPrompt({ title, text, value, ok }) {
+  return new Promise((done) => {
+    const m = document.createElement('div'); m.className = 'modal on ask';
+    const d = document.createElement('div'); d.className = 'dlg'; d.style.width = 'min(480px,100%)';
+    d.innerHTML = '<header><h3 style="margin:0">' + esc(title || '') + '</h3></header><div class="body"><p style="margin:0 0 10px;line-height:1.45">' + esc(text || '') + '</p></div>';
+    const inp = document.createElement('input'); inp.value = value || ''; d.querySelector('.body').append(inp);
+    const f = document.createElement('footer'); f.append(Object.assign(document.createElement('span'), { className: 'sp' }));
+    const cancel = document.createElement('button'); cancel.textContent = t('cancel');
+    const saveB = document.createElement('button'); saveB.className = 'pri'; saveB.textContent = ok || t('renameSave');
+    const end = (v) => { document.removeEventListener('keydown', key, true); m.remove(); done(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(null); } else if (e.key === 'Enter' && e.target === inp) { e.preventDefault(); end(inp.value); } };
+    cancel.onclick = () => end(null); saveB.onclick = () => end(inp.value);
+    f.append(cancel, saveB); d.append(f); m.append(d); m.onclick = (e) => { if (e.target === m) end(null); };
+    document.addEventListener('keydown', key, true); document.body.append(m);
+    inp.focus(); inp.select();
+  });
+}
+const sure = (title, text, ok, o = {}) => ask({ title, text, buttons: [{ id: 'no', label: o.cancel || t('cancel') }, { id: 'yes', label: ok, kind: o.danger ? 'pri danger-pri' : 'pri' }] }).then((v) => v === 'yes');
 const RUNNING = 'The game (re4.exe) is running.\n\nIf the game has saved this slot since it was started, it refuses the changed file ("incompatible save data") until you restart the game; nothing is broken, the slot loads after a restart. If the game saves this slot later, it also overwrites what the editor writes now.\n\nSafest: close the game, write, then start it.';
 
 const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable;
 const dialogOpen = () => !!document.querySelector('.modal.on');
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ' && !typing(e) && !dialogOpen()) { e.preventDefault(); undo(); }
-  // Ctrl+S: Save to game (the summary of the changes is shown first, as with the button)
-  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') { e.preventDefault(); if (!dialogOpen() && data && cur && data.dirty) { if (typing(e)) e.target.blur(); setTimeout(() => confirmSave('game'), 50); } }
+  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyY' || (e.shiftKey && e.code === 'KeyZ')) && !typing(e) && !dialogOpen()) { e.preventDefault(); redo(); }
+  // Ctrl+S: Save to game (wait for any in-flight field save first, then show the summary)
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') {
+    e.preventDefault();
+    if (!dialogOpen() && data && cur) {
+      if (typing(e)) e.target.blur();
+      pendingSet.then(() => { if (data && cur && data.dirty) confirmSave('game'); });
+    }
+  }
 });
 $('#bUndo').onclick = undo;
+if ($('#bRedo')) $('#bRedo').onclick = redo;
+async function goHome() {
+  if (!cur) return;
+  if (data && data.dirty) {
+    const v = await ask({ title: 'Unsaved edits', text: slotTitle(cur) + ' has edits that are not saved to the game yet. If you return to the save list now, they are lost.', buttons: [
+      { id: 'stay', label: 'Stay here' }, { id: 'drop', label: 'Discard edits', kind: 'danger-pri' }, { id: 'save', label: 'Save first', kind: 'pri' }] });
+    if (v === 'save') { confirmSave('game'); return; }
+    if (v !== 'drop') return;
+  }
+  cur = null; data = null; ui.sel = null; $('#slot').value = ''; setButtons(); showWarnings([]); showClashes(); showStart();
+}
+if ($('#bHome')) $('#bHome').onclick = goHome;
 // read the files again: the list of slots, their summaries and the open slot (after the game saved, for example)
 async function refreshAll() {
   if (data && data.dirty && !(await sure('Read the files again?', 'You have edits that are not saved to the game. Reading the slot again drops them.', 'Read again', { danger: true }))) return;
@@ -80,24 +125,24 @@ async function refreshAll() {
   } catch (e) { toast(e.message, 'err'); }
 }
 $('#bRefresh').onclick = refreshAll;
-// the "More" menu of the header: opens on click, closes on a choice, Esc or a click elsewhere
+// dropdown menus ("More" and "Case tools"): close on Esc or a click outside
 $('#bMore').onclick = (e) => { e.stopPropagation(); $('#moreMenu').classList.toggle('on'); };
 $('#moreMenu').addEventListener('click', () => $('#moreMenu').classList.remove('on'));
-document.addEventListener('click', (e) => { if (!e.target.closest('.menuwrap')) $('#moreMenu').classList.remove('on'); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#moreMenu').classList.remove('on'); });
+document.addEventListener('click', (e) => { document.querySelectorAll('.menu.on').forEach((m) => { if (!e.target.closest('.menuwrap') || !m.closest('.menuwrap').contains(e.target)) m.classList.remove('on'); }); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.menu.on').forEach((m) => m.classList.remove('on')); });
 
 // ---------------------------------------------------------------- files / slots
 async function loadFiles() {
   cfg = await api('config');
   if (cfg.noSaveDir) { $('#slot').disabled = true; return; }
-  const sel = $('#slot'); sel.innerHTML = '<option value="">— choose a slot —</option>';
+  const sel = $('#slot'); sel.innerHTML = '<option value="">' + esc(t('chooseSlot')) + '</option>';
   const slots = cfg.files.filter((f) => /Slot\.bin$/.test(f.name)), tech = cfg.files.filter((f) => !/Slot\.bin$/.test(f.name));
   const og = (label, files) => {
     const g = document.createElement('optgroup'); g.label = label;
     for (const f of files) { const o = document.createElement('option'); o.value = f.name; o.textContent = optLabel(f); g.append(o); }
     sel.append(g);
   };
-  og('Saves', slots); og('Service files of the game (advanced users only)', tech);
+  og(t('savesGroup'), slots); og(t('serviceGroup'), tech);
   sel.value = cur || '';
 }
 function optLabel(f) {
@@ -127,15 +172,15 @@ function drawMiniCase(el, s) {
 function showStart() {
   if (cur || !cfg || cfg.noSaveDir) return;
   const slots = cfg.files.filter((f) => /Slot\.bin$/.test(f.name));
-  if (!slots.length) { view.innerHTML = '<div class="empty">No save slots in this folder yet. Save once in the game, then reopen the editor.</div>'; return; }
+  if (!slots.length) { view.innerHTML = '<div class="empty">' + esc(t('noSlots')) + '</div>'; return; }
   const card = (f) => {
     const s = summaries[f.name], si = s && s.slotInfo, sw = slotNo(f.name) >= 100;
-    const line1 = s ? [s.difficultyName || (si && si.difficultyText), si && si.chapter ? 'Chapter ' + si.chapter : null, si && si.playthrough > 1 ? 'New Game+' : null].filter(Boolean).join(' · ') : 'Reading…';
-    const line2 = s ? [hours(s.playTime), (si && si.saves != null ? si.saves : s.saveCount) + ' saves', 'saved ' + new Date(f.mtime).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })].join(' · ') : '';
-    return '<button class="slotcard" data-name="' + esc(f.name) + '">' + (s && s.case ? '<span class="mini" data-name="' + esc(f.name) + '"></span>' : '<img alt="" src="icons/items/' + (SKIN_PIC[s && s.caseSkin] || 'case_silver') + '.png">') + '<span><span class="t">' + esc(slotTitle(f.name)) + (sw ? '<small>Separate Ways</small>' : '') + '</span>' +
+    const line1 = s ? [s.difficultyName || (si && si.difficultyText), si && si.chapter ? t('chapterFull', { n: si.chapter }) : null, si && si.playthrough > 1 ? 'New Game+' : null].filter(Boolean).join(' · ') : t('reading');
+    const line2 = s ? [hours(s.playTime), t('savesCount', { n: si && si.saves != null ? si.saves : s.saveCount }), t('savedOn', { date: new Date(f.mtime).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'short', year: 'numeric' }) })].join(' · ') : '';
+    return '<button class="slotcard" data-name="' + esc(f.name) + '">' + (s && s.case ? '<span class="mini" data-name="' + esc(f.name) + '"></span>' : '<img alt="" src="icons/items/' + (SKIN_PIC[s && s.caseSkin] || 'case_silver') + '.png">') + '<span><span class="t">' + esc(slotTitle(f.name)) + (sw ? '<small>' + esc(t('separateWays')) + '</small>' : '') + '</span>' +
       '<div class="l">' + esc(line1) + (si && si.zone ? '<br>' + esc(si.zone) : '') + '<br>' + esc(line2) + '</div>' + (s ? '<div class="m">' + fmt(s.ptas) + ' PTAS</div>' : '') + '</span></button>';
   };
-  view.innerHTML = '<div class="starthead"><h2>Your saves</h2><span class="dim">Choose a slot to edit. Best with the game closed.</span></div><div class="slots">' + slots.map(card).join('') + '</div>';
+  view.innerHTML = '<div class="starthead"><h2>' + esc(t('yourSaves')) + '</h2><span class="dim">' + esc(t('chooseSlotHint')) + '</span></div><div class="slots">' + slots.map(card).join('') + '</div>';
   view.querySelectorAll('.slotcard').forEach((b) => (b.onclick = () => openFile(b.dataset.name)));
   view.querySelectorAll('.slotcard .mini').forEach((el) => drawMiniCase(el, summaries[el.dataset.name]));
 }
@@ -147,7 +192,8 @@ async function loadSummaries() {
   }
 }
 $('#slot').onchange = (e) => {
-  const to = e.target.value; if (!to) return;
+  const to = e.target.value;
+  if (!to) { e.target.value = cur || ''; goHome(); return; }
   // the edits live only in the editor until they are written: opening another file drops them
   if (!(data && data.dirty && cur && to !== cur)) { openFile(to); return; }
   e.target.value = cur;
@@ -156,7 +202,7 @@ $('#slot').onchange = (e) => {
     .then((v) => { if (v === 'drop') openFile(to); else if (v === 'save') confirmSave('game'); });
 };
 async function openFile(name) {
-  view.innerHTML = '<div class="loading"><div class="spin"></div>Decrypting…<div class="skel"></div><div class="skel"></div></div>';
+  view.innerHTML = '<div class="loading"><div class="spin"></div>' + esc(t('decrypting')) + '<div class="skel"></div><div class="skel"></div></div>';
   try {
     data = await api('open', { name }); cur = name; showWarnings(data.warnings); tab = data.isSlot ? 'money' : 'tree'; ui.inv = 0; ui.q = ''; ui.cat = 'all'; treeState.id = null; treeState.q = '';
     $('#slot').value = name; setButtons(); render();
@@ -170,13 +216,19 @@ function field(sc, opts = {}) {
   i.className = 'mono' + (opts.big ? ' big' : ''); i.value = sc.value;
   if (!sc.editable) i.disabled = true;
   if (opts.width) i.style.width = opts.width;
-  i.onchange = async () => {
-    try {
-      const r = await api('set', { name: cur, id: sc.id, value: i.value, raw: !!opts.raw });
-      const old = sc.value; sc.value = r.value; i.value = r.value; if (opts.big) fx.countTo(i, old, r.value); i.classList.add('ok'); setTimeout(() => i.classList.remove('ok'), 900);
-      if (opts.after) opts.after(r.value);
-    } catch (e) { toast(e.message, 'err'); i.value = sc.value; i.classList.add('bad'); setTimeout(() => i.classList.remove('bad'), 1200); }
+  const commit = (val) => {
+    const p = pendingSet.then(async () => {
+      try {
+        const r = await api('set', { name: cur, id: sc.id, value: String(val), raw: !!opts.raw });
+        const old = sc.value; sc.value = r.value; i.value = r.value; if (opts.big) fx.countTo(i, old, r.value); i.classList.add('ok'); setTimeout(() => i.classList.remove('ok'), 900);
+        if (opts.after) opts.after(r.value);
+      } catch (e) { toast(e.message, 'err'); i.value = sc.value; i.classList.add('bad'); setTimeout(() => i.classList.remove('bad'), 1200); }
+    });
+    pendingSet = p.catch(() => {});
+    return p;
   };
+  i._commit = commit;
+  i.onchange = () => commit(i.value);
   return i;
 }
 
@@ -212,7 +264,7 @@ function render() {
   const here = cur + '|' + tab, y = here === lastDrawn ? window.scrollY : 0; lastDrawn = here;
   view.style.minHeight = view.offsetHeight + 'px'; // no jump while the page is rebuilt
   view.innerHTML = '';
-  const list = data.isSlot ? [['money', 'Money'], ['inv', 'Inventory'], ...(data.quests && data.quests.length ? [['quests', 'Merchant requests']] : []), ...(data.treasures ? [['treasures', 'Treasures']] : []), ...(data.isSlot ? [['achievements', 'Achievements']] : []), ['tree', 'Advanced']] : [['tree', 'File data']];
+  const list = data.isSlot ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ...(data.quests && data.quests.length ? [['quests', t('tabQuests')]] : []), ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ...(data.isSlot ? [['achievements', t('tabAchievements')]] : []), ['tree', t('tabAdvanced')]] : [['tree', t('tabFileData')]];
   const tabs = document.createElement('div'); tabs.className = 'tabs';
   for (const [k, t] of list) {
     const b = document.createElement('button'); b.className = 'tab' + (tab === k ? ' on' : ''); b.innerHTML = ic(TAB_ICON[k]) + '<span>' + esc(t) + '</span>';
@@ -225,42 +277,104 @@ function render() {
   view.style.minHeight = ''; window.scrollTo(0, y);
 }
 
-// ---------------------------------------------------------------- money
+// ---------------------------------------------------------------- overview (money + slot stats + S+ rank tracker)
+function fmtHM(hoursFloat) {
+  const mins = Math.max(0, Math.floor(hoursFloat * 60));
+  return Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min';
+}
 function renderMoney(root) {
   const o = data.overview;
   const card = document.createElement('div'); card.className = 'card';
-  card.innerHTML = '<h3>' + ic('coin') + 'Money</h3>';
+  card.innerHTML = '<h3>' + ic('coin') + esc(t('money')) + '</h3>';
   const grid = document.createElement('div'); grid.className = 'grid';
-  const money = (title, sc, steps) => {
-    const l = document.createElement('label'); l.className = 'f'; l.innerHTML = `<span>${ic(title.startsWith('Pesetas') ? 'coin' : 'gem')}${title}</span>`;
+  const money = (title, iconName, sc, steps, maxVal) => {
+    const l = document.createElement('label'); l.className = 'f'; l.innerHTML = `<span>${ic(iconName)}${esc(title)}</span>`;
     if (!sc) { l.append(Object.assign(document.createElement('input'), { disabled: true, value: '—' })); return l; }
-    const inp = field(sc, { big: true }); l.append(inp);
+    let queued = null;
+    const inp = field(sc, { big: true, after: () => { queued = null; } });
+    l.append(inp);
     const q = document.createElement('div'); q.className = 'quick';
     for (const n of steps) {
       const b = document.createElement('button'); b.className = 'sm'; b.type = 'button'; b.textContent = '+' + fmt(n);
-      b.onclick = (e) => { e.preventDefault(); inp.value = Number(sc.value) + n; inp.dispatchEvent(new Event('change')); };
+      b.onclick = (e) => {
+        e.preventDefault();
+        const base = queued !== null ? queued : Number(sc.value) || 0;
+        queued = Math.min(maxVal, base + n);
+        inp.value = queued;
+        inp._commit(queued);
+      };
       q.append(b);
     }
     l.append(q); return l;
   };
-  grid.append(money('Pesetas (PTAS)', o.ptas, [10000, 100000, 1000000]), money('Spinel', o.spinel, [5, 10, 50]));
+  grid.append(money(t('pesetas'), 'coin', o.ptas, [10000, 100000, 1000000], 99999999), money(t('spinel'), 'gem', o.spinel, [5, 10, 50], 999));
   card.append(grid);
-  const hint = document.createElement('p'); hint.className = 'note';
-  hint.textContent = 'Type a number and press Enter or click outside the field: the value changes immediately in the editable copy. To get it into the game, press "Save to game".';
+  const hint = document.createElement('p'); hint.className = 'note'; hint.textContent = t('moneyHint');
   card.append(hint); root.append(card);
+
+  // About this save + live slot metrics
   const info = document.createElement('div'); info.className = 'card';
-  const si = o.slotInfo;
+  const si = o.slotInfo, g = data.stats;
   const diffName = o.difficultyName || (si && si.difficultyText) || (o.difficulty ? 'code ' + o.difficulty.value : '—');
-  info.innerHTML = `<h3>${ic('file')}About this save</h3><div class="dim">${slotTitle(data.name)} · ${esc(diffName)}${si && si.chapter ? ' · Chapter ' + si.chapter : ''} · play time ${o.playTime ? hours(o.playTime.value) : '—'} · saves: ${si && si.saves != null ? si.saves : (o.saveCount ? o.saveCount.value : '—')}</div>` +
-    (si && (si.zone || si.goal) ? `<div class="dim" style="margin-top:6px">As the game shows it: ${esc([si.zone, si.goal].filter(Boolean).join(' · '))}</div>` : '');
+  const savesVal = si && si.saves != null ? si.saves : (o.saveCount ? Number(o.saveCount.value) : (g ? g.saves : null));
+  const m = (v, label) => '<div class="metric"><b>' + esc(v) + '</b><span>' + esc(label) + '</span></div>';
+  let metricsHtml = '<div class="metrics">' +
+    m(diffName, slotTitle(data.name) + (si && si.chapter ? ' · ' + t('chapterShort', { n: si.chapter }) : '')) +
+    m(o.playTime ? hours(o.playTime.value) : '—', t('playTime')) +
+    m(savesVal != null ? savesVal : '—', t('saves'));
+  if (g) {
+    const acc = g.attempts ? Math.round((100 * g.hit) / g.attempts) + '%' : '—';
+    metricsHtml += m(fmt(g.kills + g.ongoingKills), t('kills')) + m(g.deaths + g.ongoingDeaths, t('deaths')) + m(acc, t('accuracy')) + m(fmt(g.damage), t('damageTaken')) + m(g.chapters.length, t('chaptersRecorded'));
+  }
+  metricsHtml += '</div>';
+  info.innerHTML = `<h3>${ic('file')}${esc(t('aboutSave'))}${si && si.playthrough > 1 ? ' <span class="tag" style="margin-left:8px">New Game+</span>' : ''}</h3>` + metricsHtml +
+    (si && (si.zone || si.goal) ? `<div class="dim" style="margin-top:10px">${esc(t('asGameShows'))} ${esc([si.zone, si.goal].filter(Boolean).join(' · '))}</div>` : '');
   root.append(info);
+
+  // S+ Rank Tracker
+  if (g && o.difficulty) {
+    const sw = g.mode === 'separateWays' || isSW(data.name);
+    const diffCode = Number(o.difficulty.value);
+    const timeLimit = sw
+      ? ({ 10: 1.5, 20: 2.0, 30: 2.5, 40: 2.5 }[diffCode] || 2.5)
+      : ({ 10: 4.0, 20: 5.0, 30: 5.5, 40: 5.5 }[diffCode] || 5.5);
+    const saveLimit = diffCode === 40 ? (sw ? 10 : 15) : null;
+    const curH = Math.min(g.chaptersHours || Infinity, g.clockHours != null ? g.clockHours : Infinity);
+    const curTime = Number.isFinite(curH) ? curH : (o.playTime ? Number(o.playTime.value) / 3.6e9 : 0);
+    const timePct = Math.min(100, Math.round((curTime / timeLimit) * 100));
+    const timeBad = curTime > timeLimit;
+    const savesNum = savesVal != null ? Number(savesVal) : 0;
+    const saveBad = saveLimit !== null && savesNum > saveLimit;
+    const savePct = saveLimit !== null ? Math.min(100, Math.round((savesNum / saveLimit) * 100)) : 0;
+
+    const sp = document.createElement('div'); sp.className = 'card';
+    sp.innerHTML = '<h3>' + ic('clock') + esc(t('splusTitle')) + (si && si.playthrough > 1 ? ' <span class="tag st-part" style="margin-left:8px">NG+</span>' : '') + '</h3>' +
+      '<div class="splus-grid">' +
+        '<div class="splus-box' + (timeBad ? ' bad' : '') + '">' +
+          '<div class="rowtop"><span class="dim">' + esc(t('splusTime')) + '</span><span class="tag ' + (timeBad ? '' : 'st-done') + '">' + esc(timeBad ? t('splusExceeded') : t('splusOnTrack')) + '</span></div>' +
+          '<div class="rowtop"><span class="val">' + esc(fmtHM(curTime)) + '</span><span class="lim">' + esc(t('splusLimit', { v: fmtHM(timeLimit) })) + '</span></div>' +
+          '<div class="bar"><i style="width:' + timePct + '%"></i></div>' +
+        '</div>' +
+        (saveLimit !== null
+          ? '<div class="splus-box' + (saveBad ? ' bad' : '') + '">' +
+              '<div class="rowtop"><span class="dim">' + esc(t('splusSaves')) + '</span><span class="tag ' + (saveBad ? '' : 'st-done') + '">' + esc(saveBad ? t('splusExceeded') : t('splusOnTrack')) + '</span></div>' +
+              '<div class="rowtop"><span class="val">' + savesNum + '</span><span class="lim">' + esc(t('splusLimit', { v: saveLimit })) + '</span></div>' +
+              '<div class="bar"><i style="width:' + savePct + '%"></i></div>' +
+            '</div>'
+          : '<div class="splus-box"><div class="rowtop"><span class="dim">' + esc(t('saves')) + '</span><span class="tag st-done">' + esc(t('splusOnTrack')) + '</span></div>' +
+              '<div class="rowtop"><span class="val">' + savesNum + '</span><span class="lim">' + esc(t('splusNoLimit', { diff: diffName })) + '</span></div></div>') +
+      '</div>' +
+      '<p class="note">' + esc(si && si.playthrough > 1 ? t('splusNgPlus') : t('splusNote')) + '</p>';
+    root.append(sp);
+  }
 }
 
 // ---------------------------------------------------------------- inventory
 // The save keeps more inventories than the four the game shows Leon (or Ada) with: copies kept for other parts of the story. They are named by their kind.
 const OTHER_KIND = { InventorySaveData: 'Other case', UniqueInventorySaveData: 'Other recipes and charms', KeyItemInventorySaveData: 'Other key items', TreasureInventorySaveData: 'Other treasures' };
+const INV_TITLE_KEYS = ['invCase', 'invRecipes', 'invKeys', 'invTreasures'];
 function invTitle(i) {
-  if (INV_TITLES[i]) return INV_TITLES[i];
+  if (INV_TITLE_KEYS[i]) return t(INV_TITLE_KEYS[i]);
   const v = data && data.inventories[i]; const base = (v && OTHER_KIND[v.kind]) || 'Other inventory';
   const same = data ? data.inventories.filter((x) => x.index >= 4 && x.items.length && (OTHER_KIND[x.kind] || 'Other inventory') === base) : [];
   return same.length > 1 ? base + ' ' + (same.findIndex((x) => x.index === i) + 1) : base;
@@ -282,11 +396,11 @@ function renderInventory(root) {
     b.onclick = () => { ui.inv = v.index; ui.cat = 'all'; render(); }; chips.append(b);
   }
   if (data.storage) {
-    const b = document.createElement('button'); b.className = 'chip' + (ui.inv === 'storage' ? ' on' : ''); b.innerHTML = ic('case') + 'Storage<span class="dim" style="margin-left:5px">(' + data.storage.length + ')</span>';
+    const b = document.createElement('button'); b.className = 'chip' + (ui.inv === 'storage' ? ' on' : ''); b.innerHTML = ic('case') + esc(t('invStorage')) + '<span class="dim" style="margin-left:5px">(' + data.storage.length + ')</span>';
     b.title = 'The storage: weapons kept out of the case'; b.onclick = () => { ui.inv = 'storage'; render(); }; chips.insertBefore(b, chips.children[4] || null);
   }
   if (others.length) {
-    const m = document.createElement('button'); m.className = 'chip ghost'; m.textContent = ui.more ? 'Hide other inventories' : 'Other inventories (' + others.length + ')…';
+    const m = document.createElement('button'); m.className = 'chip ghost'; m.textContent = ui.more ? t('invHideOther') : t('invOther', { n: others.length });
     m.title = 'The save also keeps inventories for other parts of the story. They are not the ones you play with.';
     m.onclick = () => { ui.more = !ui.more; if (!ui.more && ui.inv >= 4) ui.inv = 0; render(); }; chips.append(m);
   }
@@ -297,16 +411,16 @@ function renderInventory(root) {
   const view3 = ui.view === '3d' && inv.index === 0 && !!inv.grid;
 
   const bar = document.createElement('div'); bar.className = 'toolbar';
-  const q = document.createElement('input'); q.placeholder = 'Search by name or ID'; q.value = ui.q;
+  const q = document.createElement('input'); q.placeholder = t('searchPlaceholder'); q.value = ui.q;
   const cats = [...new Set(inv.items.map((i) => i.cat || 'other'))];
   const sel = document.createElement('select');
-  sel.innerHTML = '<option value="all">All categories</option>' + cats.map((c) => `<option value="${c}">${esc(catName(c === 'other' ? null : c))}</option>`).join('');
+  sel.innerHTML = '<option value="all">' + esc(t('allCategories')) + '</option>' + cats.map((c) => `<option value="${c}">${esc(catName(c === 'other' ? null : c))}</option>`).join('');
   sel.value = cats.includes(ui.cat) ? ui.cat : 'all'; ui.cat = sel.value;
   const sortSel = document.createElement('select');
-  sortSel.innerHTML = [['game', 'Game order'], ['name', 'By name'], ['cat', 'By category'], ['count', 'By count'], ['id', 'By ID']].map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  sortSel.innerHTML = [['game', t('sortGame')], ['name', t('sortName')], ['cat', t('sortCat')], ['count', t('sortCount')], ['id', t('sortId')]].map(([v, lbl]) => `<option value="${v}">${esc(lbl)}</option>`).join('');
   sortSel.value = ui.sort;
-  const add = document.createElement('button'); add.className = 'pri'; add.innerHTML = ic('plus') + 'Add item'; add.onclick = () => openAdd();
-  const addW = document.createElement('button'); addW.innerHTML = ic('plus') + 'Add weapon…'; addW.title = 'Add a new weapon, or copy one from your other slots'; addW.onclick = () => openWeapons();
+  const add = document.createElement('button'); add.className = 'pri'; add.innerHTML = ic('plus') + esc(t('addItem')); add.onclick = () => openAdd();
+  const addW = document.createElement('button'); addW.innerHTML = ic('plus') + esc(t('addWeapon')); addW.title = 'Add a new weapon, or copy one from your other slots'; addW.onclick = () => openWeapons();
   bar.append(q, sel, sortSel, Object.assign(document.createElement('span'), { className: 'sp' }), ...(inv.index === 0 ? [addW] : []), add);
   root.append(bar);
 
@@ -348,60 +462,132 @@ function confirmDelete(it, nm) {
   if (it.cat === 'key') return sure('Delete a key item?', '"' + name + '" is a key item. The story may need it: without it a door or a puzzle may not open and you can get stuck.\n\nDelete it only if you are sure (Undo takes it back before you save).', 'Delete key item', { danger: true });
   return sure('Delete?', 'Delete "' + name + '" from the inventory?', 'Delete', { danger: true });
 }
-// the sockets of a treasure: a choice of gems of the right shape for each
-const GEMS = [[120830400, 'Ruby', 0], [120833600, 'Sapphire', 0], [120835200, 'Yellow Diamond', 0], [120832000, 'Emerald', 1], [120838400, 'Alexandrite', 1], [120857600, 'Red Beryl', 1]];
+// the sockets of a treasure: a choice of gems of the right shape + exact RE4R Merchant price calculator & optimal auto-fill
+const GEMS = [
+  [120830400, 'Ruby', 0, 3000, 'red'],
+  [120833600, 'Sapphire', 0, 4000, 'blue'],
+  [120835200, 'Yellow Diamond', 0, 7000, 'yellow'],
+  [120832000, 'Emerald', 1, 5000, 'green'],
+  [120838400, 'Alexandrite', 1, 6000, 'purple'],
+  [120857600, 'Red Beryl', 1, 9000, 'red'],
+];
+const GEM_BY_ID = Object.fromEntries(GEMS.map((g) => [String(g[0]), g]));
+const TREASURE_BASE = {
+  122400000: 5000, 122401600: 4000, 122403200: 6000, 122404800: 19000, 122406400: 15000,
+  122408000: 9000, 122409600: 4000, 122411200: 7000, 122412800: 11000, 122416000: 5000,
+  120801600: 7000, 120803200: 1000, 120809600: 8000, 120812800: 7000, 120814400: 7000,
+  120816000: 12000, 120817600: 6000, 120819200: 18000, 120820800: 12000, 120822400: 12000,
+  120824000: 12000, 120825600: 10000, 120827200: 13000, 120828800: 10000, 120830400: 3000,
+  120832000: 5000, 120833600: 4000, 120835200: 7000, 120838400: 6000, 120840000: 10000,
+  120841600: 15000, 120843200: 10000, 120844800: 15000, 120846400: 8000, 120848000: 12000,
+  120849600: 10000, 120851200: 12000, 120852800: 12000, 120854400: 9000, 120856000: 6000,
+  120857600: 9000, 120860800: 10000, 120864000: 2500, 120865600: 5000,
+};
+function gemBonusInfo(gemIds) {
+  const cols = {}; let gemSum = 0;
+  for (const id of gemIds) { const g = GEM_BY_ID[String(id)]; if (!g) continue; gemSum += g[3]; cols[g[4]] = (cols[g[4]] || 0) + 1; }
+  const counts = Object.values(cols).sort((a, b) => b - a);
+  const uniq = counts.length;
+  let mult = 1.0, name = '';
+  if (uniq === 5) { mult = 2.0; name = 'Five Colors'; }
+  else if (counts[0] === 5) { mult = 1.9; name = 'Quintet'; }
+  else if (counts[0] === 3 && counts[1] === 2) { mult = 1.8; name = 'Duo & Trio'; }
+  else if (counts[0] === 4) { mult = 1.7; name = 'Quartet'; }
+  else if (uniq === 4) { mult = 1.6; name = 'Four Colors'; }
+  else if (counts[0] === 2 && counts[1] === 2) { mult = 1.5; name = 'Two Duos'; }
+  else if (counts[0] === 3) { mult = 1.4; name = 'Trio'; }
+  else if (uniq === 3) { mult = 1.3; name = 'Three Colors'; }
+  else if (counts[0] === 2) { mult = 1.2; name = 'Duo'; }
+  else if (uniq === 2) { mult = 1.1; name = 'Two Colors'; }
+  return { gemSum, mult, name };
+}
+function treasureSellValue(itemId, sockets) {
+  const base = TREASURE_BASE[String(itemId)] || 0;
+  if (!sockets || !sockets.length) return { base, gemSum: 0, mult: 1, name: '', total: base };
+  const b = gemBonusInfo(sockets.map((s) => s.gem));
+  return { base, ...b, total: Math.round((base + b.gemSum) * b.mult) };
+}
+function bestGemsFor(itemId, sockets) {
+  const base = TREASURE_BASE[String(itemId)] || 0;
+  const pools = sockets.map((s) => GEMS.filter((g) => g[2] === s.shape).map((g) => g[0]));
+  let bestVal = -1, bestIds = null;
+  const curIds = new Array(sockets.length);
+  const walk = (i) => {
+    if (i === sockets.length) {
+      const b = gemBonusInfo(curIds);
+      const val = Math.round((base + b.gemSum) * b.mult);
+      if (val > bestVal) { bestVal = val; bestIds = curIds.slice(); }
+      return;
+    }
+    for (const id of pools[i]) { curIds[i] = id; walk(i + 1); }
+  };
+  walk(0);
+  return { total: bestVal, gems: sockets.map((s, i) => ({ pos: s.pos, gem: bestIds[i] })) };
+}
 function gemRow(inv, it) {
   const tr = document.createElement('tr'); tr.className = 'upg';
   const td = document.createElement('td'); td.colSpan = 6; const g = document.createElement('div'); g.className = 'ugrid';
   for (const s of it.sockets) {
-    const l = document.createElement('label'); l.append(document.createTextNode((s.shape ? 'Square' : 'Round') + ' socket ' + (s.pos + 1)));
+    const l = document.createElement('label'); l.append(document.createTextNode(t(s.shape ? 'squareSocket' : 'roundSocket', { n: s.pos + 1 })));
     const sel = document.createElement('select'); sel.style.width = 'auto';
-    sel.innerHTML = '<option value="-1">— empty —</option>' + GEMS.filter((x) => x[2] === s.shape).map(([id, n]) => '<option value="' + id + '">' + n + '</option>').join('');
+    sel.innerHTML = '<option value="-1">' + esc(t('emptyOpt')) + '</option>' + GEMS.filter((x) => x[2] === s.shape).map(([id, n, , v]) => '<option value="' + id + '">' + n + ' (' + fmt(v) + ')</option>').join('');
     sel.value = String(s.gem); if (sel.value !== String(s.gem)) sel.insertAdjacentHTML('beforeend', '<option value="' + s.gem + '" selected>#' + s.gem + '</option>');
     sel.onchange = () => structural('gem', { inv: inv.index, idx: it.idx, pos: s.pos, gem: sel.value }, sel.value === '-1' ? 'Socket emptied' : 'Gem set');
     l.append(sel); g.append(l);
   }
-  const n = document.createElement('div'); n.className = 'note'; n.textContent = 'Gems set here are not taken from your treasures. Gems of the same colour or of many colours raise the price at the Merchant.';
-  td.append(g, n); tr.append(td); return tr;
+  const calc = document.createElement('div'); calc.className = 'gem-calc';
+  const val = treasureSellValue(it.itemId.value, it.sockets);
+  calc.innerHTML = '<span class="dim">' + esc(t('gemValueLabel')) + '</span><span class="price">' + fmt(val.total) + ' PTAS</span>' +
+    '<span class="bonus">' + (val.mult > 1 ? esc(val.name + ' ×' + val.mult.toFixed(1)) : esc(t('gemNoBonus'))) + '</span><span class="sp"></span>';
+  const bestBtn = document.createElement('button'); bestBtn.className = 'sm'; bestBtn.innerHTML = ic('star') + esc(t('gemBestBtn')); bestBtn.title = t('gemBestTitle');
+  bestBtn.onclick = () => {
+    const best = bestGemsFor(it.itemId.value, it.sockets);
+    structural('gems', { inv: inv.index, idx: it.idx, gems: best.gems }, t('toastBestGems', { val: fmt(best.total) }));
+  };
+  calc.append(bestBtn);
+  const n = document.createElement('div'); n.className = 'note'; n.textContent = t('gemNote');
+  td.append(g, calc, n); tr.append(td); return tr;
 }
 function renderStorage(root) {
   const note = document.createElement('p'); note.className = 'note'; note.style.marginTop = '0';
   note.textContent = 'The storage. Weapons kept here keep their upgrades and go with the attachments fitted to them; "To the case" puts one into a free place of the case, and the button with the arrow in the case list puts a weapon or an attachment here.';
   root.append(note);
   const card = document.createElement('div'); card.className = 'card'; card.style.padding = '4px 10px';
-  if (!data.storage.length) { card.innerHTML = '<div class="empty">The storage is empty.</div>'; root.append(card); return; }
-  const t = document.createElement('table'); t.innerHTML = '<tr><th>Item</th><th style="width:220px">Upgrades</th><th style="width:150px"></th></tr>';
+  if (!data.storage.length) { card.innerHTML = '<div class="empty">' + esc(t('storageEmpty')) + '</div>'; root.append(card); return; }
+  const tEl = document.createElement('table'); tEl.innerHTML = '<tr><th>' + esc(t('colItem')) + '</th><th style="width:220px">' + esc(t('colUpgrades')) + '</th><th style="width:150px"></th></tr>';
   data.storage.forEach((it, i) => {
     const tr = document.createElement('tr'); const nm = itemName(it) || 'Item #' + it.itemId.value;
     const up = (it.upg || []).filter((u) => u.key !== 'excl').map((u) => u.level.value).join(' / ') + ((it.upg || []).some((u) => u.key === 'excl' && Number(u.level.value)) ? ' + exclusive' : '');
     tr.innerHTML = '<td><div class="irow">' + listIcon(it, nm) + '<div><div class="iname">' + esc(nm) + '</div><div class="dim mono" style="font-size:11px">ID ' + it.itemId.value + '</div></div></div></td><td class="dim mono">' + esc(up || '—') + '</td>';
     const td = document.createElement('td'); td.className = 'acts';
     if (it.upg) { const ub = document.createElement('button'); ub.className = 'sm icon'; ub.title = 'Weapon upgrades'; ub.innerHTML = ic('tools'); ub.onclick = () => { ui.upg['storage:' + i] = !ui.upg['storage:' + i]; render(); }; td.append(ub, ' '); }
-    const b = document.createElement('button'); b.className = 'sm'; b.innerHTML = ic('case') + 'To the case';
+    const b = document.createElement('button'); b.className = 'sm'; b.innerHTML = ic('case') + esc(t('toTheCase'));
     if (!canStore(it)) { b.disabled = true; b.title = 'The editor moves only weapons and attachments; the game gives this one out at a typewriter'; }
     if (STORAGE_ONLY_IDS.includes(String(it.itemId.value))) { b.disabled = true; b.title = 'The game keeps this weapon only in the storage: take it out at a typewriter in the game'; }
     b.onclick = () => structural('from-storage', { idx: i }, nm + ' is in the case now');
-    td.append(b); tr.append(td); t.append(tr);
-    if (it.upg && ui.upg['storage:' + i]) t.append(upgRow({ index: 'storage' }, { ...it, idx: i }));
+    td.append(b); tr.append(td); tEl.append(tr);
+    if (it.upg && ui.upg['storage:' + i]) tEl.append(upgRow({ index: 'storage' }, { ...it, idx: i }));
   });
-  card.append(t); root.append(card);
+  card.append(tEl); root.append(card);
 }
 function drawItems(holder, inv) {
   holder.innerHTML = '';
   const list = sortedItems(inv.items);
   const card = document.createElement('div'); card.className = 'card'; card.style.padding = '4px 10px';
-  const t = document.createElement('table');
-  const th = (label, key, w) => `<th ${key ? `class="s" data-k="${key}"` : ''} style="${w ? 'width:' + w : ''}">${label}${ui.sort === key ? (ui.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
-  t.innerHTML = `<tr>${th('Item', 'name')}${th('Category', 'cat')}${th('Count', 'count', '110px')}<th class="hide-s" style="width:90px">Ammo</th><th class="hide-s" style="width:90px">Durability</th><th style="width:80px"></th></tr>`;
-  t.querySelectorAll('th.s').forEach((h) => (h.onclick = () => { if (ui.sort === h.dataset.k) ui.dir = -ui.dir; else { ui.sort = h.dataset.k; ui.dir = 1; } render(); }));
+  const tEl = document.createElement('table');
+  const th = (label, key, w) => `<th ${key ? `class="s" data-k="${key}"` : ''} style="${w ? 'width:' + w : ''}">${esc(label)}${ui.sort === key ? (ui.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+  tEl.innerHTML = `<tr>${th(t('colItem'), 'name')}${th(t('colCategory'), 'cat')}${th(t('colCount'), 'count', '110px')}<th class="hide-s" style="width:90px">${esc(t('colAmmo'))}</th><th class="hide-s" style="width:90px">${esc(t('colDurability'))}</th><th style="width:80px"></th></tr>`;
+  tEl.querySelectorAll('th.s').forEach((h) => (h.onclick = () => { if (ui.sort === h.dataset.k) ui.dir = -ui.dir; else { ui.sort = h.dataset.k; ui.dir = 1; } render(); }));
   for (const it of list) {
     const tr = document.createElement('tr');
     const nm = itemName(it);
+    const upgSum = it.upg ? it.upg.filter((u) => u.key !== 'excl').map((u) => u.level.value).join('/') + (it.upg.some((u) => u.key === 'excl' && Number(u.level.value)) ? ' ★' : '') : '';
     const nameTd = document.createElement('td');
-    nameTd.innerHTML = `<div class="irow">${listIcon(it, nm)}<div><div class="iname ${nm ? '' : 'u'}">${esc(nm || 'Item #' + it.itemId.value)}</div><div class="dim mono" style="font-size:11px">ID ${it.itemId.value}${it.slot ? ` · cell ${it.slot.x},${it.slot.y}` : ''}</div></div></div>`;
+    nameTd.innerHTML = `<div class="irow">${listIcon(it, nm)}<div><div class="iname ${nm ? '' : 'u'}">${esc(nm || 'Item #' + it.itemId.value)}${upgSum ? `<span class="upgsummary" title="${esc(t('colUpgrades'))}">${esc(upgSum)}</span>` : ''}</div><div class="dim mono" style="font-size:11px">ID ${it.itemId.value}${it.slot ? ` · cell ${it.slot.x},${it.slot.y}` : ''}</div></div></div>`;
     nameTd.querySelector('.iname').style.cursor = 'pointer'; nameTd.querySelector('.iname').title = 'Click to label';
-    nameTd.querySelector('.iname').onclick = () => {
-      const v = prompt('Name for ID ' + it.itemId.value, nm || ''); if (v === null) return;
+    nameTd.querySelector('.iname').onclick = async () => {
+      const v = await askPrompt({ title: t('renameItemTitle'), text: t('renameItemText', { id: it.itemId.value }), value: nm || '', ok: t('renameSave') });
+      if (v === null) return;
       if (v.trim()) userNames[it.itemId.value] = v.trim(); else delete userNames[it.itemId.value];
       try { localStorage.setItem(LS, JSON.stringify(userNames)); } catch { /* ignore */ } render();
     };
@@ -425,12 +611,12 @@ function drawItems(holder, inv) {
       ub.onclick = () => { ui.upg[inv.index + ':' + it.idx] = !ui.upg[inv.index + ':' + it.idx]; render(); };
       a.append(ub, ' ');
     }
-    a.append(dup, ' ', del); tr.append(a); t.append(tr);
-    if (it.upg && ui.upg[inv.index + ':' + it.idx]) t.append(upgRow(inv, it));
-    if (it.sockets && it.sockets.length) t.append(gemRow(inv, it));
+    a.append(dup, ' ', del); tr.append(a); tEl.append(tr);
+    if (it.upg && ui.upg[inv.index + ':' + it.idx]) tEl.append(upgRow(inv, it));
+    if (it.sockets && it.sockets.length) tEl.append(gemRow(inv, it));
   }
-  card.append(t); holder.append(card);
-  if (!list.length) holder.innerHTML = '<div class="empty">Nothing found</div>';
+  card.append(tEl); holder.append(card);
+  if (!list.length) holder.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>';
   const info = document.createElement('p'); info.className = 'note';
   info.textContent = inv.grid && inv.index === 0 ? `Case size: ${inv.grid[0]}×${inv.grid[1]} cells (estimate). New items go to the first free spot that fits; if they end up overlapping others in game, move them there.` : '';
   holder.append(info);
@@ -451,17 +637,32 @@ function questState(q) {
 }
 function renderQuests(root) {
   const warn = document.createElement('div'); warn.className = 'card';
-  warn.innerHTML = '<h3>' + ic('quest') + 'Merchant requests </h3><p class="note" style="margin:0">The "Complete" button marks the goals of a request (defeat an enemy, rats, emblems, the hive and so on) as completed; you then get the reward (Spinel) from the Merchant as usual (checked in the game). Two kinds are left to the game: <b>blue medallions</b> (the game counts the medallions you really destroyed and ignores a mark, also checked) and requests that need an <b>item handed in</b> (add the item on the "Inventory" tab and hand it in yourself). Request names are not stored in the file itself: the descriptions come from guides and are matched by number. Only requests with items are identified reliably; the others are marked "probably" or "not determined".</p>';
+  warn.innerHTML = '<h3>' + ic('quest') + esc(t('questsTitle')) + '</h3><p class="note" style="margin:0">' + t('questsNote') + '</p>';
   root.append(warn);
+  const doneCnt = data.quests.filter((q) => questState(q) === 'done').length;
+  const spinelLeft = data.quests.reduce((sum, q) => {
+    const info = cfg.questInfo && cfg.questInfo[q.id];
+    return sum + (questState(q) !== 'done' && info && info.r ? info.r : 0);
+  }, 0);
   const bar = document.createElement('div'); bar.className = 'toolbar';
-  const all = document.createElement('button'); all.className = 'pri'; all.innerHTML = ic('check') + 'Complete all (except medallions and item hand-ins)';
+  const seg = document.createElement('span'); seg.className = 'seg';
+  for (const [k, label] of [['all', t('questFilterAll')], ['open', t('questFilterOpen')], ['done', t('questFilterDone')]]) {
+    const b = document.createElement('button'); b.className = (ui.questFilter || 'all') === k ? 'on' : ''; b.textContent = label;
+    b.onclick = () => { ui.questFilter = k; render(); }; seg.append(b);
+  }
+  const sumTag = document.createElement('span'); sumTag.className = 'tag'; sumTag.innerHTML = ic('gem') + esc(t('questSummary', { done: doneCnt, total: data.quests.length, spinel: spinelLeft }));
+  const all = document.createElement('button'); all.className = 'pri'; all.innerHTML = ic('check') + esc(t('completeAllQuests'));
   all.onclick = async () => { if (await sure('Complete all requests?', 'Mark the goals of all requests in this slot as completed? Blue medallions and requests that need an item handed in are left to the game.', 'Complete all')) questDo('all'); };
-  bar.append(all); root.append(bar);
+  bar.append(seg, sumTag, Object.assign(document.createElement('span'), { className: 'sp' }), all); root.append(bar);
   const card = document.createElement('div'); card.className = 'card'; card.style.padding = '4px 10px';
-  const t = document.createElement('table');
-  t.innerHTML = '<tr><th style="width:60px">#</th><th>Request</th><th style="width:120px">Status</th><th class="hide-s" style="width:70px">Tries</th><th style="width:110px"></th></tr>';
-  const label = { done: 'Completed', part: 'Partial', todo: 'Not completed' };
-  for (const q of data.quests) {
+  const tEl = document.createElement('table');
+  tEl.innerHTML = '<tr><th style="width:60px">#</th><th>Request</th><th style="width:120px">Status</th><th class="hide-s" style="width:70px">Tries</th><th style="width:170px"></th></tr>';
+  const label = { done: t('questStatusDone'), part: t('questStatusPart'), todo: t('questStatusTodo') };
+  const filtered = data.quests.filter((q) => {
+    const st = questState(q);
+    return ui.questFilter === 'all' || (ui.questFilter === 'done' ? st === 'done' : st !== 'done');
+  });
+  for (const q of filtered) {
     const st = questState(q);
     const tr = document.createElement('tr');
     const info = cfg.questInfo && cfg.questInfo[q.id];
@@ -471,14 +672,27 @@ function renderQuests(root) {
       return `<span class="tag ${ok ? 'st-done' : ''}" style="margin:0 4px 4px 0">${ic(ok ? 'check' : 'circle')}${esc(nm)}</span>`;
     }).join('');
     const doable = q.subs.some((s) => s.type === 'Flag' && s.completed && Number(s.completed.value) !== 1);
-    const conf = info ? ({ sure: '', likely: ' <span class="tag" title="The name is inferred from goal types and progress, not read from the file">probably</span>', unknown: ' <span class="tag" title="Several requests match">not determined</span>' }[info.c] || '') : '';
-    const head = info ? `<div class="iname">${esc(info.n)}${conf}</div><div class="dim" style="font-size:12px;margin:2px 0 4px">${esc(info.d)}${info.r ? ' Reward: ' + info.r + ' Spinel.' : ''}</div>` : '<div class="iname u">Request without description</div>';
-    tr.innerHTML = `<td class="mono">${q.id}</td><td>${head}${goals}</td><td><span class="tag ${st === 'done' ? 'st-done' : st === 'part' ? 'st-part' : ''}">${ic(st === 'done' ? 'check' : 'circle')}${label[st]}</span></td><td class="hide-s mono">${q.retry}</td>`;
+    const itemSub = st !== 'done' && q.subs.find((s) => s.type === 'Item' && s.item && cfg.catalog[String(s.item)] && !cfg.catalog[String(s.item)].x);
+    const head = info ? `<div class="iname">${esc(info.n)}</div><div class="dim" style="font-size:12px;margin:2px 0 4px">${esc(info.d)}${info.r ? ' ' + esc(t('questReward', { n: info.r })) : ''}</div>` : '<div class="iname u">Request without description</div>';
+    tr.innerHTML = `<td class="mono">${q.id}</td><td>${head}${goals}</td><td><span class="tag ${st === 'done' ? 'st-done' : st === 'part' ? 'st-part' : ''}">${ic(st === 'done' ? 'check' : 'circle')}${esc(label[st])}</span></td><td class="hide-s mono">${q.retry}</td>`;
     const td = document.createElement('td'); td.className = 'acts';
-    const b = document.createElement('button'); b.className = 'sm'; b.innerHTML = ic('check') + 'Complete'; b.disabled = !doable;
-    b.onclick = () => questDo(q.idx); td.append(b); tr.append(td); t.append(tr);
+    if (itemSub) {
+      const addB = document.createElement('button'); addB.className = 'sm';
+      const iname = itemSub.itemName || cfg.catalog[String(itemSub.item)].n;
+      const qty = Math.max(1, Number(itemSub.num) || 1);
+      addB.innerHTML = ic('plus') + esc(t('questAddItemBtn', { item: iname + (qty > 1 ? ' ×' + qty : '') }));
+      addB.title = 'Add the required item(s) directly to your inventory so you can sell them to the Merchant';
+      addB.onclick = () => structural('add', { itemId: String(itemSub.item), count: qty }, iname + (qty > 1 ? ' ×' + qty : '') + ' added');
+      td.append(addB);
+    } else {
+      const b = document.createElement('button'); b.className = 'sm'; b.innerHTML = ic('check') + esc(t('questCompleteBtn')); b.disabled = !doable;
+      b.onclick = () => questDo(q.idx); td.append(b);
+    }
+    tr.append(td); tEl.append(tr);
   }
-  card.append(t); root.append(card);
+  if (!filtered.length) card.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>';
+  else card.append(tEl);
+  root.append(card);
 }
 async function questDo(idx) {
   try {
@@ -682,7 +896,7 @@ $('#bRestore').onclick = async () => {
     if (!r.backups.length) list.innerHTML = '<div class="empty">There are no backups of this file yet.<br>They are created automatically on every write to the game.</div>';
     for (const b of r.backups) {
       const d = document.createElement('div'); d.className = 'pick';
-      d.innerHTML = '<span>' + esc(b.label) + '<br><span class="dim" style="font-size:12px">' + new Date(b.when).toLocaleString('en-US') + ' · ' + fmtSize(b.size) + '</span></span>';
+      d.innerHTML = '<span>' + esc(b.label) + '<br><span class="dim" style="font-size:12px">' + new Date(b.when).toLocaleString(I18N.locale()) + ' · ' + fmtSize(b.size) + '</span></span>';
       const btn = document.createElement('button'); btn.className = 'sm'; btn.innerHTML = ic('restore') + 'Restore';
       btn.onclick = async () => { if (await sure('Restore this backup?', 'Replace ' + slotTitle(cur) + ' with this backup? The current file is saved to backup/auto/ first.', 'Restore')) doRestore('restore', { id: b.id }); };
       d.append(btn); list.append(d);

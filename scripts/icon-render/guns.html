@@ -11,11 +11,12 @@ const q = new URLSearchParams(location.search); const it = guns[q.get('k')];
 if (it) {
   const W = innerWidth, H = innerHeight;
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  r.setSize(W, H); r.setClearColor(0x000000, 0); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; document.body.append(r.domElement);
+  r.setSize(W, H); r.setClearColor(0x000000, 0); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.26; document.body.append(r.domElement);
   const scene = new THREE.Scene();
   scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
-  const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(-3, 5, 4); scene.add(key);
-  const rim = new THREE.DirectionalLight(0xbcd8ff, 1.1); rim.position.set(4, 2, -3); scene.add(rim);
+  const key = new THREE.DirectionalLight(0xfff6eb, 2.5); key.position.set(-3, 6, 5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xd0e4ff, 2.5); rim.position.set(2, 7, -5); scene.add(rim);
+  const fill = new THREE.DirectionalLight(0xd9e1eb, 0.95); fill.position.set(4, -4, 5); scene.add(fill);
   const model = it.build(); const turn = new THREE.Group(); turn.add(model); turn.rotation.set(0.2, -0.2, 0); scene.add(turn);
   // fit what is seen into the box with a small margin
   turn.updateMatrixWorld(true);

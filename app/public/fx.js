@@ -89,8 +89,8 @@ const fx = (() => {
   // ---- after a write -----------------------------------------------------------
   const labels = new WeakMap();
   function saved(button) {
-    if (!labels.has(button)) labels.set(button, button.innerHTML);
-    button.innerHTML = ic('check') + 'Saved';
+    if (!button.classList.contains('saved')) labels.set(button, button.innerHTML);
+    button.innerHTML = ic('check') + (typeof t === 'function' ? t('saved') : 'Saved');
     button.classList.remove('saved'); void button.offsetWidth; button.classList.add('saved');
     clearTimeout(button.fxTimer); button.fxTimer = setTimeout(() => { button.innerHTML = labels.get(button); button.classList.remove('saved'); }, 1800);
   }

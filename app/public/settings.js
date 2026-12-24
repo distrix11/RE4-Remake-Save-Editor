@@ -22,7 +22,7 @@ async function openSettings() {
     if (!s.candidates.length) box.innerHTML = '<div class="dim" style="font-size:12px">No save folders were found automatically. Use Browse or paste the path.</div>';
     for (const c of s.candidates) {
       const d = document.createElement('div'); d.className = 'pick' + (c.dir.toLowerCase() === String(s.saveDir || '').toLowerCase() ? ' on' : '');
-      d.innerHTML = '<span><b>Steam account ' + esc(c.account) + '</b><br><span class="dim mono" style="font-size:11px">' + esc(c.dir) + '</span><br><span class="dim" style="font-size:12px">last save ' + new Date(c.mtime).toLocaleString('en-US') + '</span></span>';
+      d.innerHTML = '<span><b>Steam account ' + esc(c.account) + '</b><br><span class="dim mono" style="font-size:11px">' + esc(c.dir) + '</span><br><span class="dim" style="font-size:12px">last save ' + new Date(c.mtime).toLocaleString(I18N.locale()) + '</span></span>';
       const b = document.createElement('button'); b.className = 'sm'; b.textContent = 'Use'; b.onclick = () => applyFolder(c.dir);
       d.append(b); box.append(d);
     }
@@ -33,7 +33,7 @@ async function applyFolder(dir) {
     await api('settings', { saveDir: dir });
     $('#settingsModal').classList.remove('on');
     data = null; cur = null; setButtons(); showWarnings([]);
-    await loadFiles(); loadSummaries();
+    await loadFiles();
     showStart(); loadSummaries().then(() => { if (!cur) showStart(); });
     toast('Save folder set.', 'ok');
   } catch (e) { toast(e.message, 'err'); }
@@ -67,7 +67,7 @@ async function openBackups() {
     if (!r.backups.length) { list.innerHTML = '<div class="empty">No backups yet.</div>'; return; }
     for (const b of r.backups) {
       const d = document.createElement('div'); d.className = 'pick';
-      d.innerHTML = '<span><b>' + esc(slotTitle(b.file)) + '</b> <span class="dim mono" style="font-size:11px">' + esc(b.file) + '</span><br><span class="dim" style="font-size:12px">' + esc(b.label) + ' · ' + new Date(b.when).toLocaleString('en-US') + ' · ' + fmtSize(b.size) + '</span></span>';
+      d.innerHTML = '<span><b>' + esc(slotTitle(b.file)) + '</b> <span class="dim mono" style="font-size:11px">' + esc(b.file) + '</span><br><span class="dim" style="font-size:12px">' + esc(b.label) + ' · ' + new Date(b.when).toLocaleString(I18N.locale()) + ' · ' + fmtSize(b.size) + '</span></span>';
       const acts = document.createElement('span'); acts.style.whiteSpace = 'nowrap';
       const rs = document.createElement('button'); rs.className = 'sm'; rs.innerHTML = ic('restore') + 'Restore';
       rs.onclick = async () => { if (await sure('Restore this backup?', 'Replace the current ' + slotTitle(b.file) + ' with this backup? The current file is saved to backup/auto/ first.', 'Restore')) restoreFromManager(b); };
@@ -100,10 +100,25 @@ $('#bkClean').onclick = async () => {
   try { const r = await api('backup-cleanup', { keep }); toast('Removed ' + r.removed + ' old backup files.', 'ok'); openBackups(); } catch (e) { toast(e.message, 'err'); }
 };
 
-// ---------------------------------------------------------------- animations
+// ---------------------------------------------------------------- theme, animations & language
 const animNote = () => { $('#setAnimNote').hidden = !(fx.mode() === 'auto' && fx.systemOff()); };
 $('#setAnim').value = fx.mode(); animNote();
 $('#setAnim').onchange = (e) => { fx.setMode(e.target.value); animNote(); };
+if ($('#setTheme')) {
+  let curTheme = 're4';
+  try { curTheme = localStorage.getItem('RE4_theme') || 're4'; } catch { /* ignore */ }
+  document.documentElement.dataset.theme = curTheme;
+  $('#setTheme').value = curTheme;
+  $('#setTheme').onchange = (e) => {
+    const v = e.target.value === 'herb' ? 'herb' : 're4';
+    document.documentElement.dataset.theme = v;
+    try { localStorage.setItem('RE4_theme', v); } catch { /* ignore */ }
+  };
+}
+if ($('#setLang')) {
+  $('#setLang').value = I18N.mode();
+  $('#setLang').onchange = (e) => I18N.setMode(e.target.value);
+}
 
 // ---------------------------------------------------------------- desktop shortcut
 $('#setShortcut').onclick = async () => {

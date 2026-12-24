@@ -44,6 +44,15 @@ function offline() {
   // every weapon of the library has a size and a picture
   const lib = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'weapons.json'), 'utf8')).weapons;
   const noSize = Object.keys(lib).filter((id) => !fp[id]); check('every library weapon has a case size', !noSize.length, noSize.join(' '));
+  // achievements difficulty labels cover all four difficulties
+  const { buildHints } = require('../app/achievements');
+  const mockS = { buf: Buffer.alloc(0), parsed: { nodes: [{ k: 'o', f: [['_', 1]] }, { k: 'a', items: [] }], root: 0 } };
+  for (const [code, label] of [[10, 'Assisted'], [20, 'Standard'], [30, 'Hardcore'], [40, 'Professional']]) {
+    const h = buildHints(mockS, { game: { mode: 'main', difficulty: code, chapters: [], chaptersHours: 1, clockHours: 1 } });
+    check('achievement difficulty label: ' + label, !!(h['1:27'] && h['1:27'].text.includes(label)), h['1:27'] && h['1:27'].text);
+  }
+  // inventory exports for batch gems, skin names, knife durability table
+  check('inventory exports setGems, CASE_SKIN_NAMES, KNIFE_MAX', typeof INV.setGems === 'function' && INV.CASE_SKIN_NAMES[124192000] === 'Gold' && Array.isArray(INV.KNIFE_MAX['276435456']));
   // the "What's new" text: the top section of the changelog has entries
   const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8'); const top = log.split(/\r?\n## /)[1] || '';
   check('changelog: the newest section has entries', /\n- /.test(top));
@@ -106,8 +115,15 @@ async function online() {
       // quick actions and undo
       for (const op of ['repair-knives', 'fill-stacks', 'upgrade-weapons']) { r = await api(op, { name: f }); check(f + ': ' + op, !r.error, r.error); }
       const before = JSON.stringify((await api('open', { name: f })).inventories[0].items.map((i) => i.count && i.count.value));
-      await api('fill-stacks', { name: f }); r = await api('undo', { name: f });
+      await api('fill-stacks', { name: f });
+      const afterFill = JSON.stringify((await api('refresh', { name: f })).inventories[0].items.map((i) => i.count && i.count.value));
+      r = await api('undo', { name: f });
       check(f + ': undo takes a quick action back', JSON.stringify(r.inventories[0].items.map((i) => i.count && i.count.value)) === before);
+      if (afterFill !== before) {
+        const rd = await api('redo', { name: f });
+        check(f + ': redo restores the undone change', JSON.stringify(rd.inventories[0].items.map((i) => i.count && i.count.value)) === afterFill);
+        await api('undo', { name: f });
+      }
       void h0;
     }
     // a new weapon of the library fits and has no upgrades

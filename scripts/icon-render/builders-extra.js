@@ -6,7 +6,7 @@ export function makeExtra(THREE) {
     black = M(0x16181b, 0.5, 0.4), wood = M(0x9a6a3c, 0, 0.6), dwood = M(0x4e2f18, 0, 0.6), brass = M(0xe0b24e, 0.7, 0.3, { emissive: 0x2e2000, emissiveIntensity: 0.5 }),
     leather = M(0x6b4a2a, 0, 0.7), cream = M(0xece1c2, 0, 0.5), paper = M(0xe8d9aa, 0, 0.7), olive = M(0x66783b, 0.15, 0.55), red = M(0xc72f27, 0.1, 0.4), rust = M(0x7a4a2c, 0.5, 0.7),
     stone = M(0x3c3f44, 0, 0.95), white = M(0xf2f2ec, 0, 0.35);
-  const glassy = (c, o = 1) => M(c, 0.15, 0.06, { flatShading: true, emissive: c, emissiveIntensity: 0.18, transparent: o < 1, opacity: o });
+  const glassy = (c, o = 1) => new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.14, roughness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.03, reflectivity: 1.0, envMapIntensity: 1.9, flatShading: true, emissive: c, emissiveIntensity: 0.04, transparent: o < 1, opacity: o });
   const add = (g, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
   const lathe = (pts, seg = 40) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
   const cyl = (g, r, h, m, x, y, z, seg = 24) => add(g, new THREE.CylinderGeometry(r, r, h, seg), m, x, y, z);
@@ -17,7 +17,7 @@ export function makeExtra(THREE) {
     const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); s.closePath();
     const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2 }); geo.translate(0, 0, -depth / 2); return new THREE.Mesh(geo, m);
   };
-  const gem = (c, sides = 8, s = 1) => { const g = new THREE.Group(); const o = add(g, lathe([[0, -1], [0.98, 0.05], [1, 0.18], [0.62, 0.62], [0, 0.62]], sides), glassy(c)); o.geometry.computeVertexNormals(); g.scale.setScalar(s); return g; };
+  const gem = (c, sides = 8, s = 1) => { const g = new THREE.Group(); const o = add(g, lathe([[0, -1.05], [0.58, -0.42], [1.0, 0.04], [1.02, 0.16], [0.84, 0.42], [0.56, 0.62], [0, 0.62]], sides), glassy(c)); o.geometry.computeVertexNormals(); g.scale.setScalar(s); g.userData.view = [0.68, -0.52]; return g; };
   const place = (parent, child, x, y, z, rx = 0, ry = 0, rz = 0) => { child.position.set(x, y, z); child.rotation.set(rx, ry, rz); parent.add(child); return child; };
   const flat = (g) => { g.userData.view = [0.95, -0.3]; return g; };
   const diag = (g, a = 0.7) => { const w = new THREE.Group(); w.add(g); w.rotation.z = a; w.userData.view = [0.35, -0.5]; return w; };
@@ -105,7 +105,7 @@ export function makeExtra(THREE) {
     place(g, one(), -0.55, -0.4, 0); place(g, one(), 0.55, -0.4, 0); place(g, one(), 0, 0.0, 0); return g; };
   B.ingot = () => { const g = new THREE.Group(); const geo = new THREE.CylinderGeometry(0.7, 1.0, 0.7, 4); geo.rotateY(Math.PI / 4); const o = add(g, geo, M(0xe9cf70, 0.7, 0.3, { emissive: 0x4a3600, emissiveIntensity: 0.5 })); o.scale.set(1.5, 1, 0.8); sph(g, 0.15, gold, 0.6, 0.45, 0, 1.4, 0.5, 1); return g; };
   B.justitia = () => { const g = new THREE.Group(); box(g, 1.4, 0.25, 1.0, dwood, 0, -1.3, 0); add(g, lathe([[0, -1.15], [0.45, -1.15], [0.3, -0.3], [0.38, 0.3], [0.22, 0.55], [0, 0.55]], 24), gold); sph(g, 0.24, gold, 0, 0.8, 0); box(g, 2.0, 0.07, 0.07, gold, 0, 0.55, 0); [-1, 1].forEach((s) => { cyl(g, 0.01, 0.6, gold, s * 0.95, 0.25, 0, 4); const d = add(g, lathe([[0, -0.06], [0.4, 0.04], [0.4, 0.07], [0, 0]], 20), gold, s * 0.95, -0.08, 0); }); g.userData.view = [0.25, -0.4]; return g; };
-  B.gem_red_beryl = () => gem(0xb8284a, 6); B.gem_velvet = () => gem(0x1d3a9a, 8); B.gem_scratched = () => { const g = gem(0x2a7a54, 6); g.children[0].material = M(0x2a7a54, 0.1, 0.5, { flatShading: true }); return g; };
+  B.gem_red_beryl = () => gem(0x9e1232, 4); B.gem_velvet = () => gem(0x1d3a9a, 8); B.gem_scratched = () => { const g = gem(0x1d6b44, 4); g.children[0].material = M(0x1d6b44, 0.1, 0.42, { flatShading: true }); return g; };
 
   // ---------- key items
   const keyItem = (mk, bowKind, tag) => () => { const g = new THREE.Group(); cyl(g, 0.09, 2.2, mk, 0.35, 0, 0, 14).rotation.z = Math.PI / 2;
@@ -152,7 +152,35 @@ export function makeExtra(THREE) {
   // ---------- special
   B.recipe = () => { const g = new THREE.Group(); box(g, 1.8, 0.05, 2.3, paper, 0, 0, 0); for (let i = 0; i < 6; i++) box(g, 1.3 - (i % 3) * 0.3, 0.06, 0.07, M(0x6b5a3a, 0, 0.8), -0.1, 0.01, -0.8 + i * 0.3); box(g, 0.12, 0.07, 2.35, M(0xb02a24, 0, 0.5), 0.6, 0.02, 0); return flat(g); };
   B.map = () => { const g = new THREE.Group(); [[-0.9, 0.0], [0, 0.0], [0.9, 0.0]].forEach(([x], i) => { const p = box(g, 0.9, 0.04, 1.8, i % 2 ? M(0xd9c58a, 0, 0.8) : paper, x, i % 2 ? -0.05 : 0, 0); p.rotation.z = i % 2 ? 0.12 : -0.12; }); box(g, 0.5, 0.06, 0.1, M(0xc0392b, 0, 0.5), 0.1, 0.06, 0.2).rotation.y = 0.8; box(g, 0.5, 0.06, 0.1, M(0xc0392b, 0, 0.5), 0.1, 0.06, 0.2).rotation.y = -0.8; return flat(g); };
-  B.armor = () => { const g = new THREE.Group(); box(g, 1.6, 1.9, 0.6, M(0x4a5350, 0.3, 0.6), 0, 0, 0); [-1, 1].forEach((s) => { box(g, 0.45, 0.9, 0.5, M(0x4a5350, 0.3, 0.6), s * 0.75, 0.75, 0).rotation.z = s * -0.1; }); box(g, 1.3, 0.7, 0.04, dark, 0, 0.3, 0.32); box(g, 1.0, 0.5, 0.04, M(0x5d6b3a, 0.1, 0.6), 0, -0.5, 0.32); [-0.5, 0.5].forEach((x) => box(g, 0.14, 0.14, 0.05, steel, x, 0.3, 0.35)); g.userData.view = [0.2, -0.4]; return g; };
+  B.armor = () => {
+    // Tactical ballistic plate carrier vest (RE4R style: contoured kevlar vest, beveled chest plate, shoulder buckles, triple MOLLE pouches)
+    const g = new THREE.Group();
+    const kevlar = M(0x2b3036, 0.18, 0.68), plate = M(0x3a4048, 0.32, 0.46), strap = M(0x1d2024, 0.15, 0.75), pouch = M(0x363b34, 0.12, 0.66), clip = M(0x7c848c, 0.85, 0.3);
+    const vest = extrude([
+      [-0.78, -0.96], [0.78, -0.96], [0.88, -0.35], [0.72, 0.18], [0.68, 0.48],
+      [0.82, 0.94], [0.46, 1.02], [0.34, 0.66], [0.16, 0.56], [-0.16, 0.56],
+      [-0.34, 0.66], [-0.46, 1.02], [-0.82, 0.94], [-0.68, 0.48], [-0.72, 0.18], [-0.88, -0.35],
+    ], 0.42, kevlar, 0.06);
+    g.add(vest);
+    const sapi = extrude([[-0.52, -0.78], [0.52, -0.78], [0.56, 0.18], [0.34, 0.46], [-0.34, 0.46], [-0.56, 0.18]], 0.14, plate, 0.035);
+    place(g, sapi, 0, -0.02, 0.24);
+    [-1, 1].forEach((s) => {
+      const sh = box(g, 0.26, 0.54, 0.54, strap, s * 0.56, 0.76, 0); sh.rotation.z = s * -0.14;
+      box(g, 0.28, 0.14, 0.08, clip, s * 0.52, 0.54, 0.29);
+      box(g, 0.2, 0.46, 0.5, strap, s * 0.84, -0.58, 0);
+      box(g, 0.08, 0.14, 0.52, clip, s * 0.92, -0.58, 0);
+    });
+    box(g, 0.68, 0.22, 0.04, strap, 0, 0.24, 0.34);
+    for (let i = 0; i < 3; i++) box(g, 0.92, 0.055, 0.03, strap, 0, -0.04 - i * 0.12, 0.34);
+    [-0.36, 0, 0.36].forEach((x) => {
+      box(g, 0.28, 0.48, 0.18, pouch, x, -0.58, 0.38);
+      box(g, 0.29, 0.14, 0.19, strap, x, -0.44, 0.39);
+      box(g, 0.08, 0.1, 0.04, clip, x, -0.54, 0.48);
+    });
+    box(g, 0.58, 0.26, 0.12, strap, 0, 0.78, -0.22);
+    g.userData.view = [0.22, -0.38];
+    return g;
+  };
   const caseBox = (c, trim, arrow) => () => { const g = new THREE.Group(); const body = M(c, 0.5, 0.4); box(g, 2.4, 1.2, 1.6, body, 0, 0, 0); box(g, 2.46, 0.05, 1.66, M(trim, 0.7, 0.3), 0, 0.1, 0); [-0.7, 0.7].forEach((x) => box(g, 0.28, 0.18, 0.06, M(trim, 0.7, 0.3), x, 0.1, 0.84)); torus(g, 0.4, 0.06, M(trim, 0.7, 0.3), 0, 0.62, 0, 0, 0, 0, Math.PI); box(g, 2.5, 1.26, 0.06, M(trim, 0.7, 0.3), 0, 0, 0.5).scale.set(0.0, 0.0, 0.0);
     if (arrow) { const a = add(g, new THREE.ConeGeometry(0.4, 0.55, 4), M(0x7fd05a, 0.2, 0.4, { emissive: 0x2a6a10, emissiveIntensity: 0.5 }), 0, 1.45, 0); cyl(g, 0.14, 0.5, M(0x7fd05a, 0.2, 0.4), 0, 0.95, 0, 12); } g.userData.view = [0.45, -0.5]; return g; };
   B.case_silver = caseBox(0xc3cacf, 0xe9edf0); B.case_black = caseBox(0x2a2d31, 0x8c949a); B.case_leather = caseBox(0x8e2c26, 0xc9ad6a); B.case_gold = caseBox(0xe8c24a, 0xfff0a8); B.case_classic = caseBox(0x7a7550, 0xc9ad6a); B.case_upgrade = caseBox(0xc3cacf, 0xe9edf0, true);

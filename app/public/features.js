@@ -6,7 +6,8 @@
 function updateDirty() {
   const el = $('#dirty'); if (el) el.hidden = !(data && data.dirty);
   const u = $('#bUndo'); if (u) u.disabled = !(data && data.undo);
-  const b = $('#bGame'); if (b) { b.classList.toggle('pending', !!(data && data.dirty)); b.disabled = !(data && cur && data.dirty); b.title = b.disabled ? 'Nothing to save: no edits yet' : 'Write the edits to the game (a summary is shown first)'; } // "Save to game" asks for attention
+  const rd = $('#bRedo'); if (rd) rd.disabled = !(data && data.redo);
+  const b = $('#bGame'); if (b) { b.classList.toggle('pending', !!(data && data.dirty)); b.disabled = !(data && cur && data.dirty); b.title = b.disabled ? t('saveDisabledTitle') : t('saveEnabledTitle'); } // "Save to game" asks for attention
   const r = $('#bRevert'); if (r) r.disabled = !(data && cur && data.dirty);
 }
 window.addEventListener('beforeunload', (e) => { if (data && data.dirty) { e.preventDefault(); e.returnValue = ''; } });
@@ -22,7 +23,7 @@ async function confirmSave(target) {
     const bad = target === 'game' ? caseClashes() : [];
     if (bad.length) { const d = document.createElement('div'); d.className = 'dchg warn'; d.innerHTML = ic('close') + '<span><b>The game will delete:</b> ' + esc([...new Set(bad.map((i) => itemName(i) || 'item #' + i.itemId.value))].join(', ')) + ' (they overlap or stick out of the case). Close this and press "Sort the case" first to keep them.</span>'; box.prepend(d); }
     $('#diffNote').textContent = target === 'game' ? 'The original is copied to backup/auto/ before writing.' : 'The file will be saved to the output/ folder; the game is not affected.';
-    $('#diffGo').innerHTML = ic('save') + (target === 'game' ? 'Write to game' : 'Export');
+    $('#diffGo').innerHTML = ic('save') + (target === 'game' ? t('writeToGame') : t('exportBtn'));
     diffTarget = target; $('#diffModal').classList.add('on');
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -32,23 +33,18 @@ $('#diffGo').onclick = () => { $('#diffModal').classList.remove('on'); save(diff
 $('#bOut').onclick = () => confirmSave('output');
 $('#bGame').onclick = () => confirmSave('game');
 
-// ---------------------------------------------------------------- case size + view toggle
+// ---------------------------------------------------------------- case size + look + quick tools + view toggle
 function renderCaseBar(root, inv) {
-  const cb = document.createElement('div'); cb.className = 'toolbar';
-  const lab = document.createElement('span'); lab.className = 'dim'; lab.innerHTML = ic('case') + 'Case size';
+  const cb = document.createElement('div'); cb.className = 'invbar';
+  const lab = document.createElement('span'); lab.className = 'dim'; lab.innerHTML = ic('case') + esc(t('caseSize'));
   const sel = document.createElement('select');
-  sel.innerHTML = inv.sizes.map((s) => `<option value="${s.level}">${s.w}×${s.h} cells${s.level === 0 ? ' (starting)' : ''}</option>`).join('');
+  sel.innerHTML = inv.sizes.map((s) => `<option value="${s.level}">${s.w}×${s.h}${s.level === 0 ? ' ' + esc(t('starting')) : ''}</option>`).join('');
   sel.value = inv.size.value;
   sel.onchange = async () => {
     try { const r = await api('case-size', { name: cur, level: sel.value }); applyFresh(r); render(); toast('Case size changed', 'ok'); }
     catch (e) { toast(e.message, 'err'); sel.value = inv.size.value; }
   };
-  const seg = document.createElement('span'); seg.className = 'seg';
-  for (const [k, icon, t] of [['list', 'list', 'List'], ['3d', 'case', 'Case']]) {
-    const b = document.createElement('button'); b.className = ui.view === k ? 'on' : ''; b.innerHTML = ic(icon) + t;
-    b.onclick = () => { ui.view = k; render(); }; seg.append(b);
-  }
-  const skinLab = document.createElement('span'); skinLab.className = 'dim'; skinLab.style.marginLeft = '14px'; skinLab.textContent = 'Case look';
+  const skinLab = document.createElement('span'); skinLab.className = 'dim'; skinLab.textContent = t('caseLook');
   const skinSel = document.createElement('select'); skinSel.title = 'The skin of your attaché case. A skin you do not own yet is unlocked (added to the recipes, cases and charms inventory).';
   skinSel.innerHTML = [[124176000, 'Silver'], [124177600, 'Black'], [124179200, 'Leather'], [124192000, 'Gold'], [124193600, 'Classic']].map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
   skinSel.value = String((data.overview && data.overview.caseSkin) || 124176000);
@@ -56,19 +52,28 @@ function renderCaseBar(root, inv) {
     try { const r = await api('case-skin', { name: cur, skin: skinSel.value }); applyFresh(r); setButtons(); render(); toast(r.added ? 'Case look changed (the skin was unlocked too)' : 'Case look changed', 'ok'); }
     catch (e) { toast(e.message, 'err'); skinSel.value = String((data.overview && data.overview.caseSkin) || 124176000); }
   };
-  cb.append(lab, sel, skinLab, skinSel, Object.assign(document.createElement('span'), { className: 'sp' }), seg);
-  root.append(cb);
-  // quick actions on the whole case
-  const quick = document.createElement('div'); quick.className = 'toolbar';
+  // compact dropdown for bulk case actions so the case sits higher on screen
+  const mw = document.createElement('span'); mw.className = 'menuwrap';
+  const mb = document.createElement('button'); mb.type = 'button'; mb.innerHTML = ic('tools') + esc(t('caseActions'));
+  const menu = document.createElement('span'); menu.className = 'menu'; menu.setAttribute('role', 'menu');
   const act = (icon, text, title, op, say) => {
-    const b = document.createElement('button'); b.innerHTML = ic(icon) + text; b.title = title;
-    b.onclick = async () => { try { const r = await api(op, { name: cur }); applyFresh(r); setButtons(); render(); toast(say(r), r.changed ? 'ok' : ''); } catch (e) { toast(e.message, 'err'); } };
-    quick.append(b);
+    const b = document.createElement('button'); b.innerHTML = ic(icon) + esc(text); b.title = title;
+    b.onclick = async () => { menu.classList.remove('on'); try { const r = await api(op, { name: cur }); applyFresh(r); setButtons(); render(); toast(say(r), r.changed ? 'ok' : ''); } catch (e) { toast(e.message, 'err'); } };
+    menu.append(b);
   };
-  act('tools', 'Repair knives', 'Full durability for the knives in the case', 'repair-knives', (r) => (r.changed ? 'Knives repaired: ' + r.changed : 'No knife needs repair') + (r.unknown ? '\nLeft as they are (full durability not known): ' + r.unknown : ''));
-  act('tools', 'Upgrade all weapons', 'Every normal upgrade of every weapon in the case to the maximum (4); the exclusive upgrades are not touched', 'upgrade-weapons', (r) => (r.changed ? 'Weapons fully upgraded: ' + r.changed : 'Every weapon is already fully upgraded'));
-  act('plus', 'Fill ammo stacks', 'Fill the ammunition and gunpowder stacks of the case to their full size', 'fill-stacks', (r) => (r.changed ? 'Stacks filled: ' + r.changed : 'Nothing to fill'));
-  root.append(quick);
+  act('tools', t('repairKnives'), 'Full durability for the knives in the case', 'repair-knives', (r) => (r.changed ? 'Knives repaired: ' + r.changed : 'No knife needs repair') + (r.unknown ? '\nLeft as they are (full durability not known): ' + r.unknown : ''));
+  act('star', t('upgradeAllWeapons'), 'Every normal upgrade of every weapon in the case to the maximum (4); the exclusive upgrades are not touched', 'upgrade-weapons', (r) => (r.changed ? 'Weapons fully upgraded: ' + r.changed : 'Every weapon is already fully upgraded'));
+  act('plus', t('fillAmmoStacks'), 'Fill the ammunition and gunpowder stacks of the case to their full size', 'fill-stacks', (r) => (r.changed ? 'Stacks filled: ' + r.changed : 'Nothing to fill'));
+  mb.onclick = (e) => { e.stopPropagation(); menu.classList.toggle('on'); };
+  mw.append(mb, menu);
+
+  const seg = document.createElement('span'); seg.className = 'seg';
+  for (const [k, icon, label] of [['list', 'list', t('viewList')], ['3d', 'case', t('viewCase')]]) {
+    const b = document.createElement('button'); b.className = ui.view === k ? 'on' : ''; b.innerHTML = ic(icon) + esc(label);
+    b.onclick = () => { ui.view = k; render(); }; seg.append(b);
+  }
+  cb.append(lab, sel, skinLab, skinSel, mw, Object.assign(document.createElement('span'), { className: 'sp' }), seg);
+  root.append(cb);
 }
 
 // ---------------------------------------------------------------- weapon upgrades (inline row)
@@ -86,7 +91,7 @@ function upgRow(inv, it) {
       } catch (e) { toast(e.message, 'err'); }
     };
     if (u.key === 'excl') {
-      const b = document.createElement('button'); b.className = 'sm' + (now ? ' on' : ''); b.textContent = now ? 'Bought' : 'Not bought'; b.title = 'Click to switch. It needs every other upgrade at the maximum.';
+      const b = document.createElement('button'); b.className = 'sm' + (now ? ' on' : ''); b.textContent = now ? t('bought') : t('notBought'); b.title = 'Click to switch. It needs every other upgrade at the maximum.';
       b.onclick = () => set(now ? 0 : 1); steps.append(b);
     } else {
       for (let v = 1; v <= max; v++) { const p = document.createElement('button'); p.className = 'pip' + (v <= now ? ' on' : ''); p.title = 'Level ' + v + ' (click again to go to ' + (v - 1) + ')'; p.onclick = () => set(v === now ? v - 1 : v); steps.append(p); }
@@ -95,9 +100,9 @@ function upgRow(inv, it) {
     l.append(steps); g.append(l);
   }
   const bar = document.createElement('div'); bar.className = 'toolbar'; bar.style.margin = '8px 0 0';
-  const full = document.createElement('button'); full.className = 'sm'; full.innerHTML = ic('tools') + 'Full upgrade'; full.title = 'Every normal upgrade of this weapon to the maximum (4); the exclusive upgrade is not touched';
+  const full = document.createElement('button'); full.className = 'sm'; full.innerHTML = ic('tools') + esc(t('fullUpgrade')); full.title = 'Every normal upgrade of this weapon to the maximum (4); the exclusive upgrade is not touched';
   full.onclick = () => structural('upgrade-all', { inv: inv.index, idx: it.idx, level: 4 }, 'Weapon fully upgraded');
-  const reset = document.createElement('button'); reset.className = 'sm ghost'; reset.textContent = 'Reset upgrades'; reset.title = 'Every upgrade back to zero, including the exclusive one';
+  const reset = document.createElement('button'); reset.className = 'sm ghost'; reset.textContent = t('resetUpgrades'); reset.title = 'Every upgrade back to zero, including the exclusive one';
   reset.onclick = () => structural('upgrade-all', { inv: inv.index, idx: it.idx, level: 0 }, 'Upgrades reset');
   bar.append(full, reset);
   const n = document.createElement('div'); n.className = 'note'; n.textContent = 'Click a step to set the level (4 = fully upgraded, as in real saves; the game resets higher values); click the highest lit step again to go one lower. The exclusive upgrade needs every other upgrade at 4, so lowering one removes it. Some weapons have fewer upgrades.';
@@ -115,7 +120,7 @@ $('#bCopy').onclick = async () => {
     for (const t of r.targets) {
       const d = document.createElement('div'); d.className = 'pick';
       const s = summaries[t.name];
-      d.innerHTML = '<span>' + esc(slotTitle(t.name)) + '<br><span class="dim" style="font-size:12px">' + (s ? hours(s.playTime) + ' · ' + fmt(s.ptas) + ' PTAS · ' : '') + new Date(t.mtime).toLocaleString('en-US') + '</span></span>';
+      d.innerHTML = '<span>' + esc(slotTitle(t.name)) + '<br><span class="dim" style="font-size:12px">' + (s ? hours(s.playTime) + ' · ' + fmt(s.ptas) + ' PTAS · ' : '') + new Date(t.mtime).toLocaleString(I18N.locale()) + '</span></span>';
       const b = document.createElement('button'); b.className = 'sm'; b.innerHTML = ic('copy') + 'Replace with this';
       b.onclick = async () => { if (await sure('Replace ' + slotTitle(t.name) + '?', 'Replace ' + slotTitle(t.name) + ' with a copy of ' + slotTitle(cur) + '? The current version of ' + slotTitle(t.name) + ' is saved to backup/auto/ first.', 'Replace ' + slotTitle(t.name), { danger: true })) doCopy(t.name); };
       d.append(b); list.append(d);

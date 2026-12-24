@@ -11,7 +11,8 @@ const M = (color, metal, rough, extra = {}) => new THREE.MeshStandardMaterial({ 
 const mat = {
   gold: M(0xf3c84a, 0.7, 0.28, { emissive: 0x3d2a00, emissiveIntensity: 0.6 }), brass: M(0xe0b24e, 0.7, 0.3, { emissive: 0x2e2000, emissiveIntensity: 0.5 }), steel: M(0xaab2b9, 1, 0.28), dark: M(0x30353a, 0.8, 0.4), rubber: M(0x1b1d1f, 0, 0.7),
   olive: M(0x5d6b3a, 0.1, 0.65), white: M(0xf2f2ec, 0, 0.35), cream: M(0xe9dfc2, 0, 0.45), brown: M(0x8a5a33, 0, 0.5),
-  red: M(0xc72f27, 0.1, 0.4), green: M(0x2f9a45, 0.1, 0.4), glassy: (c) => M(c, 0.15, 0.06, { flatShading: true, emissive: c, emissiveIntensity: 0.18 }),
+  red: M(0xc72f27, 0.1, 0.4), green: M(0x2f9a45, 0.1, 0.4),
+  glassy: (c) => new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.14, roughness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.03, reflectivity: 1.0, envMapIntensity: 1.9, flatShading: true, emissive: c, emissiveIntensity: 0.04 }),
 };
 const add = (g, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
 const lathe = (pts, seg = 48) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
@@ -42,9 +43,11 @@ function herb(colors) {
 }
 function gem(color, sides = 8) {
   const g = new THREE.Group();
-  const geo = lathe([[0, -1], [0.98, 0.05], [1.0, 0.18], [0.62, 0.62], [0, 0.62]], sides);
+  // brilliant multi-tier faceted jewel cut (culet -> pavilion -> girdle -> star crown -> table)
+  const geo = lathe([[0, -1.05], [0.58, -0.42], [1.0, 0.04], [1.02, 0.16], [0.84, 0.42], [0.56, 0.62], [0, 0.62]], sides);
   const m = add(g, geo, mat.glassy(color)); m.geometry.computeVertexNormals();
-  g.scale.set(1, 0.95, 1); return g;
+  g.userData.view = [0.68, -0.52];
+  return g;
 }
 function egg(kind) {
   const g = new THREE.Group(); const geo = new THREE.SphereGeometry(1, 48, 32); const p = geo.attributes.position;
@@ -145,7 +148,7 @@ const B = {
   ammo_handgun: () => ammo('handgun'), ammo_shotgun: () => ammo('shotgun'), ammo_rifle: () => ammo('rifle'), ammo_magnum: () => ammo('magnum'), ammo_smg: () => ammo('smg'),
   grenade_hand: () => grenade('hand'), grenade_heavy: () => grenade('heavy'), grenade_flash: () => grenade('flash'),
   egg_white: () => egg('white'), egg_brown: () => egg('brown'), egg_gold: () => egg('gold'),
-  gem_ruby: () => gem(0xd0213a), gem_emerald: () => gem(0x1f9a5a), gem_sapphire: () => gem(0x2a56d0), gem_yellow: () => gem(0xe8cf33), gem_alexandrite: () => gem(0x8a3fc9),
+  gem_ruby: () => gem(0xa8132b, 8), gem_emerald: () => gem(0x137a45, 4), gem_sapphire: () => gem(0x1b42b8, 8), gem_yellow: () => gem(0xd4ad1c, 8), gem_alexandrite: () => gem(0x6e28b5, 4),
   crown: crown, chalice: chalice, pocket_watch: watch, hourglass: hourglass, gold_bar: bar,
 };
 Object.assign(B, makeExtra(THREE));
@@ -155,7 +158,9 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserv
 renderer.setSize(S, S); renderer.setClearColor(0x000000, 0); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 document.body.append(renderer.domElement);
 const scene = new THREE.Scene(); const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(-2, 4, 4); scene.add(key);
+const key = new THREE.DirectionalLight(0xfff8ee, 2.2); key.position.set(-2.5, 4.5, 4.5); scene.add(key);
+const rim = new THREE.DirectionalLight(0xd4e6ff, 1.5); rim.position.set(3.5, 3, -3.5); scene.add(rim);
+const fill = new THREE.DirectionalLight(0xffe9d2, 0.55); fill.position.set(2.5, -3.5, 3.5); scene.add(fill);
 const k = q.get('k');
 if (k && B[k]) {
   const obj = B[k](); const outer = new THREE.Group(); outer.add(obj); const vw = obj.userData.view || [0.5, -0.5]; outer.rotation.set(vw[0], vw[1], vw[2] || 0); scene.add(outer);

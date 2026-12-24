@@ -45,6 +45,7 @@ const MAX_UPG = 4; // the highest level seen on fully upgraded weapons in real s
 // A treasure with sockets keeps _TreasureCombineInfo._Datas: one entry per socket with its shape (0 round, 1 square) and the gem in it
 // (-1 = empty). Shapes of the gems as the guides list them; in real saves a Sapphire sits in a shape-0 socket.
 const GEM_SHAPE = { 120830400: 0, 120833600: 0, 120835200: 0, 120832000: 1, 120838400: 1, 120857600: 1 }; // Ruby, Sapphire, Yellow Diamond; Emerald, Alexandrite, Red Beryl
+const GEM_NAMES = { '-1': 'empty', 120830400: 'Ruby', 120833600: 'Sapphire', 120835200: 'Yellow Diamond', 120832000: 'Emerald', 120838400: 'Alexandrite', 120857600: 'Red Beryl' };
 // Sockets of every treasure, in the order of the save (crown, necklace and clock seen in real saves; the others from the guides, order not known)
 const SOCKETS = {
   122404800: [1, 0, 1, 0, 1], 122412800: [1, 0, 0, 1], 122408000: [0, 1], // Elegant Crown, Ornate Necklace, Extravagant Clock (from saves)
@@ -116,13 +117,15 @@ function entryModel(S, entry, idx) {
     kind = 'weapon';
     name = upg.some((u) => u.key === 'dura') ? `Knife (not in the catalogue, ID ${id.value})` : `Weapon (not in the catalogue, ID ${id.value})`;
   }
-  return {
+  const out = {
     idx, nodeId: entry.id, cls: it.c.split('.').pop(), name, cat: kind,
     itemId: id, count: scalar(S, F(S, it, '_CurrentItemCount')), ammo: scalar(S, F(S, it, '_CurrentAmmoCount')),
     durability: scalar(S, F(S, it, '_CurrentDurability')), slot: slotOf(S, entry), dir,
     fp: footprint(id.value, dir % 2 === 1), upg, sockets: it.c.endsWith('CombinableTreasureItem') ? socketsOf(S, it) : null,
     guid: g ? g.toString('hex') : null,
   };
+  if (out.durability) { const maxD = knifeMax(out); if (maxD) out.maxDurability = maxD; }
+  return out;
 }
 function model(S) {
   const invs = inventories(S);
@@ -571,6 +574,7 @@ function skinCharacter(S) {
   } catch (e) { return 100000; }
 }
 const CASE_SKIN_IDS = [124176000, 124177600, 124179200, 124192000, 124193600];
+const CASE_SKIN_NAMES = { 124176000: 'Silver', 124177600: 'Black', 124179200: 'Leather', 124192000: 'Gold', 124193600: 'Classic' };
 function skinEntry(S) {
   const host = sections(S).find((x) => F(S, x, 'SkinSettingSaveData'));
   const arr = host && F(S, F(S, host, 'SkinSettingSaveData'), 'Settings');
@@ -695,6 +699,11 @@ function setGem(S, invIdx, idx, pos, gemId) {
   gemId = Number(gemId);
   if (gemId !== -1) { if (!(gemId in GEM_SHAPE)) throw new Error('That is not a gem'); if (GEM_SHAPE[gemId] !== sock.shape) throw new Error(sock.shape ? 'This socket takes a square gem (Emerald, Alexandrite, Red Beryl)' : 'This socket takes a round gem (Ruby, Sapphire, Yellow Diamond)'); }
   writeValue(S.buf, S.parsed.nodes[sock.id], String(gemId));
+  return { ok: true };
+}
+function setGems(S, invIdx, idx, gems) {
+  if (!Array.isArray(gems)) throw new Error('Invalid gem list');
+  for (const g of gems) setGem(S, invIdx, idx, g.pos, g.gem);
   return { ok: true };
 }
 function setUpgrade(S, invIdx, idx, key, level) {
@@ -921,8 +930,12 @@ function describeChanges(S, origBuf, questName) {
   for (const [k, label] of [['ptas', 'Pesetas'], ['spinel', 'Spinel']]) {
     if (ovO[k] && ovN[k] && String(ovO[k].value) !== String(ovN[k].value)) out.push({ icon: 'coin', text: `${label}: ${num(ovO[k].value)} → ${num(ovN[k].value)}` });
   }
+  if (ovO.caseSkin && ovN.caseSkin && ovO.caseSkin !== ovN.caseSkin) {
+    out.push({ icon: 'case', text: `Case look: ${CASE_SKIN_NAMES[ovO.caseSkin] || ovO.caseSkin} → ${CASE_SKIN_NAMES[ovN.caseSkin] || ovN.caseSkin}` });
+  }
   const mO = model(O), mN = model(S);
   const label = (it) => it.name || '#' + it.itemId.value;
+  const gemName = (id) => GEM_NAMES[String(id)] || '#' + id;
   mN.forEach((invN, i) => {
     const invO = mO[i]; if (!invO) return;
     if (invN.size && invO.size && invN.size.value !== invO.size.value) {
@@ -944,9 +957,27 @@ function describeChanges(S, origBuf, questName) {
       if (o.dir !== n.dir) parts.push('rotated');
       if (o.upg && n.upg) for (const u of n.upg) { const ou = o.upg.find((x) => x.key === u.key); if (ou && String(ou.level.value) !== String(u.level.value)) parts.push(`${u.label.toLowerCase()} ${ou.level.value} → ${u.level.value}`); }
       if ((o.quick || 0) !== (n.quick || 0)) parts.push(`quick slot ${o.quick || 'none'} → ${n.quick || 'none'}`);
+      if (o.sockets && n.sockets) {
+        const sc = [];
+        for (const s of n.sockets) { const os = o.sockets.find((x) => x.pos === s.pos); if (os && os.gem !== s.gem) sc.push(`socket ${s.pos + 1}: ${gemName(os.gem)} → ${gemName(s.gem)}`); }
+        if (sc.length) parts.push(sc.join(', '));
+      }
       if (parts.length) out.push({ icon: 'save', text: `${label(n)}: ${parts.join(', ')}` });
     }
   });
+  const stO = storage(O), stN = storage(S);
+  if (stO && stN) {
+    const skey = (it, i2, arr) => it.guid || `st${it.itemId.value}#${arr.slice(0, i2).filter((x) => x.itemId.value === it.itemId.value).length}`;
+    const smO = new Map(stO.map((it, i2, a) => [skey(it, i2, a), it])), smN = new Map(stN.map((it, i2, a) => [skey(it, i2, a), it]));
+    for (const [k, it] of smN) if (!smO.has(k)) out.push({ icon: 'case', text: `Storage: added ${label(it)}` });
+    for (const [k, it] of smO) if (!smN.has(k)) out.push({ icon: 'case', text: `Storage: took out ${label(it)}` });
+    for (const [k, n] of smN) {
+      const o = smO.get(k); if (!o || !o.upg || !n.upg) continue;
+      const parts = [];
+      for (const u of n.upg) { const ou = o.upg.find((x) => x.key === u.key); if (ou && String(ou.level.value) !== String(u.level.value)) parts.push(`${u.label.toLowerCase()} ${ou.level.value} → ${u.level.value}`); }
+      if (parts.length) out.push({ icon: 'tools', text: `Storage · ${label(n)}: ${parts.join(', ')}` });
+    }
+  }
   const qO = quests(O), qN = quests(S);
   for (const q of qN) {
     const o = qO.find((x) => x.id === q.id); if (!o) continue;
@@ -1091,5 +1122,5 @@ module.exports = {
   gameStats, rangeStats, weaponStatus,
   treasures,
   CASE_DIMS, MAX_UPG, sortCase, weaponFit, listWeapons, addWeaponFrom, addWeaponFromLibrary, libraryList, exportTemplate, importTemplate, weaponLibrary, caseEntry, itemObj, writeLevel, weaponUpgradeNodes, setCaseSkin, setAllUpgrades, quests, completeQuest, CATALOG, CATEGORIES, model, overview, addItem, removeItem, duplicateItem,
-  moveItem, setCaseSize, storage, caseToStorage, storageToCase, libraryToStorage, setGem, GEM_SHAPE, repairKnives, fillStacks, upgradeAllWeapons, setUpgrade, describeChanges, scalar, sections,
+  moveItem, setCaseSize, storage, caseToStorage, storageToCase, libraryToStorage, setGem, setGems, GEM_SHAPE, CASE_SKIN_NAMES, KNIFE_MAX, repairKnives, fillStacks, upgradeAllWeapons, setUpgrade, describeChanges, scalar, sections,
 };

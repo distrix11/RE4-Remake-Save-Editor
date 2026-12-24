@@ -22,7 +22,7 @@ function drawAchievements(holder, r) {
   const pct = Math.round((100 * steam.unlocked) / steam.total);
   head.innerHTML = '<h3>' + ic('trophy') + 'Achievements: unlocked ' + steam.unlocked + ' of ' + steam.total + '</h3>' +
     '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
-    '<p class="note">The status comes from the local Steam cache (<span class="mono">appcache/stats</span>), which was last updated ' + new Date(steam.fileTime).toLocaleString('en-US') +
+    '<p class="note">The status comes from the local Steam cache (<span class="mono">appcache/stats</span>), which was last updated ' + new Date(steam.fileTime).toLocaleString(I18N.locale()) +
     '. A just-earned achievement may appear with a delay. The hints below are computed from the open slot and show progress in that slot, not in the game as a whole.</p>';
   holder.append(head);
   drawStats(holder, r);
@@ -48,7 +48,7 @@ function drawAchievements(holder, r) {
     const secret = a.hidden && !a.unlocked && !achUi.hidden;
     const hint = r.hints[a.key];
     row.innerHTML = '<span class="tile">' + ic(a.unlocked ? 'trophy' : 'circle') + '</span><div style="min-width:0;flex:1">' +
-      '<div class="iname nm">' + esc(secret ? 'Hidden achievement' : a.name) + (a.unlocked ? ' <span class="tag st-done" style="margin-left:6px">' + new Date(a.time).toLocaleDateString('en-US') + '</span>' : '') + '</div>' +
+      '<div class="iname nm">' + esc(secret ? 'Hidden achievement' : a.name) + (a.unlocked ? ' <span class="tag st-done" style="margin-left:6px">' + new Date(a.time).toLocaleDateString(I18N.locale()) + '</span>' : '') + '</div>' +
       '<div class="dim" style="font-size:12px">' + esc(secret ? 'The description is hidden to avoid story spoilers.' : a.desc) + '</div>' +
       (hint && !a.unlocked && !secret ? '<div class="hint ' + hint.tone + '">' + esc(hint.text) + '</div>' : '') + '</div>';
     card.append(row);

@@ -210,11 +210,17 @@ function send(res, code, body, type) {
 }
 function readJson(req) {
   return new Promise((resolve, reject) => {
-    let s = ''; req.on('data', (c) => { s += c; if (s.length > 25e6) req.destroy(); });
-    req.on('end', () => { try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } });
+    let s = '', done = false;
+    req.on('error', (e) => { if (!done) { done = true; reject(e); } });
+    req.on('data', (c) => {
+      if (done) return;
+      s += c;
+      if (s.length > 25e6) { done = true; req.destroy(); reject(new Error('Request too large')); }
+    });
+    req.on('end', () => { if (done) return; done = true; try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } });
   });
 }
-function fresh(S) { return { overview: INV.overview(S), inventories: INV.model(S), storage: INV.storage(S), quests: INV.quests(S), treasures: INV.treasures(S), nodes: S.parsed.nodes.length, root: S.parsed.root, dirty: S.dirty, undo: (S.undo || []).length }; }
+function fresh(S) { return { overview: INV.overview(S), stats: INV.gameStats(S), inventories: INV.model(S), storage: INV.storage(S), quests: INV.quests(S), treasures: INV.treasures(S), nodes: S.parsed.nodes.length, root: S.parsed.root, dirty: S.dirty, undo: (S.undo || []).length, redo: (S.redo || []).length }; }
 function need(name) {
   if (!SAVE_RE.test(name || '')) throw new Error('Invalid file name');
   const S = sessions.get(name);
@@ -384,6 +390,7 @@ const routes = {
   'POST /api/fill-stacks': async (b) => { const S = need(b.name); guard(S); const r = INV.fillStacks(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/case-size': async (b) => { const S = need(b.name); guard(S); INV.setCaseSize(S, b.level); S.dirty = true; return fresh(S); },
   'POST /api/gem': async (b) => { const S = need(b.name); guard(S); const r = INV.setGem(S, Number(b.inv), Number(b.idx), b.pos, b.gem); S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/gems': async (b) => { const S = need(b.name); guard(S); const r = INV.setGems(S, Number(b.inv), Number(b.idx), b.gems); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/upgrade': async (b) => { const S = need(b.name); guard(S); const r = INV.setUpgrade(S, b.inv === 'storage' ? 'storage' : Number(b.inv), Number(b.idx), b.key, b.level); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/upgrade-all': async (b) => { const S = need(b.name); guard(S); const r = INV.setAllUpgrades(S, b.inv === 'storage' ? 'storage' : Number(b.inv), Number(b.idx), b.level); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/backups': async (b) => {
@@ -487,13 +494,13 @@ const routes = {
     if (!SAVE_RE.test(b.name || '')) throw new Error('Invalid file name');
     const buf = await unpackCached(b.name);
     const parsed = readSave(buf, b.name);
-    const S = { name: b.name, buf, orig: Buffer.from(buf), parsed, dirty: false, edits: {}, undo: [] };
+    const S = { name: b.name, buf, orig: Buffer.from(buf), parsed, dirty: false, edits: {}, undo: [], redo: [] };
     S.warnings = /Slot\.bin$/.test(b.name) ? formatWarnings(S) : [];
     S.stamp = diskStamp(b.name);
     sessions.set(b.name, S);
     const isSlot = /Slot\.bin$/.test(b.name);
-    return { name: b.name, isSlot, warnings: S.warnings, size: buf.length, nodes: parsed.nodes.length, root: parsed.root,
-      overview: isSlot ? INV.overview(S) : {}, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null };
+    return { name: b.name, isSlot, warnings: S.warnings, size: buf.length, nodes: parsed.nodes.length, root: parsed.root, undo: 0, redo: 0,
+      overview: isSlot ? INV.overview(S) : {}, stats: isSlot ? INV.gameStats(S) : null, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null };
   },
   'POST /api/node': async (b) => { const S = need(b.name); return describe(S, b.id); },
   // fields of the normal tabs: values the game itself uses (the Advanced tab only keeps to the type of the field)
@@ -523,6 +530,18 @@ const routes = {
   'POST /api/undo': async (b) => {
     const S = need(b.name); const step = S.undo.pop();
     if (!step) return { nothing: true, ...fresh(S) };
+    S.redo = S.redo || [];
+    S.redo.push({ buf: Buffer.from(S.buf), edits: { ...S.edits }, dirty: S.dirty });
+    if (S.redo.length > UNDO_STEPS) S.redo.shift();
+    S.buf = step.buf; S.parsed = parse(S.buf); S.edits = step.edits; S.dirty = !S.buf.equals(S.orig);
+    return { ok: true, ...fresh(S) };
+  },
+  // one step forward: restore the change taken back by Undo
+  'POST /api/redo': async (b) => {
+    const S = need(b.name); S.redo = S.redo || []; const step = S.redo.pop();
+    if (!step) return { nothing: true, ...fresh(S) };
+    S.undo.push({ buf: Buffer.from(S.buf), edits: { ...S.edits }, dirty: S.dirty });
+    if (S.undo.length > UNDO_STEPS) S.undo.shift();
     S.buf = step.buf; S.parsed = parse(S.buf); S.edits = step.edits; S.dirty = !S.buf.equals(S.orig);
     return { ok: true, ...fresh(S) };
   },
@@ -611,7 +630,7 @@ function placed(S, n, at) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {};
   return INV.placeNewAt(S, n, at) ? { placedAt: true } : { placedAt: false };
 }
-const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'repair-knives', 'fill-stacks', 'upgrade-weapons', 'gem', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
+const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'repair-knives', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
 const UNDO_STEPS = 30;
 async function withUndo(key, body) {
   const S = UNDOABLE.has(key) ? sessions.get(body.name) : null;
@@ -622,8 +641,8 @@ async function withUndo(key, body) {
     if (!S.buf.equals(before.buf)) { S.buf = before.buf; S.parsed = parse(S.buf); S.edits = before.edits; S.dirty = before.dirty; }
     throw e;
   }
-  if (!S.buf.equals(before.buf)) { S.undo.push(before); if (S.undo.length > UNDO_STEPS) S.undo.shift(); }
-  return { ...result, undo: S.undo.length };
+  if (!S.buf.equals(before.buf)) { S.undo.push(before); if (S.undo.length > UNDO_STEPS) S.undo.shift(); S.redo = []; }
+  return { ...result, undo: S.undo.length, redo: (S.redo || []).length };
 }
 const NO_SAVE_OK = new Set(['POST /api/shortcut', 'POST /api/advanced-accept', 'GET /api/whatsnew', 'POST /api/whatsnew-seen', 'GET /api/update', 'POST /api/update', 'POST /api/update-dismiss', 'GET /api/config', 'GET /api/status', 'GET /api/settings', 'POST /api/settings', 'POST /api/browse', 'GET /api/diagnostics']);
 const MIME = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
@@ -647,6 +666,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     if (req.headers.host && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host)) return send(res, 403, { error: 'forbidden' });
+    if (req.method === 'POST' && req.headers.origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.origin)) return send(res, 403, { error: 'forbidden' });
     const key = req.method + ' ' + url.pathname;
     if (key === 'GET /api/live') return holdWindow(req, res);
     if (routes[key]) {
@@ -658,8 +678,9 @@ const server = http.createServer(async (req, res) => {
     // pictures: icons/weapons (bundled, original 3D models), icons/items (bundled, original 3D renders) and icons/user (your own, named <item id>.png)
     const im = new RegExp('^/icons/(weapons|items|user|images)/([\\w.-]+\\.(png|webp|jpg))$', 'i').exec(url.pathname);
     if (im) { const ip = path.join(__dirname, '..', 'icons', im[1].toLowerCase(), im[2]); if (!fs.existsSync(ip)) return send(res, 404, 'not found', 'text/plain'); return send(res, 200, fs.readFileSync(ip), MIME['.' + im[3].toLowerCase()]); }
-    const f = path.join(__dirname, 'public', url.pathname === '/' ? 'index.html' : url.pathname);
-    if (!f.startsWith(path.join(__dirname, 'public')) || !fs.existsSync(f)) return send(res, 404, 'not found', 'text/plain');
+    const pubDir = path.resolve(__dirname, 'public');
+    const f = path.resolve(pubDir, url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, ''));
+    if (!f.startsWith(pubDir + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return send(res, 404, 'not found', 'text/plain');
     send(res, 200, fs.readFileSync(f), MIME[path.extname(f)] || 'application/octet-stream');
   } catch (e) {
     console.error('[api] ' + e.message);

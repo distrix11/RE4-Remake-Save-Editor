@@ -2,7 +2,7 @@
 // Per-achievement hints computed from the open save. Keys are Steam stat:bit ids (see steam.js / schema).
 const INV = require('./inventory');
 
-const DIFF = { 20: 'Standard', 40: 'Professional' };
+const DIFF = { 10: 'Assisted', 20: 'Standard', 30: 'Hardcore', 40: 'Professional' };
 
 function buildHints(S, st) {
   const h = {}; const g = st.game;
