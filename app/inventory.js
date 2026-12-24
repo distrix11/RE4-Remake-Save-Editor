@@ -135,7 +135,22 @@ function model(S) {
     const size = F(S, inv, 'InventorySize');
     const sz = size ? scalar(S, F(S, size, 'CurrInventorySize')) : null;
     const grid = sz ? CASE_DIMS[sz.value] || null : null;
-    if (index === 0) { const q = quickSlots(S); for (const it of items) for (const [k, g] of Object.entries(q)) if (it.guid === g) it.quick = Number(k); } // its key 1-8
+    if (index === 0) {
+      const q = quickSlots(S);
+      const eq = equippedGuids(S);
+      const byGuid = new Map(items.filter((i) => i.guid).map((i) => [i.guid, i]));
+      for (const it of items) {
+        for (const [k, g] of Object.entries(q)) if (it.guid === g) it.quick = Number(k);
+        if (it.guid && eq.has(it.guid)) it.equipped = true;
+        if (it.cls === 'WeaponItem' && arr && arr.items[it.idx] !== undefined) {
+          const parts = partGuids(S, itemObj(S, S.parsed.nodes[arr.items[it.idx]]).id).filter((g) => byGuid.has(g));
+          if (parts.length) {
+            it.parts = parts;
+            for (const pg of parts) { const p = byGuid.get(pg); if (p && it.guid) p.fittedTo = it.guid; }
+          }
+        }
+      }
+    }
     return { index, kind: inv.c.split('.').pop(), size: sz, grid, sizes: sz ? Object.entries(CASE_DIMS).map(([level, [w, h]]) => ({ level: Number(level), w, h })) : null, hasSlots: items.some((i) => i.slot), items };
   });
 }
@@ -606,8 +621,106 @@ function setCaseSize(S, level) {
   writeValue(S.buf, S.parsed.nodes[m.size.id], String(level));
   return { ok: true };
 }
+// Swap two items in the attaché case (or merge them if both are partial stacks of the same stackable ammo/gunpowder).
+function swapOrMerge(S, invIdx, idxA, idxB, dirA) {
+  if (invIdx !== 0) throw new Error('Only items in the attaché case can be swapped or merged');
+  idxA = Number(idxA); idxB = Number(idxB);
+  if (idxA === idxB) return { action: 'none' };
+  const m = model(S)[0];
+  const a = m && m.items[idxA], b = m && m.items[idxB];
+  if (!a || !b || !a.slot || !b.slot) throw new Error('No such item');
+
+  // 1) Merge if same stackable ammo/gunpowder item
+  const cap = a.cat === 'ammo' && String(a.itemId.value) === String(b.itemId.value) ? STACK_CAP[a.name] : undefined;
+  if (cap && cap > 1 && a.count && b.count && a.count.editable && b.count.editable) {
+    const ca = Number(a.count.value), cb = Number(b.count.value);
+    const room = cap - cb;
+    if (room > 0 && ca > 0) {
+      const move = Math.min(ca, room);
+      writeValue(S.buf, S.parsed.nodes[b.count.id], String(cb + move));
+      if (ca - move <= 0) {
+        removeItem(S, 0, idxA);
+      } else {
+        writeValue(S.buf, S.parsed.nodes[a.count.id], String(ca - move));
+      }
+      return { action: 'merged', moved: move, removed: ca - move <= 0 };
+    }
+  }
+
+  // 2) Swap positions (ignoring each other for collision check)
+  const [W, H] = m.grid;
+  const others = m.items.filter((o) => o.slot && o.idx !== idxA && o.idx !== idxB);
+  const free = (x, y, w, h) => x >= 0 && y >= 0 && x + w <= W && y + h <= H &&
+    !others.some((o) => overlap(x, y, w, h, o.slot.x, o.slot.y, o.fp[0], o.fp[1]));
+  const rA = dirA === undefined ? a.dir : Number(dirA);
+  const fpA = footprint(a.itemId.value, rA % 2 === 1);
+  // try placing A at B's cell (or shifted slightly to cover B's cell), and B at A's cell (or rotated if needed)
+  let best = null;
+  const candsA = [];
+  for (let dx = 0; dx < fpA[0]; dx++) for (let dy = 0; dy < fpA[1]; dy++) {
+    const ax = b.slot.x - dx, ay = b.slot.y - dy;
+    if (free(ax, ay, fpA[0], fpA[1])) candsA.push([ax, ay]);
+  }
+  const dirsB = [b.dir, b.dir % 2 === 1 ? 0 : 1];
+  for (const [ax, ay] of candsA) {
+    for (const rB of dirsB) {
+      const fpB = footprint(b.itemId.value, rB % 2 === 1);
+      for (let dx = 0; dx < fpB[0]; dx++) for (let dy = 0; dy < fpB[1]; dy++) {
+        const bx = a.slot.x - dx, by = a.slot.y - dy;
+        if (free(bx, by, fpB[0], fpB[1]) && !overlap(ax, ay, fpA[0], fpA[1], bx, by, fpB[0], fpB[1])) {
+          best = { ax, ay, rA, bx, by, rB }; break;
+        }
+      }
+      if (best) break;
+    }
+    if (best) break;
+  }
+  if (!best) throw new Error('These two items cannot swap places cleanly here');
+  const arr = itemList(S, inventories(S)[0]);
+  const eA = S.parsed.nodes[arr.items[idxA]], eB = S.parsed.nodes[arr.items[idxB]];
+  setEntry(S, eA, { slot: { x: best.ax, y: best.ay } });
+  const dNA = F(S, eA, 'CurrDirection'); if (dNA) writeValue(S.buf, dNA, String(best.rA));
+  setEntry(S, eB, { slot: { x: best.bx, y: best.by } });
+  const dNB = F(S, eB, 'CurrDirection'); if (dNB) writeValue(S.buf, dNB, String(best.rB));
+  return { action: 'swapped', rotatedB: best.rB !== b.dir };
+}
+// Merge all partial stacks of the same stackable ammo / gunpowder in the attaché case up to STACK_CAP.
+function mergeStacks(S) {
+  const m = model(S)[0]; if (!m) return { merged: 0, removed: 0 };
+  const groups = new Map();
+  for (const it of m.items) {
+    const cap = it.cat === 'ammo' ? STACK_CAP[it.name] : undefined;
+    if (!cap || cap <= 1 || !it.count || !it.count.editable) continue;
+    const k = String(it.itemId.value);
+    if (!groups.has(k)) groups.set(k, { cap, list: [] });
+    groups.get(k).list.push(it);
+  }
+  let merged = 0; const toRemove = [];
+  for (const { cap, list } of groups.values()) {
+    if (list.length < 2) continue;
+    const total = list.reduce((s, x) => s + Number(x.count.value), 0);
+    const fullCount = Math.ceil(total / cap);
+    if (fullCount === list.length && list.slice(0, -1).every((x) => Number(x.count.value) === cap)) continue;
+    let rem = total;
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (rem > 0) {
+        const put = Math.min(cap, rem); rem -= put;
+        if (Number(it.count.value) !== put) { writeValue(S.buf, S.parsed.nodes[it.count.id], String(put)); merged++; }
+      } else {
+        toRemove.push(it.idx);
+      }
+    }
+  }
+  if (toRemove.length) {
+    const arr = itemList(S, inventories(S)[0]);
+    for (const idx of toRemove.sort((a, b) => b - a)) { arr.items.splice(idx, 1); arr.cnt -= 1; }
+    rebuild(S);
+  }
+  return { merged, removed: toRemove.length };
+}
 // Tidy up the attaché case: items are packed to the left, grouped by kind (weapons, throwables, healing, ammo, accessories, the rest), big ones first.
-// Rotations are kept. Nothing is written unless every item finds a place.
+// First tries keeping every item's rotation; only if that cannot fit, falls back to allowing rotations so dense cases still pack cleanly.
 const SORT_ORDER = ['weapon', 'throw', 'heal', 'ammo', 'acc'];
 function sortCase(S, invIdx) {
   const m = model(S)[invIdx]; if (!m || !m.grid || invIdx !== 0) throw new Error('Only the attaché case can be sorted');
@@ -616,31 +729,38 @@ function sortCase(S, invIdx) {
   const rank = (c) => { const k = SORT_ORDER.indexOf(c); return k < 0 ? SORT_ORDER.length : k; };
   const area = (i) => i.fp[0] * i.fp[1];
   const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || '')) || String(a.itemId.value).localeCompare(String(b.itemId.value));
-  const orders = [
-    (a, b) => rank(a.cat) - rank(b.cat) || area(b) - area(a) || byName(a, b),
-    (a, b) => area(b) - area(a) || Math.max(...b.fp) - Math.max(...a.fp) || rank(a.cat) - rank(b.cat) || byName(a, b),
+  const passes = [
+    { cmp: (a, b) => rank(a.cat) - rank(b.cat) || area(b) - area(a) || byName(a, b), allowRot: false },
+    { cmp: (a, b) => area(b) - area(a) || Math.max(...b.fp) - Math.max(...a.fp) || rank(a.cat) - rank(b.cat) || byName(a, b), allowRot: false },
+    { cmp: (a, b) => area(b) - area(a) || Math.max(...b.fp) - Math.max(...a.fp) || rank(a.cat) - rank(b.cat) || byName(a, b), allowRot: true },
   ];
   let plan = null;
-  for (const cmp of orders) {
+  for (const { cmp, allowRot } of passes) {
     const used = Array.from({ length: W }, () => new Array(H).fill(false)); const out = [];
     const fits = (x, y, w, h) => { if (x + w > W || y + h > H) return false; for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) if (used[x + a][y + b]) return false; return true; };
     let ok = true;
     for (const it of [...items].sort(cmp)) {
-      const [w, h] = it.fp; let spot = null;
-      for (let y = 0; y + h <= H && !spot; y++) for (let x = 0; x + w <= W && !spot; x++) if (fits(x, y, w, h)) spot = { x, y };
+      const tries = allowRot && it.fp[0] !== it.fp[1] ? [[it.fp, it.dir], [[it.fp[1], it.fp[0]], it.dir % 2 === 1 ? 0 : 1]] : [[it.fp, it.dir]];
+      let spot = null, chosenDir = it.dir, chosenFp = it.fp;
+      for (const [fp, dir] of tries) {
+        const [w, h] = fp;
+        for (let y = 0; y + h <= H && !spot; y++) for (let x = 0; x + w <= W && !spot; x++) if (fits(x, y, w, h)) { spot = { x, y }; chosenDir = dir; chosenFp = fp; }
+        if (spot) break;
+      }
       if (!spot) { ok = false; break; }
-      for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) used[spot.x + a][spot.y + b] = true;
-      out.push([it, spot]);
+      for (let a = 0; a < chosenFp[0]; a++) for (let b = 0; b < chosenFp[1]; b++) used[spot.x + a][spot.y + b] = true;
+      out.push([it, spot, chosenDir]);
     }
     if (ok) { plan = out; break; }
   }
   if (!plan) throw new Error('Cannot sort: the items do not all fit when packed (item sizes are estimates). Nothing was changed.');
-  const arr = itemList(S, inventories(S)[invIdx]); let moved = 0;
-  for (const [it, spot] of plan) {
-    if (it.slot.x === spot.x && it.slot.y === spot.y) continue;
-    setEntry(S, S.parsed.nodes[arr.items[it.idx]], { slot: spot }); moved++;
+  const arr = itemList(S, inventories(S)[invIdx]); let moved = 0, rotated = 0;
+  for (const [it, spot, dir] of plan) {
+    const entry = S.parsed.nodes[arr.items[it.idx]];
+    if (it.slot.x !== spot.x || it.slot.y !== spot.y) { setEntry(S, entry, { slot: spot }); moved++; }
+    if (dir !== it.dir) { const dn = F(S, entry, 'CurrDirection'); if (dn) writeValue(S.buf, dn, String(dir)); rotated++; }
   }
-  return { moved };
+  return { moved, rotated };
 }
 // Weapon upgrade levels. Every normal upgrade category entry holds a _NowLevel plus the effect fields it drives (which fields differ by weapon:
 // e.g. the Handcannon and the SR M1903 reload through _ReloadNumLevel, other guns through _ReloadSpeedRateLevel). The fields that are non-zero now are
@@ -706,6 +826,12 @@ function setGems(S, invIdx, idx, gems) {
   for (const g of gems) setGem(S, invIdx, idx, g.pos, g.gem);
   return { ok: true };
 }
+function setGemsAll(S, invIdx, entries) {
+  if (!Array.isArray(entries)) throw new Error('Invalid treasure gem list');
+  let changed = 0;
+  for (const e of entries) { setGems(S, invIdx, Number(e.idx), e.gems); changed++; }
+  return { ok: true, changed };
+}
 function setUpgrade(S, invIdx, idx, key, level) {
   level = Number(level);
   const max = key === 'excl' ? 1 : MAX_UPG;
@@ -745,6 +871,18 @@ function putInStorage(S, srcS, itemNodeId) {
 // The case keeps the equipped weapons (EquipInfos: the gun, the knife) and the quick slots (ShortcutInfos) by the GUID of the item. When the
 // game stores a weapon it empties its quick slots (ID 0, ItemId -1, ItemCount 0xFFFFFFFF, seen in a real save). An empty equip slot is a
 // GUID of zeros (seen in a real save with no knife equipped): an equipped weapon that is deleted or stored leaves its equip slot empty.
+// Hex GUIDs currently equipped in EquipInfos (active gun, active knife).
+function equippedGuids(S) {
+  const out = new Set();
+  const inv = inventories(S)[0]; const eq = inv && F(S, inv, 'EquipInfos');
+  if (!eq || !eq.items) return out;
+  for (const id of eq.items) {
+    const g = F(S, S.parsed.nodes[id], 'ID');
+    const h = g && g.sz === 16 ? S.buf.subarray(g.off, g.off + 16).toString('hex') : '';
+    if (h && !/^0+$/.test(h)) out.add(h);
+  }
+  return out;
+}
 function freeQuickSlots(S, guid) {
   const inv = inventories(S)[0]; const same = (n) => n && n.sz === 16 && S.buf.subarray(n.off, n.off + 16).equals(guid);
   const eq = F(S, inv, 'EquipInfos');
@@ -1122,5 +1260,5 @@ module.exports = {
   gameStats, rangeStats, weaponStatus,
   treasures,
   CASE_DIMS, MAX_UPG, sortCase, weaponFit, listWeapons, addWeaponFrom, addWeaponFromLibrary, libraryList, exportTemplate, importTemplate, weaponLibrary, caseEntry, itemObj, writeLevel, weaponUpgradeNodes, setCaseSkin, setAllUpgrades, quests, completeQuest, CATALOG, CATEGORIES, model, overview, addItem, removeItem, duplicateItem,
-  moveItem, setCaseSize, storage, caseToStorage, storageToCase, libraryToStorage, setGem, setGems, GEM_SHAPE, CASE_SKIN_NAMES, KNIFE_MAX, repairKnives, fillStacks, upgradeAllWeapons, setUpgrade, describeChanges, scalar, sections,
+  moveItem, swapOrMerge, mergeStacks, setCaseSize, storage, caseToStorage, storageToCase, libraryToStorage, setGem, setGems, setGemsAll, GEM_SHAPE, CASE_SKIN_NAMES, KNIFE_MAX, equippedGuids, repairKnives, fillStacks, upgradeAllWeapons, setUpgrade, describeChanges, scalar, sections,
 };

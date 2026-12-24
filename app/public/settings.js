@@ -57,28 +57,43 @@ $('#setDiag').onclick = async () => {
 (function waitForConfig(n) { if (typeof cfg !== 'undefined' && cfg) { if (cfg.noSaveDir) openSettings(); } else if (n < 40) setTimeout(() => waitForConfig(n + 1), 250); })(0);
 
 // ---------------------------------------------------------------- backup manager
+let bkCache = [], bkSlotFilter = 'all';
+function renderBackupList() {
+  const list = $('#bkList'); list.innerHTML = '';
+  const shown = bkSlotFilter === 'all' ? bkCache : bkCache.filter((b) => b.file === bkSlotFilter);
+  if (!shown.length) { list.innerHTML = '<div class="empty">No backups yet.</div>'; return; }
+  for (const b of shown) {
+    const d = document.createElement('div'); d.className = 'pick';
+    const badge = b.kind === 'checkpoint' ? '<span class="badge-snap">Checkpoint</span>' : '';
+    d.innerHTML = '<span>' + badge + '<b>' + esc(slotTitle(b.file)) + '</b> <span class="dim mono" style="font-size:11px">' + esc(b.file) + '</span><br><span class="dim" style="font-size:12px">' + esc(b.label) + ' · ' + new Date(b.when).toLocaleString(I18N.locale()) + ' · ' + fmtSize(b.size) + '</span></span>';
+    const acts = document.createElement('span'); acts.style.whiteSpace = 'nowrap';
+    const rs = document.createElement('button'); rs.className = 'sm'; rs.innerHTML = ic('restore') + 'Restore';
+    rs.onclick = async () => { if (await sure('Restore this backup?', 'Replace the current ' + slotTitle(b.file) + ' with this backup? The current file is saved to backup/auto/ first.', 'Restore')) restoreFromManager(b); };
+    acts.append(rs);
+    if (b.deletable !== false && !b.protected || b.kind === 'checkpoint') {
+      const del = document.createElement('button'); del.className = 'sm icon danger'; del.title = 'Delete this backup'; del.innerHTML = ic('trash'); del.style.marginLeft = '6px';
+      del.onclick = async () => { try { await api('backup-delete', { id: b.id, file: b.file }); openBackups(); } catch (e) { toast(e.message, 'err'); } };
+      acts.append(del);
+    }
+    d.append(acts); list.append(d);
+  }
+}
 async function openBackups() {
   $('#bkModal').classList.add('on');
   const list = $('#bkList'); list.innerHTML = '<div class="empty">Loading…</div>';
   try {
     const r = await api('backups-all');
-    $('#bkInfo').textContent = r.backups.length + ' backup files, ' + fmtSize(r.total) + ' in total. Backups are made before every write to the game; the first-run copy is protected.';
-    list.innerHTML = '';
-    if (!r.backups.length) { list.innerHTML = '<div class="empty">No backups yet.</div>'; return; }
-    for (const b of r.backups) {
-      const d = document.createElement('div'); d.className = 'pick';
-      d.innerHTML = '<span><b>' + esc(slotTitle(b.file)) + '</b> <span class="dim mono" style="font-size:11px">' + esc(b.file) + '</span><br><span class="dim" style="font-size:12px">' + esc(b.label) + ' · ' + new Date(b.when).toLocaleString(I18N.locale()) + ' · ' + fmtSize(b.size) + '</span></span>';
-      const acts = document.createElement('span'); acts.style.whiteSpace = 'nowrap';
-      const rs = document.createElement('button'); rs.className = 'sm'; rs.innerHTML = ic('restore') + 'Restore';
-      rs.onclick = async () => { if (await sure('Restore this backup?', 'Replace the current ' + slotTitle(b.file) + ' with this backup? The current file is saved to backup/auto/ first.', 'Restore')) restoreFromManager(b); };
-      acts.append(rs);
-      if (!b.protected) {
-        const del = document.createElement('button'); del.className = 'sm icon danger'; del.title = 'Delete this backup'; del.innerHTML = ic('trash'); del.style.marginLeft = '6px';
-        del.onclick = async () => { try { await api('backup-delete', { id: b.id, file: b.file }); openBackups(); } catch (e) { toast(e.message, 'err'); } };
-        acts.append(del);
-      }
-      d.append(acts); list.append(d);
+    bkCache = r.backups || [];
+    $('#bkInfo').textContent = bkCache.length + ' backup files, ' + fmtSize(r.total) + ' in total. Backups are made before every write to the game; the first-run copy and checkpoints are kept during cleanup.';
+    const sel = $('#bkFilter');
+    if (sel) {
+      const files = [...new Set(bkCache.map((b) => b.file))].sort();
+      sel.innerHTML = '<option value="all">' + esc(t('allSlotsFilter')) + '</option>' + files.map((f) => '<option value="' + esc(f) + '">' + esc(slotTitle(f)) + '</option>').join('');
+      if (bkSlotFilter !== 'all' && !files.includes(bkSlotFilter)) bkSlotFilter = 'all';
+      sel.value = bkSlotFilter;
+      sel.onchange = () => { bkSlotFilter = sel.value; renderBackupList(); };
     }
+    renderBackupList();
   } catch (e) { list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
 }
 async function restoreFromManager(b, force) {
@@ -118,6 +133,10 @@ if ($('#setTheme')) {
 if ($('#setLang')) {
   $('#setLang').value = I18N.mode();
   $('#setLang').onchange = (e) => I18N.setMode(e.target.value);
+}
+if ($('#setSfx') && typeof sfx !== 'undefined') {
+  $('#setSfx').value = sfx.mode();
+  $('#setSfx').onchange = (e) => { sfx.setMode(e.target.value); if (e.target.value === 'on') sfx.select(); };
 }
 
 // ---------------------------------------------------------------- desktop shortcut

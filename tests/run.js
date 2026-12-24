@@ -51,8 +51,11 @@ function offline() {
     const h = buildHints(mockS, { game: { mode: 'main', difficulty: code, chapters: [], chaptersHours: 1, clockHours: 1 } });
     check('achievement difficulty label: ' + label, !!(h['1:27'] && h['1:27'].text.includes(label)), h['1:27'] && h['1:27'].text);
   }
-  // inventory exports for batch gems, skin names, knife durability table
-  check('inventory exports setGems, CASE_SKIN_NAMES, KNIFE_MAX', typeof INV.setGems === 'function' && INV.CASE_SKIN_NAMES[124192000] === 'Gold' && Array.isArray(INV.KNIFE_MAX['276435456']));
+  // inventory exports for batch gems, skin names, knife durability table, swap/merge, equipped
+  check('inventory exports setGems, setGemsAll, swapOrMerge, mergeStacks, equippedGuids, CASE_SKIN_NAMES, KNIFE_MAX',
+    typeof INV.setGems === 'function' && typeof INV.setGemsAll === 'function' && typeof INV.swapOrMerge === 'function' &&
+    typeof INV.mergeStacks === 'function' && typeof INV.equippedGuids === 'function' &&
+    INV.CASE_SKIN_NAMES[124192000] === 'Gold' && Array.isArray(INV.KNIFE_MAX['276435456']));
   // the "What's new" text: the top section of the changelog has entries
   const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8'); const top = log.split(/\r?\n## /)[1] || '';
   check('changelog: the newest section has entries', /\n- /.test(top));

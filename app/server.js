@@ -58,6 +58,7 @@ const STEAM_BASE = 76561197960265728n;
 let accountId = null, steamId64 = null;
 const WORK = path.join(ROOT, 'work');
 const BACKUPS = path.join(ROOT, 'backup', 'auto');
+const SNAPSHOTS = path.join(ROOT, 'backup', 'snapshots');
 const INITIAL_ROOT = path.join(ROOT, 'backup', 'initial');
 const OUTPUT = path.join(ROOT, 'output');
 
@@ -237,16 +238,25 @@ function fileList() {
 
 function listBackups(name) {
   const out = [];
+  if (fs.existsSync(SNAPSHOTS)) {
+    for (const d of fs.readdirSync(SNAPSHOTS).sort().reverse()) {
+      const p = path.join(SNAPSHOTS, d, name);
+      if (!fs.existsSync(p)) continue;
+      const st = fs.statSync(p);
+      const meta = readJsonSafe(path.join(SNAPSHOTS, d, 'meta.json'), {});
+      out.push({ id: 'snap/' + d, label: 'Checkpoint: ' + (meta.label || d), kind: 'checkpoint', when: meta.when || st.mtimeMs, size: st.size, path: p });
+    }
+  }
   if (fs.existsSync(BACKUPS)) {
     for (const d of fs.readdirSync(BACKUPS).sort().reverse()) {
       const p = path.join(BACKUPS, d, name);
       if (!fs.existsSync(p)) continue;
       const st = fs.statSync(p);
-      out.push({ id: 'auto/' + d, label: backupLabel(d), when: st.mtimeMs, size: st.size, path: p });
+      out.push({ id: 'auto/' + d, label: backupLabel(d), kind: 'auto', when: st.mtimeMs, size: st.size, path: p });
     }
   }
   const o = path.join(INITIAL_ROOT, accountId || '_', name);
-  if (fs.existsSync(o)) { const st = fs.statSync(o); out.push({ id: 'initial', label: 'First-run copy (state before any edit)', when: st.mtimeMs, size: st.size, path: o }); }
+  if (fs.existsSync(o)) { const st = fs.statSync(o); out.push({ id: 'initial', label: 'First-run copy (state before any edit)', kind: 'initial', when: st.mtimeMs, size: st.size, path: o }); }
   return out;
 }
 function backupLabel(d) {
@@ -255,6 +265,18 @@ function backupLabel(d) {
 // every backup of every file, newest first (for the backup manager)
 function allBackups() {
   const out = [];
+  if (fs.existsSync(SNAPSHOTS)) {
+    for (const d of fs.readdirSync(SNAPSHOTS)) {
+      const dp = path.join(SNAPSHOTS, d);
+      let isDir = false; try { isDir = fs.statSync(dp).isDirectory(); } catch { /* ignore */ }
+      if (!isDir) continue;
+      const meta = readJsonSafe(path.join(dp, 'meta.json'), {});
+      for (const file of fs.readdirSync(dp).filter((x) => SAVE_RE.test(x))) {
+        const st = fs.statSync(path.join(dp, file));
+        out.push({ id: 'snap/' + d, file, label: 'Checkpoint: ' + (meta.label || d), kind: 'checkpoint', when: meta.when || st.mtimeMs, size: st.size, protected: true, deletable: true });
+      }
+    }
+  }
   if (fs.existsSync(BACKUPS)) {
     for (const d of fs.readdirSync(BACKUPS)) {
       const dp = path.join(BACKUPS, d);
@@ -262,14 +284,14 @@ function allBackups() {
       if (!isDir) continue;
       for (const file of fs.readdirSync(dp).filter((x) => SAVE_RE.test(x))) {
         const st = fs.statSync(path.join(dp, file));
-        out.push({ id: 'auto/' + d, file, label: backupLabel(d), when: st.mtimeMs, size: st.size, protected: false });
+        out.push({ id: 'auto/' + d, file, label: backupLabel(d), kind: 'auto', when: st.mtimeMs, size: st.size, protected: false, deletable: true });
       }
     }
   }
   const ini = path.join(INITIAL_ROOT, accountId || '_');
   if (fs.existsSync(ini)) for (const file of fs.readdirSync(ini).filter((x) => SAVE_RE.test(x))) {
     const st = fs.statSync(path.join(ini, file));
-    out.push({ id: 'initial', file, label: 'First-run copy (state before any edit)', when: st.mtimeMs, size: st.size, protected: true });
+    out.push({ id: 'initial', file, label: 'First-run copy (state before any edit)', kind: 'initial', when: st.mtimeMs, size: st.size, protected: true, deletable: false });
   }
   return out.sort((x, y) => y.when - x.when);
 }
@@ -383,6 +405,8 @@ const routes = {
     return { changes, dirty: !!S.dirty, rawEdits: Object.keys(S.edits || {}).length };
   },
   'POST /api/move': async (b) => { const S = need(b.name); guard(S); INV.moveItem(S, Number(b.inv), Number(b.idx), b.x, b.y, b.dir); S.dirty = true; return fresh(S); },
+  'POST /api/swap': async (b) => { const S = need(b.name); guard(S); const r = INV.swapOrMerge(S, Number(b.inv), Number(b.idxA), Number(b.idxB), b.dirA); if (r.action !== 'none') S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/merge-stacks': async (b) => { const S = need(b.name); guard(S); const r = INV.mergeStacks(S); if (r.merged || r.removed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/sort': async (b) => { const S = need(b.name); guard(S); const r = INV.sortCase(S, Number(b.inv)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/case-skin': async (b) => { const S = need(b.name); guard(S); const r = INV.setCaseSkin(S, b.skin); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/repair-knives': async (b) => { const S = need(b.name); guard(S); const r = INV.repairKnives(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
@@ -391,6 +415,26 @@ const routes = {
   'POST /api/case-size': async (b) => { const S = need(b.name); guard(S); INV.setCaseSize(S, b.level); S.dirty = true; return fresh(S); },
   'POST /api/gem': async (b) => { const S = need(b.name); guard(S); const r = INV.setGem(S, Number(b.inv), Number(b.idx), b.pos, b.gem); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/gems': async (b) => { const S = need(b.name); guard(S); const r = INV.setGems(S, Number(b.inv), Number(b.idx), b.gems); S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/gems-all': async (b) => { const S = need(b.name); guard(S); const r = INV.setGemsAll(S, Number(b.inv), b.entries); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/checkpoint': async (b) => {
+    if (!SAVE_RE.test(b.name || '')) throw new Error('Invalid file name');
+    const label = String(b.label || '').trim().slice(0, 80) || 'Manual checkpoint';
+    const S = sessions.get(b.name);
+    let packed;
+    if (S) {
+      try { parse(S.buf); } catch (e) { throw new Error('Current editor state is invalid: ' + e.message); }
+      packed = await packBuffer(b.name, S.buf);
+    } else {
+      packed = fs.readFileSync(path.join(cfg.saveDir, b.name));
+    }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const slug = label.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'snap';
+    const dir = path.join(SNAPSHOTS, stamp + '_' + slug);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, b.name), packed);
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ label, file: b.name, when: Date.now() }, null, 2));
+    return { ok: true, id: 'snap/' + path.basename(dir), label };
+  },
   'POST /api/upgrade': async (b) => { const S = need(b.name); guard(S); const r = INV.setUpgrade(S, b.inv === 'storage' ? 'storage' : Number(b.inv), Number(b.idx), b.key, b.level); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/upgrade-all': async (b) => { const S = need(b.name); guard(S); const r = INV.setAllUpgrades(S, b.inv === 'storage' ? 'storage' : Number(b.inv), Number(b.idx), b.level); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/backups': async (b) => {
@@ -455,10 +499,14 @@ const routes = {
     return { backups: list, total: list.reduce((a, x) => a + x.size, 0) };
   },
   'POST /api/backup-delete': async (b) => {
-    if (!SAVE_RE.test(b.file || '') || !/^auto\/[A-Za-z0-9._-]+$/.test(b.id || '')) throw new Error('This backup cannot be deleted (the first-run copy is protected).');
-    const dir = path.resolve(BACKUPS, b.id.slice(5)); const p = path.join(dir, b.file);
-    if (!dir.startsWith(path.resolve(BACKUPS) + path.sep) || !fs.existsSync(p)) throw new Error('Backup not found');
+    const isAuto = /^auto\/[A-Za-z0-9._-]+$/.test(b.id || '');
+    const isSnap = /^snap\/[A-Za-z0-9._-]+$/.test(b.id || '');
+    if (!SAVE_RE.test(b.file || '') || (!isAuto && !isSnap)) throw new Error('This backup cannot be deleted (the first-run copy is protected).');
+    const base = isSnap ? SNAPSHOTS : BACKUPS;
+    const dir = path.resolve(base, b.id.slice(5)); const p = path.join(dir, b.file);
+    if (!dir.startsWith(path.resolve(base) + path.sep) || !fs.existsSync(p)) throw new Error('Backup not found');
     fs.rmSync(p, { force: true });
+    if (isSnap) fs.rmSync(path.join(dir, 'meta.json'), { force: true });
     if (!fs.readdirSync(dir).length) fs.rmSync(dir, { recursive: true, force: true });
     return { ok: true };
   },
@@ -630,7 +678,7 @@ function placed(S, n, at) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {};
   return INV.placeNewAt(S, n, at) ? { placedAt: true } : { placedAt: false };
 }
-const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'repair-knives', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
+const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'repair-knives', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
 const UNDO_STEPS = 30;
 async function withUndo(key, body) {
   const S = UNDOABLE.has(key) ? sessions.get(body.name) : null;

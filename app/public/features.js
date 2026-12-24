@@ -64,6 +64,7 @@ function renderCaseBar(root, inv) {
   act('tools', t('repairKnives'), 'Full durability for the knives in the case', 'repair-knives', (r) => (r.changed ? 'Knives repaired: ' + r.changed : 'No knife needs repair') + (r.unknown ? '\nLeft as they are (full durability not known): ' + r.unknown : ''));
   act('star', t('upgradeAllWeapons'), 'Every normal upgrade of every weapon in the case to the maximum (4); the exclusive upgrades are not touched', 'upgrade-weapons', (r) => (r.changed ? 'Weapons fully upgraded: ' + r.changed : 'Every weapon is already fully upgraded'));
   act('plus', t('fillAmmoStacks'), 'Fill the ammunition and gunpowder stacks of the case to their full size', 'fill-stacks', (r) => (r.changed ? 'Stacks filled: ' + r.changed : 'Nothing to fill'));
+  act('sort', t('mergeStacks'), 'Combine partial ammo and gunpowder stacks of the same type to free up cells', 'merge-stacks', (r) => (r.merged || r.removed ? t('toastMergedStacks', { n: r.removed }) : t('toastNothingMerge')));
   mb.onclick = (e) => { e.stopPropagation(); menu.classList.toggle('on'); };
   mw.append(mb, menu);
 
@@ -86,7 +87,9 @@ function upgRow(inv, it) {
     const steps = document.createElement('span'); steps.className = 'pips'; const now = Number(u.level.value), max = u.max || 4;
     const set = async (level) => {
       try {
-        const r = await api('upgrade', { name: cur, inv: inv.index, idx: it.idx, key: u.key, level }); applyFresh(r); render();
+        const r = await api('upgrade', { name: cur, inv: inv.index, idx: it.idx, key: u.key, level });
+        if (typeof sfx !== 'undefined') sfx.upgrade();
+        applyFresh(r); render();
         if (r.exclReset) toast('The exclusive upgrade was taken away: it needs every upgrade at the maximum.', '');
       } catch (e) { toast(e.message, 'err'); }
     };

@@ -3,7 +3,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 let cfg = null, cur = null, data = null, tab = 'money';
 const ui = { inv: 0, q: '', cat: 'all', sort: 'game', dir: 1, view: 'list', sel: null, upg: {}, questFilter: 'all' };
-const DIRTY_ROUTES = new Set(['quick-slot', 'to-storage', 'from-storage', 'lib-to-storage', 'gem', 'gems', 'set', 'add', 'remove', 'dup', 'move', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete']); // repair-knives and fill-stacks report "dirty" only when they change something
+const DIRTY_ROUTES = new Set(['quick-slot', 'to-storage', 'from-storage', 'lib-to-storage', 'gem', 'gems', 'gems-all', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete']); // repair-knives, fill-stacks, merge-stacks report "dirty" only when they change something
 const LS = 'RE4_item_names';
 const userNames = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } })();
 const summaries = {};
@@ -18,6 +18,7 @@ async function api(path, body) {
   if (j.error) throw new Error(j.error);
   if (DIRTY_ROUTES.has(path) && data) { data.dirty = true; updateDirty(); }
   if ((path === 'repair-knives' || path === 'fill-stacks' || path === 'upgrade-weapons') && j.changed && data) data.dirty = true;
+  if (path === 'merge-stacks' && (j.merged || j.removed) && data) data.dirty = true;
   if (j.undo !== undefined && data) data.undo = j.undo;
   if (j.redo !== undefined && data) data.redo = j.redo;
   if ((j.undo !== undefined || j.redo !== undefined) && data) updateDirty();
@@ -34,7 +35,7 @@ const INV_TITLES = ['Case (weapons, ammo, healing)', 'Recipes, cases, charms', '
 const itemName = (it) => userNames[it.itemId.value] || it.name;
 const catName = (c) => (c && cfg.categories[c]) || 'Other';
 
-function setButtons() { const on = !!(data && cur); $('#bMore').disabled = !on; for (const id of ['bRevert', 'bRestore', 'bOut', 'bGame']) $('#' + id).disabled = !on;
+function setButtons() { const on = !!(data && cur); $('#bMore').disabled = !on; for (const id of ['bRevert', 'bCheckpoint', 'bRestore', 'bOut', 'bGame']) if ($('#' + id)) $('#' + id).disabled = !on;
   $('#bCopy').disabled = !(on && /^data\d{3}Slot\.bin$/.test(cur)); updateDirty(); }
 // ---- undo / redo (buttons and Ctrl+Z / Ctrl+Y); a text field keeps its own Ctrl+Z
 let undoBusy = false;
@@ -421,7 +422,14 @@ function renderInventory(root) {
   sortSel.value = ui.sort;
   const add = document.createElement('button'); add.className = 'pri'; add.innerHTML = ic('plus') + esc(t('addItem')); add.onclick = () => openAdd();
   const addW = document.createElement('button'); addW.innerHTML = ic('plus') + esc(t('addWeapon')); addW.title = 'Add a new weapon, or copy one from your other slots'; addW.onclick = () => openWeapons();
-  bar.append(q, sel, sortSel, Object.assign(document.createElement('span'), { className: 'sp' }), ...(inv.index === 0 ? [addW] : []), add);
+  const extraBtns = [];
+  if (inv.index === 0) extraBtns.push(addW);
+  if (inv.index === 3 && inv.items.some((i) => i.sockets && i.sockets.length)) {
+    const bestAll = document.createElement('button'); bestAll.innerHTML = ic('star') + esc(t('bestGemsAll')); bestAll.title = t('bestGemsAllTitle');
+    bestAll.onclick = () => optimizeAllTreasures();
+    extraBtns.push(bestAll);
+  }
+  bar.append(q, sel, sortSel, Object.assign(document.createElement('span'), { className: 'sp' }), ...extraBtns, add);
   root.append(bar);
 
   const holder = document.createElement('div'); root.append(holder);
@@ -524,6 +532,20 @@ function bestGemsFor(itemId, sockets) {
   walk(0);
   return { total: bestVal, gems: sockets.map((s, i) => ({ pos: s.pos, gem: bestIds[i] })) };
 }
+function optimizeAllTreasures() {
+  const trInv = data && data.inventories && data.inventories[3];
+  if (!trInv) return;
+  const entries = []; let totalVal = 0;
+  for (const it of trInv.items) {
+    if (!it.sockets || !it.sockets.length) continue;
+    const best = bestGemsFor(it.itemId.value, it.sockets);
+    entries.push({ idx: it.idx, gems: best.gems });
+    totalVal += best.total * (it.count ? Math.max(1, Number(it.count.value)) : 1);
+  }
+  if (!entries.length) { toast('No combinable treasures in inventory', ''); return; }
+  if (typeof sfx !== 'undefined') sfx.upgrade();
+  return structural('gems-all', { inv: 3, entries }, t('toastBestGemsAll', { n: entries.length, val: fmt(totalVal) }));
+}
 function gemRow(inv, it) {
   const tr = document.createElement('tr'); tr.className = 'upg';
   const td = document.createElement('td'); td.colSpan = 6; const g = document.createElement('div'); g.className = 'ugrid';
@@ -583,7 +605,7 @@ function drawItems(holder, inv) {
     const nm = itemName(it);
     const upgSum = it.upg ? it.upg.filter((u) => u.key !== 'excl').map((u) => u.level.value).join('/') + (it.upg.some((u) => u.key === 'excl' && Number(u.level.value)) ? ' ★' : '') : '';
     const nameTd = document.createElement('td');
-    nameTd.innerHTML = `<div class="irow">${listIcon(it, nm)}<div><div class="iname ${nm ? '' : 'u'}">${esc(nm || 'Item #' + it.itemId.value)}${upgSum ? `<span class="upgsummary" title="${esc(t('colUpgrades'))}">${esc(upgSum)}</span>` : ''}</div><div class="dim mono" style="font-size:11px">ID ${it.itemId.value}${it.slot ? ` · cell ${it.slot.x},${it.slot.y}` : ''}</div></div></div>`;
+    nameTd.innerHTML = `<div class="irow">${listIcon(it, nm)}<div><div class="iname ${nm ? '' : 'u'}">${esc(nm || 'Item #' + it.itemId.value)}${it.equipped ? '<span class="badge-snap" style="margin-left:6px">EQ</span>' : ''}${upgSum ? `<span class="upgsummary" title="${esc(t('colUpgrades'))}">${esc(upgSum)}</span>` : ''}</div><div class="dim mono" style="font-size:11px">ID ${it.itemId.value}${it.slot ? ` · cell ${it.slot.x},${it.slot.y}` : ''}</div></div></div>`;
     nameTd.querySelector('.iname').style.cursor = 'pointer'; nameTd.querySelector('.iname').title = 'Click to label';
     nameTd.querySelector('.iname').onclick = async () => {
       const v = await askPrompt({ title: t('renameItemTitle'), text: t('renameItemText', { id: it.itemId.value }), value: nm || '', ok: t('renameSave') });
@@ -867,6 +889,18 @@ async function showNode(out, id) {
 }
 
 // ---------------------------------------------------------------- header actions
+if ($('#bCheckpoint')) $('#bCheckpoint').onclick = async () => {
+  if (!cur) return;
+  const si = data && data.overview && data.overview.slotInfo;
+  const def = slotTitle(cur) + (si && si.chapter ? ' · Ch. ' + si.chapter : '');
+  const label = await askPrompt({ title: t('checkpointTitle'), text: t('checkpointText'), value: def, ok: t('checkpointSave') });
+  if (label === null) return;
+  try {
+    const r = await api('checkpoint', { name: cur, label: label.trim() || def });
+    if (typeof sfx !== 'undefined') sfx.save();
+    toast(t('checkpointSaved', { label: r.label }), 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+};
 $('#bRevert').onclick = async () => {
   if (!(await sure('Discard edits?', 'Throw away all edits in ' + slotTitle(cur) + ' that are not saved to the game yet?', 'Discard edits', { danger: true }))) return;
   try { const r = await api('revert', { name: cur }); applyFresh(r); render(); toast('Edits discarded', 'ok'); } catch (e) { toast(e.message, 'err'); }
@@ -877,11 +911,12 @@ async function save(target, force, forceChanged) {
     const r = await api('save', { name: cur, target, force, forceChanged });
     if (r.running) { if (await sure('The game is running', RUNNING, 'Write anyway')) return save(target, true); return; }
     if (r.changed) { if (await sure('The slot was changed', 'This slot was changed outside the editor since you opened it (the game saved it?). Writing now overwrites that change with what you see here.', 'Write anyway', { danger: true })) return save(target, force, true); return; }
+    if (typeof sfx !== 'undefined') sfx.save();
     toast(target === 'game' ? 'Written to the game.\nBackup of the original: ' + r.backup : 'File saved: ' + r.path, 'ok');
     if (data) data.dirty = false; updateDirty();
     fx.saved($(target === 'game' ? '#bGame' : '#bOut'));
     await loadFiles();
-  } catch (e) { toast(e.message, 'err'); }
+  } catch (e) { if (typeof sfx !== 'undefined') sfx.err(); toast(e.message, 'err'); }
 }
 // ---- restore from backup / file
 $('#restoreClose').onclick = () => $('#restoreModal').classList.remove('on');
@@ -904,13 +939,23 @@ $('#bRestore').onclick = async () => {
   } catch (e) { list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
 };
 $('#restorePick').onclick = () => $('#restoreFile').click();
-$('#restoreFile').onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+async function restoreUploadedFile(f) {
+  if (!f) return;
   if (!(await sure('Restore from this file?', 'Replace ' + slotTitle(cur) + ' with the file "' + f.name + '"? It must be a save of the same Steam account. The current file is saved to backup/auto/ first.', 'Restore'))) return;
   const buf = new Uint8Array(await f.arrayBuffer()); let bin = '';
   for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
   doRestore('restore-upload', { data: btoa(bin) });
+}
+$('#restoreFile').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  await restoreUploadedFile(f);
 };
+if ($('#restoreDrop')) {
+  const dz = $('#restoreDrop');
+  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+  dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) restoreUploadedFile(f); });
+}
 async function doRestore(route, body, force) {
   try {
     toast('Checking and restoring…');

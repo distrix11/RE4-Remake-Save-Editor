@@ -24,10 +24,16 @@ function renderTreasures(root) {
       totalVal += v * cnt; totalItems += cnt;
     }
     const valCard = document.createElement('div'); valCard.className = 'card';
-    valCard.innerHTML = '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
-      '<span>' + ic('coin') + esc(t('treasuresValTotal')) + '</span>' +
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap';
+    row.innerHTML = '<span>' + ic('coin') + esc(t('treasuresValTotal')) + '</span>' +
       '<b class="mono" style="font-size:20px;color:var(--brass)">' + fmt(totalVal) + ' PTAS</b>' +
-      '<span class="dim">(' + totalItems + ' pcs.)</span></div>';
+      '<span class="dim">(' + totalItems + ' pcs.)</span><span class="sp"></span>';
+    if (trInv.items.some((i) => i.sockets && i.sockets.length) && typeof optimizeAllTreasures === 'function') {
+      const btn = document.createElement('button'); btn.className = 'sm pri'; btn.innerHTML = ic('star') + esc(t('bestGemsAll')); btn.title = t('bestGemsAllTitle');
+      btn.onclick = () => optimizeAllTreasures();
+      row.append(btn);
+    }
+    valCard.append(row);
     root.append(valCard);
   }
 
