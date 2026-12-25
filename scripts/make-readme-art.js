@@ -44,10 +44,10 @@ body{width:1280px;padding:28px 32px 32px}h2{margin:0 0 4px;font-family:Georgia,C
 <div class="card" style="border-color:#c9383e;margin-bottom:18px"><h3 style="color:#e7e3da">Weapons</h3><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${guns.map((n) => `<div style="width:162px;height:74px;background:rgba(255,255,255,.04);border-radius:6px;padding:4px"><img src="weapons/own_${n}.png" style="width:100%;height:100%;object-fit:contain"></div>`).join('')}</div></div>
 <div class="grid">${groups.map(([t, c, l]) => `<div class="card" style="border-color:${c}"><h3 style="color:${c}">${t}</h3><div class="row">${l.map((n) => `<div>${img(n, 80)}</div>`).join('')}</div></div>`).join('')}</div>`;
 
-const shot = (name, html, w, h) => {
+const shot = (name, html, w, h, scale = 1.5) => {
   const f = path.join(tmp, name + '.html'); fs.writeFileSync(f, html);
   const out = path.join(ROOT, 'docs', name + '.png');
-  spawnSync(EDGE, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1.5', `--window-size=${w},${h}`, `--screenshot=${out}`, 'file:///' + f.split(path.sep).join('/')], { stdio: 'ignore' });
+  spawnSync(EDGE, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--force-device-scale-factor=${scale}`, `--window-size=${w},${h}`, `--screenshot=${out}`, 'file:///' + f.split(path.sep).join('/')], { stdio: 'ignore' });
   console.log(fs.existsSync(out) ? 'wrote ' + out : 'FAILED ' + name);
 };
 // download buttons (solid background so they look the same on light and dark GitHub themes)
@@ -56,14 +56,14 @@ body{width:360px;height:76px;display:flex;align-items:center;gap:14px;padding:0 
 .l{font-size:25px;font-weight:800;color:${color};letter-spacing:1px;line-height:1.1}.s{font-size:14px;color:#cfd9c1;margin-top:3px}</style><body>${icon}<div><div class="l">${label}</div><div class="s">${sub}</div></div>`;
 shot('btn-github', button('DOWNLOAD', 'from GitHub Releases (Windows)', '#e7e3da', '#221316', img('herb_logo', 46)), 360, 76);
 shot('btn-nexus', button('DOWNLOAD', 'from Nexus Mods', '#caa65a', '#1d1912', img('case_gold', 46)), 360, 76);
-// minimal header and cover for the Nexus Mods page: one icon, the name and one line
+// minimal header (1300x372 recommended by Nexus Mods) and cover for the Nexus Mods page
 const nexusHeader = `<!doctype html><meta charset="utf-8"><style>${css}
-body{width:1600px;height:400px;display:flex;align-items:center;justify-content:center;gap:56px;border-bottom:5px solid #c9383e}
-h1{margin:0;font-family:Georgia,Cambria,serif;font-size:100px;letter-spacing:12px;color:#e7e3da;font-weight:700;line-height:1}h1 span{color:#c9383e}p{margin:18px 0 0;font-size:34px;color:#b8b3a8;letter-spacing:1px}</style><body>${img('herb_logo', 250)}<div><h1>RE4 <span>SAVE EDITOR</span></h1><p>Unofficial save editor for Resident Evil 4 (2023)</p></div>`;
+body{width:1300px;height:372px;display:flex;align-items:center;justify-content:center;gap:44px;padding:0 48px;border-bottom:4px solid #c9383e}
+h1{margin:0;font-family:Georgia,Cambria,serif;font-size:76px;letter-spacing:8px;color:#e7e3da;font-weight:700;line-height:1;white-space:nowrap}h1 span{color:#c9383e}p{margin:16px 0 0;font-size:27px;color:#b8b3a8;letter-spacing:1px}</style><body>${img('herb_logo', 210)}<div><h1>RE4 <span>SAVE EDITOR</span></h1><p>Unofficial save editor for Resident Evil 4 (2023)</p></div>`;
 const nexusCover = `<!doctype html><meta charset="utf-8"><style>${css}
 body{width:1920px;height:1080px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:44px;text-align:center}
 h1{margin:0;font-family:Georgia,Cambria,serif;font-size:144px;letter-spacing:18px;color:#e7e3da;font-weight:700;line-height:1}h1 span{color:#c9383e}p{margin:0;font-size:44px;color:#b8b3a8;letter-spacing:2px}.bar{width:520px;height:5px;background:linear-gradient(90deg,#c9383e,#caa65a);margin:30px auto 0}</style><body>${img('herb_logo', 420)}<div><h1>RE4 <span>SAVE EDITOR</span></h1><div class="bar"></div></div><p>Unofficial save editor for Resident Evil 4 (2023)</p>`;
-shot('nexus-header', nexusHeader, 1600, 400);
+shot('nexus-header', nexusHeader, 1300, 372, 1);
 shot('nexus-cover', nexusCover, 1920, 1080);
 shot('banner', banner, 1280, 320);
 shot('icon-gallery', gallery, 1280, 1095);
