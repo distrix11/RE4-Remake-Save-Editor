@@ -23,7 +23,7 @@ async function openSettings() {
     for (const c of s.candidates) {
       const d = document.createElement('div'); d.className = 'pick' + (c.dir.toLowerCase() === String(s.saveDir || '').toLowerCase() ? ' on' : '');
       d.innerHTML = '<span><b>Steam account ' + esc(c.account) + '</b><br><span class="dim mono" style="font-size:11px">' + esc(c.dir) + '</span><br><span class="dim" style="font-size:12px">last save ' + new Date(c.mtime).toLocaleString(I18N.locale()) + '</span></span>';
-      const b = document.createElement('button'); b.className = 'sm'; b.textContent = 'Use'; b.onclick = () => applyFolder(c.dir);
+      const b = document.createElement('button'); b.className = 'sm'; b.textContent = t('useBtn'); b.onclick = () => applyFolder(c.dir);
       d.append(b); box.append(d);
     }
   } catch (e) { toast(e.message, 'err'); }
@@ -35,7 +35,7 @@ async function applyFolder(dir) {
     data = null; cur = null; setButtons(); showWarnings([]);
     await loadFiles();
     showStart(); loadSummaries().then(() => { if (!cur) showStart(); });
-    toast('Save folder set.', 'ok');
+    toast(t('saveFolderSet'), 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }
 $('#bSettings').onclick = openSettings;
@@ -49,8 +49,8 @@ $('#setOpenSave').onclick = () => api('open-folder', { which: 'save' }).catch((e
 $('#setDiag').onclick = async () => {
   try {
     const r = await api('diagnostics');
-    try { await navigator.clipboard.writeText(r.text); toast('Diagnostics copied. It contains no save data, account numbers or user names.', 'ok'); }
-    catch { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text], { type: 'text/plain' })); a.download = 're4-editor-diagnostics.txt'; a.click(); toast('Diagnostics saved as a file.', 'ok'); }
+    try { await navigator.clipboard.writeText(r.text); toast(t('diagCopied'), 'ok'); }
+    catch { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text], { type: 'text/plain' })); a.download = 're4-editor-diagnostics.txt'; a.click(); toast(t('diagSaved'), 'ok'); }
   } catch (e) { toast(e.message, 'err'); }
 };
 // no save folder yet (first run on an unusual setup): ask for it right away
@@ -61,13 +61,13 @@ let bkCache = [], bkSlotFilter = 'all';
 function renderBackupList() {
   const list = $('#bkList'); list.innerHTML = '';
   const shown = bkSlotFilter === 'all' ? bkCache : bkCache.filter((b) => b.file === bkSlotFilter);
-  if (!shown.length) { list.innerHTML = '<div class="empty">No backups yet.</div>'; return; }
+  if (!shown.length) { list.innerHTML = '<div class="empty">' + esc(t('noBackupsYet')) + '</div>'; return; }
   for (const b of shown) {
     const d = document.createElement('div'); d.className = 'pick';
     const badge = b.kind === 'checkpoint' ? '<span class="badge-snap">Checkpoint</span>' : '';
     d.innerHTML = '<span>' + badge + '<b>' + esc(slotTitle(b.file)) + '</b> <span class="dim mono" style="font-size:11px">' + esc(b.file) + '</span><br><span class="dim" style="font-size:12px">' + esc(b.label) + ' · ' + new Date(b.when).toLocaleString(I18N.locale()) + ' · ' + fmtSize(b.size) + '</span></span>';
     const acts = document.createElement('span'); acts.style.whiteSpace = 'nowrap';
-    const rs = document.createElement('button'); rs.className = 'sm'; rs.innerHTML = ic('restore') + 'Restore';
+    const rs = document.createElement('button'); rs.className = 'sm'; rs.innerHTML = ic('restore') + esc(t('restoreBtn'));
     rs.onclick = async () => { if (await sure('Restore this backup?', 'Replace the current ' + slotTitle(b.file) + ' with this backup? The current file is saved to backup/auto/ first.', 'Restore')) restoreFromManager(b); };
     acts.append(rs);
     if (b.deletable !== false && !b.protected || b.kind === 'checkpoint') {
@@ -147,5 +147,5 @@ if ($('#setSfx') && typeof sfx !== 'undefined') {
 
 // ---------------------------------------------------------------- desktop shortcut
 $('#setShortcut').onclick = async () => {
-  try { await api('shortcut', {}); toast('Shortcut "RE4 Save Editor" created on the desktop', 'ok'); } catch (e) { toast(e.message, 'err'); }
+  try { await api('shortcut', {}); toast(t('shortcutCreated'), 'ok'); } catch (e) { toast(e.message, 'err'); }
 };

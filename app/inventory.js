@@ -1028,6 +1028,133 @@ function knifeMax(it) {
   const u = (it.upg || []).find((x) => x.key === 'dura');
   return t[u ? Number(u.level.value) : 0] || null;
 }
+const BODY_ARMOR_MAX = 1000;
+function repairArmor(S) {
+  let changed = 0, had = false, before = null;
+  for (const inv of model(S)) {
+    for (const it of inv.items) {
+      if (String(it.itemId.value) !== '124001600') continue;
+      had = true;
+      if (!it.durability || !it.durability.editable) continue;
+      before = Number(it.durability.value);
+      if (before < BODY_ARMOR_MAX) {
+        writeValue(S.buf, S.parsed.nodes[it.durability.id], String(BODY_ARMOR_MAX));
+        changed++;
+      }
+    }
+  }
+  return { changed, had, before, after: BODY_ARMOR_MAX };
+}
+function setDifficulty(S, diff) {
+  diff = Number(diff);
+  if (!DIFFICULTY[diff]) throw new Error('Unknown difficulty');
+  const camp = sections(S).find((o) => o.c.endsWith('CampaignManager.GameData'));
+  const n = camp && F(S, camp, '_CurrentDifficulty');
+  if (!n || !isEditable(n)) throw new Error('This slot has no editable difficulty field');
+  const old = Number(readValue(S.buf, n));
+  if (old === diff) return { changed: 0, difficulty: diff, difficultyName: DIFFICULTY[diff] };
+  writeValue(S.buf, n, String(diff));
+  return { changed: 1, difficulty: diff, difficultyName: DIFFICULTY[diff] };
+}
+function setPlayTime(S, hoursVal, minsVal) {
+  const h = Math.trunc(Number(hoursVal)), m = Math.trunc(Number(minsVal));
+  if (!Number.isInteger(h) || h < 0 || h > 999 || !Number.isInteger(m) || m < 0 || m > 59) {
+    throw new Error('Play time must be between 0 h 0 min and 999 h 59 min');
+  }
+  const clk = sections(S).find((o) => o.c.endsWith('GameClock.GameSaveData'));
+  const timeN = clk && F(S, clk, '_GameElapsedTime');
+  if (!timeN || !isEditable(timeN)) throw new Error('This slot has no editable play time');
+  const targetUs = BigInt(h * 3600 + m * 60) * 1000000n;
+  const oldUs = BigInt(String(readValue(S.buf, timeN)));
+  writeValue(S.buf, timeN, targetUs.toString());
+  // Keep chapter lap time sum <= targetUs so both game clock and S+ chapter sum agree
+  const gs = sections(S).find((o) => o.c.endsWith('GameStatsManager.GameSaveData'));
+  const hist = gs && F(S, gs, '_CurrentChapterStatsHistorySave');
+  if (hist && hist.items && hist.items.length) {
+    const nodes = hist.items.map((id) => F(S, S.parsed.nodes[id], '_ChapterLapTime')).filter((n) => n && isEditable(n));
+    const vals = nodes.map((n) => BigInt(String(readValue(S.buf, n))));
+    const sum = vals.reduce((a, b) => a + b, 0n);
+    if (sum > targetUs && sum > 0n) {
+      let rem = targetUs;
+      for (let i = 0; i < nodes.length; i++) {
+        const v = i === nodes.length - 1 ? rem : (vals[i] * targetUs) / sum;
+        rem -= v;
+        writeValue(S.buf, nodes[i], (v < 0n ? 0n : v).toString());
+      }
+    }
+  }
+  const on = gs && F(S, gs, '_OngoingSave');
+  const startN = on && F(S, on, '_ChapterStartTime');
+  if (startN && isEditable(startN) && BigInt(String(readValue(S.buf, startN))) > targetUs) {
+    writeValue(S.buf, startN, targetUs.toString());
+  }
+  return { changed: oldUs !== targetUs ? 1 : 0, us: targetUs.toString() };
+}
+function setSaveCount(S, count) {
+  count = Math.trunc(Number(count));
+  if (!Number.isInteger(count) || count < 0 || count > 9999) throw new Error('Save count must be a whole number from 0 to 9,999');
+  const camp = sections(S).find((o) => o.c.endsWith('CampaignManager.GameData'));
+  const n = camp && F(S, camp, '_SaveCount');
+  if (!n || !isEditable(n)) throw new Error('This slot has no editable save count');
+  const old = Number(readValue(S.buf, n));
+  writeValue(S.buf, n, String(count));
+  // Trim per-chapter save counts if their sum exceeds the new save count (leave >1e6 sentinels alone)
+  const gs = sections(S).find((o) => o.c.endsWith('GameStatsManager.GameSaveData'));
+  const hist = gs && F(S, gs, '_CurrentChapterStatsHistorySave');
+  if (hist && hist.items && hist.items.length) {
+    const entries = hist.items.map((id) => F(S, S.parsed.nodes[id], '_SaveCount'))
+      .filter((sn) => sn && isEditable(sn))
+      .map((sn) => ({ n: sn, v: Number(readValue(S.buf, sn)) }))
+      .filter((x) => x.v <= 1000000);
+    let excess = entries.reduce((a, x) => a + x.v, 0) - count;
+    for (let i = entries.length - 1; i >= 0 && excess > 0; i--) {
+      const cut = Math.min(entries[i].v, excess);
+      if (cut > 0) { writeValue(S.buf, entries[i].n, String(entries[i].v - cut)); excess -= cut; }
+    }
+  }
+  return { changed: old !== count ? 1 : 0, count };
+}
+function profile(S) {
+  const gr = sections(S).find((o) => o.c.endsWith('GameRecordManager.SaveData'));
+  if (!gr) return null;
+  const countArr = (arrName, flagName) => {
+    const arr = F(S, gr, arrName);
+    if (!arr || !arr.items) return { total: 0, unlocked: 0 };
+    let unlocked = 0;
+    for (const id of arr.items) {
+      const el = F(S, S.parsed.nodes[id], 'ElementData');
+      const fl = el && F(S, el, flagName);
+      if (fl && Number(readValue(S.buf, fl)) > 0) unlocked++;
+    }
+    return { total: arr.items.length, unlocked };
+  };
+  const exShop = (() => {
+    const arr = F(S, gr, 'SaveRecordExShopList');
+    if (!arr || !arr.items) return { total: 0, unlocked: 0, bought: 0 };
+    let unlocked = 0, bought = 0;
+    for (const id of arr.items) {
+      const el = F(S, S.parsed.nodes[id], 'ElementData');
+      const u = el && F(S, el, '_IsUnlock');
+      const b = el && F(S, el, '_IsBuy');
+      if (u && Number(readValue(S.buf, u)) > 0) unlocked++;
+      if (b && Number(readValue(S.buf, b)) > 0) bought++;
+    }
+    return { total: arr.items.length, unlocked, bought };
+  })();
+  const cs = sections(S).find((o) => o.c.endsWith('CampaignManager.SystemData'));
+  const clearCnt = (field) => {
+    const info = cs && F(S, cs, field);
+    const guids = info && F(S, info, '_ClearedCampaignGuids');
+    return guids && guids.cnt ? guids.cnt : 0;
+  };
+  return {
+    cp: scalar(S, F(S, gr, '_ExPoint')),
+    challengesMain: countArr('SaveRecordList', '_IsUnlock'),
+    challengesSw: countArr('SaveRecordList_Cp11', '_IsUnlock'),
+    exShop,
+    clears: { main: clearCnt('_MainCampaignSystemClearInfo'), sw: clearCnt('_Cp1011SystemClearInfo') },
+  };
+}
 function repairKnives(S) {
   const m = model(S)[0]; let changed = 0, unknown = 0;
   for (const it of m ? m.items : []) {
@@ -1067,6 +1194,20 @@ function describeChanges(S, origBuf, questName) {
   const ovO = overview(O), ovN = overview(S);
   for (const [k, label] of [['ptas', 'Pesetas'], ['spinel', 'Spinel']]) {
     if (ovO[k] && ovN[k] && String(ovO[k].value) !== String(ovN[k].value)) out.push({ icon: 'coin', text: `${label}: ${num(ovO[k].value)} → ${num(ovN[k].value)}` });
+  }
+  if (ovO.difficulty && ovN.difficulty && String(ovO.difficulty.value) !== String(ovN.difficulty.value)) {
+    out.push({ icon: 'tools', text: `Difficulty: ${ovO.difficultyName || ovO.difficulty.value} → ${ovN.difficultyName || ovN.difficulty.value}` });
+  }
+  if (ovO.saveCount && ovN.saveCount && String(ovO.saveCount.value) !== String(ovN.saveCount.value)) {
+    out.push({ icon: 'save', text: `Save count: ${num(ovO.saveCount.value)} → ${num(ovN.saveCount.value)}` });
+  }
+  if (ovO.playTime && ovN.playTime && String(ovO.playTime.value) !== String(ovN.playTime.value)) {
+    const fmtT = (us) => { const s = Math.floor(Number(us) / 1e6); return `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`; };
+    out.push({ icon: 'clock', text: `Play time: ${fmtT(ovO.playTime.value)} → ${fmtT(ovN.playTime.value)}` });
+  }
+  const pO = profile(O), pN = profile(S);
+  if (pO && pN && pO.cp && pN.cp && String(pO.cp.value) !== String(pN.cp.value)) {
+    out.push({ icon: 'star', text: `Extra Content Points (CP): ${num(pO.cp.value)} → ${num(pN.cp.value)}` });
   }
   if (ovO.caseSkin && ovN.caseSkin && ovO.caseSkin !== ovN.caseSkin) {
     out.push({ icon: 'case', text: `Case look: ${CASE_SKIN_NAMES[ovO.caseSkin] || ovO.caseSkin} → ${CASE_SKIN_NAMES[ovN.caseSkin] || ovN.caseSkin}` });
@@ -1122,7 +1263,106 @@ function describeChanges(S, origBuf, questName) {
     const d = (qq) => qq.subs.filter((s) => s.completed && Number(s.completed.value) === 1).length;
     if (d(q) !== d(o)) out.push({ icon: 'quest', text: `Request ${q.id}${questName ? ' · ' + questName(q.id) : ''}: goals completed ${d(o)} → ${d(q)} of ${q.subs.length}` });
   }
+  const tO = tutorials(O), tN = tutorials(S);
+  if (tO && tN) {
+    const diffItems = tN.items.filter((x, i) => !tO.items[i] || Number(x.count && x.count.value) !== Number(tO.items[i].count && tO.items[i].count.value)).length;
+    const cleaned = (tO.dirtyUnused || 0) - (tN.dirtyUnused || 0);
+    if (diffItems || cleaned !== 0) {
+      const lbl = tN.kind === 'profile' ? 'Tutorial lessons (profile)' : 'Slot HUD popups';
+      const extra = cleaned > 0 ? `, cleaned ${cleaned} placeholder` : '';
+      out.push({ icon: 'book', text: `${lbl}: ${tO.unlocked} → ${tN.unlocked} of ${tN.total} unlocked (${diffItems} changed${extra})` });
+    }
+  }
   return out;
+}
+
+// ---- tutorials (TutorialManager) -------------------------------------------
+// Profile lessons (data00-1.bin): chainsaw.TutorialManager.SystemSaveData -> RichTutorialDispSaveData (78 entries).
+// Slot HUD popups (dataXXXSlot.bin, data000.bin): chainsaw.TutorialManager.GameSaveData -> TutorialDispSaveData (185 entries).
+// Unlocking/locking is pure in-place scalar patching of CurrDispCount (0 = locked, >=1 = unlocked).
+// Verified in-game against RE4 Remake (Steam):
+//   0x7250a098 (idx 0 in both arrays): system sentinel / Invalid entry
+//   0xaa10ae5e (RichTutorial idx 22 / #23) and 0xfe3b0f5b (RichTutorial idx 25 / #26): cut dev tutorials
+//   that appear as blank rows with a Japanese placeholder texture ("仮テクスチャー") if unlocked.
+const SKIP_TUTORIAL_HASHES = new Set([0x7250a098, 0xaa10ae5e, 0xfe3b0f5b]);
+function tutorialSection(S) {
+  const sys = sections(S).find((o) => o.c.endsWith('TutorialManager.SystemSaveData'));
+  if (sys) {
+    const arr = F(S, sys, 'RichTutorialDispSaveData');
+    if (arr && arr.items) return { kind: 'profile', field: 'RichTutorialDispSaveData', arr };
+  }
+  const game = sections(S).find((o) => o.c.endsWith('TutorialManager.GameSaveData'));
+  if (game) {
+    const arr = F(S, game, 'TutorialDispSaveData');
+    if (arr && arr.items) return { kind: 'slot', field: 'TutorialDispSaveData', arr };
+  }
+  return null;
+}
+function tutorials(S) {
+  const sec = tutorialSection(S);
+  if (!sec) return null;
+  const all = sec.arr.items.map((id, idx) => {
+    const o = S.parsed.nodes[id];
+    const hashN = F(S, o, 'Hash');
+    const maxN = F(S, o, 'MaxDispCount');
+    const curN = F(S, o, 'CurrDispCount');
+    const hash = hashN ? (Number(readValue(S.buf, hashN)) >>> 0) : 0;
+    const max = maxN ? Number(readValue(S.buf, maxN)) : 1;
+    const count = scalar(S, curN);
+    const curVal = count ? Number(count.value) : 0;
+    const unused = SKIP_TUTORIAL_HASHES.has(hash);
+    return { idx, hash, max, count, unlocked: curVal > 0, unused };
+  });
+  const items = all.filter((x) => !x.unused);
+  const skipped = all.length - items.length;
+  const dirtyUnused = all.filter((x) => x.unused && x.unlocked).length;
+  const unlocked = items.filter((x) => x.unlocked).length;
+  return { kind: sec.kind, field: sec.field, total: items.length, unlocked, locked: items.length - unlocked, skipped, dirtyUnused, items };
+}
+function setTutorials(S, action, idx) {
+  const sec = tutorialSection(S);
+  if (!sec) throw new Error('This file has no tutorial data');
+  const all = sec.arr.items.map((id, i) => {
+    const o = S.parsed.nodes[id];
+    const hashN = F(S, o, 'Hash');
+    const maxN = F(S, o, 'MaxDispCount');
+    const curN = F(S, o, 'CurrDispCount');
+    const hash = hashN ? (Number(readValue(S.buf, hashN)) >>> 0) : 0;
+    const max = maxN ? Number(readValue(S.buf, maxN)) : 1;
+    const count = scalar(S, curN);
+    const curVal = count ? Number(count.value) : 0;
+    return { idx: i, hash, max, count, unlocked: curVal > 0, unused: SKIP_TUTORIAL_HASHES.has(hash) };
+  });
+  let changed = 0;
+  if (action === 'unlock-all') {
+    for (const it of all) {
+      if (!it.count || !it.count.editable) continue;
+      if (it.unused) {
+        // Also clean up any previously unlocked unused/placeholder entries so blank rows disappear in-game
+        if (it.unlocked) { writeValue(S.buf, S.parsed.nodes[it.count.id], '0'); changed++; }
+      } else if (!it.unlocked) {
+        writeValue(S.buf, S.parsed.nodes[it.count.id], String(Math.max(1, it.max || 1)));
+        changed++;
+      }
+    }
+  } else if (action === 'reset-all') {
+    for (const it of all) {
+      if (it.unlocked && it.count && it.count.editable) {
+        writeValue(S.buf, S.parsed.nodes[it.count.id], '0');
+        changed++;
+      }
+    }
+  } else if (action === 'toggle') {
+    const i = Number(idx);
+    const it = Number.isInteger(i) ? all[i] : null;
+    if (!it || it.unused || !it.count || !it.count.editable) throw new Error('No such tutorial entry');
+    writeValue(S.buf, S.parsed.nodes[it.count.id], it.unlocked ? '0' : String(Math.max(1, it.max || 1)));
+    changed = 1;
+  } else {
+    throw new Error('Unknown tutorial action');
+  }
+  const after = tutorials(S);
+  return { ok: true, changed, unlocked: after.unlocked, total: after.total };
 }
 
 // ---- merchant requests (QuestManager) ---------------------------------------
@@ -1259,6 +1499,6 @@ module.exports = {
   placeNewAt,
   gameStats, rangeStats, weaponStatus,
   treasures,
-  CASE_DIMS, MAX_UPG, sortCase, weaponFit, listWeapons, addWeaponFrom, addWeaponFromLibrary, libraryList, exportTemplate, importTemplate, weaponLibrary, caseEntry, itemObj, writeLevel, weaponUpgradeNodes, setCaseSkin, setAllUpgrades, quests, completeQuest, CATALOG, CATEGORIES, model, overview, addItem, removeItem, duplicateItem,
+  CASE_DIMS, MAX_UPG, DIFFICULTY, BODY_ARMOR_MAX, sortCase, weaponFit, listWeapons, addWeaponFrom, addWeaponFromLibrary, libraryList, exportTemplate, importTemplate, weaponLibrary, caseEntry, itemObj, writeLevel, weaponUpgradeNodes, setCaseSkin, setAllUpgrades, quests, completeQuest, tutorials, setTutorials, SKIP_TUTORIAL_HASHES, profile, repairArmor, setDifficulty, setPlayTime, setSaveCount, CATALOG, CATEGORIES, model, overview, addItem, removeItem, duplicateItem,
   moveItem, swapOrMerge, mergeStacks, setCaseSize, storage, caseToStorage, storageToCase, libraryToStorage, setGem, setGems, setGemsAll, GEM_SHAPE, CASE_SKIN_NAMES, KNIFE_MAX, equippedGuids, repairKnives, fillStacks, upgradeAllWeapons, setUpgrade, describeChanges, scalar, sections,
 };

@@ -11,16 +11,16 @@ TAGS (suggestions)
 save editor, utility, inventory, attache case, money, pesetas, weapon upgrades, backup, tool
 
 VERSION
-1.1.0
+1.2.0
 
 SHORT SUMMARY (max ~350 characters)
-Unofficial local save editor for Resident Evil 4 (2023) on Steam: dark RE4R & automatic Winter themes, upgraded 3D Case view (drag, swap, merge, rotate), weapons & upgrades, S+ tracker, treasure gem calculator, checkpoints & backups. Runs locally, sends nothing anywhere.
+Unofficial local save editor for Resident Evil 4 (2023) on Steam: Profile editor (CP points & Unlock all tutorial lessons), 3D Case view (drag/swap/merge/rotate), weapons & upgrades, Difficulty/Time/Saves & S+ tracker, Body Armor repair, gem calculator, dark & Winter themes, EN/RU. Runs locally.
 
 REQUIREMENTS FIELD
 Windows 10/11, Steam version of Resident Evil 4 (2023), Node.js 20 or newer (LTS). No .NET needed.
 
 FILE
-RE4SaveEditor-1.1.0-nexus.zip  (main file)
+RE4SaveEditor-1.2.0-nexus.zip  (main file)
 File description: Script-only package. Install Node.js LTS once, extract the zip, double-click Start RE4 Save Editor.js.
 
 ==========================================================================================
@@ -41,15 +41,16 @@ FULL DESCRIPTION (Nexus BBCode)
 [size=5][b]What it does[/b][/size]
 Edit your save in a clean local window: it runs on your PC and never sends your saves anywhere.
 [list]
-[*][b]Overview & Money[/b]: Pesetas and Spinel, slot statistics (kills, deaths, accuracy, saves, play time), and an [b]S+ Rank Tracker[/b] for the main campaign and Separate Ways.
+[*][b]Profile & Extra Content (data00-1.bin)[/b]: edit [b]Extra Content Shop Points (CP)[/b], [b]Unlock all tutorial lessons[/b] (automatically skipping unused dev placeholders so blank rows never appear in-game), and view Challenges, Shop, and campaign clear progress from a dedicated Profile card on the start screen.
+[*][b]Overview, Money & S+ Tracker[/b]: Pesetas and Spinel, slot statistics (kills, deaths, accuracy, saves, play time), [b]Difficulty switcher[/b] (Assisted / Standard / Hardcore / Professional), and an [b]S+ Rank Tracker[/b] with inline [b]Play time[/b] & [b]Save count[/b] editors.
 [*][b]Attaché case[/b]: add, copy and delete items (about 220 in the catalogue, grenades and eggs included), set gems in the sockets of treasures with live Merchant price & [b]Best value[/b] / [b]Best gems for all treasures[/b], change counts, ammo and durability, delete equipped weapons, the [b]case size[/b] and the [b]case look[/b] (Silver, Black, Leather, Gold, Classic).
 [*][b]Case view[/b]: your case lying down like in the game, with upgraded original 3D-rendered icons for every item and weapon. Drag items to move, [b]swap[/b], or [b]merge[/b] stacks, press [b]R[/b] while dragging to rotate, or press [b]Sort[/b] to tidy the case. Hover for a styled RE4 tooltip and linked attachment highlighting; see [b]EQ[/b], quick slots (1-8), loaded ammo, knife durability bars and exclusive stars right on the cells.
 [*][b]Add weapons[/b]: [b]Add weapon...[/b] puts a new weapon into your case (28 for the main campaign, 13 for Separate Ways), or copies one from another of your slots of the same campaign, and shows whether it fits. Every weapon of the list was checked in the game; the game deletes bonus or DLC weapons you have not unlocked.
 [*][b]Weapon upgrades[/b]: levels 0-4 set with steps like at the Merchant, [b]Full upgrade[/b], [b]Reset upgrades[/b] and [b]Upgrade all weapons[/b], and a switch for the exclusive upgrade. Every weapon gets its levels where the game keeps them.
 [*][b]Storage[/b]: move weapons (with the attachments fitted to them) and attachments between it and the case, upgrade weapons there, put a new weapon straight into it when the case is full.
-[*][b]Case tools[/b]: [b]Repair knives[/b], [b]Upgrade all weapons[/b], [b]Fill ammo stacks[/b], and [b]Merge partial stacks[/b].
+[*][b]Case tools[/b]: [b]Repair knives[/b], [b]Repair body armor[/b], [b]Upgrade all weapons[/b], [b]Fill ammo stacks[/b], and [b]Merge partial stacks[/b].
 [*][b]Also[/b]: merchant requests (filters, remaining Spinel, one-click Add item for hand-ins; blue medallions are left to the game), treasures (with 3D icons and total sell value), achievement hints (read-only), and an [i]Advanced[/i] raw view for experienced users.
-[*][b]Themes, Audio & Languages[/b]: dark [b]RE4 Remake[/b] theme, automatic [b]Winter[/b] theme (Dec-Feb, falling snowflakes and snow-capped buttons), [b]Classic Herb[/b] option, optional subtle UI sounds, and [b]English / Russian[/b] switcher in Settings.
+[*][b]Themes, Audio & Languages[/b]: dark [b]RE4 Remake[/b] theme, automatic [b]Winter[/b] theme (Dec-Feb, falling snowflakes and snow-capped buttons), [b]Classic Herb[/b] option, optional subtle UI sounds, and full [b]English / Russian[/b] UI localization in Settings.
 [*][b]Undo / Redo & Safe by design[/b]: Undo ([b]Ctrl+Z[/b]) and Redo ([b]Ctrl+Y[/b]), [b]Ctrl+S[/b] save summary, named [b]Save checkpoint...[/b] snapshots, Backup Manager with slot filtering, drag-and-drop [b].bin[/b] restore, verified writes, and slot copy.
 [/list]
 
@@ -96,11 +97,10 @@ This package needs [url=https://nodejs.org]Node.js[/url] 20 or newer, installed 
 [size=2][i]Unofficial fan tool, not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. The package contains no game assets.[/i][/size]
 
 ==========================================================================================
-CHANGELOG ENTRY FOR THE FILE (version 1.1.0)
+CHANGELOG ENTRY FOR THE FILE (version 1.2.0)
 ==========================================================================================
-- Dark RE4 Remake theme + automatic Winter theme (Dec-Feb, falling snowflakes & snow-capped buttons) and Classic Herb switcher in Settings.
-- Upgraded 3D icons: brushed gunmetal, walnut wood grain and studio rim-lighting for all weapons, faceted round/square gemstones, and a new tactical Body Armor vest.
-- Case view upgrades: floating RE4 tooltips, R rotates while dragging, drag-and-drop swap & stack merge, EQ badges and linked attachment highlighting, loaded ammo / knife durability / exclusive star indicators, occupancy counter, and always-visible Add buttons.
-- Overview tab with slot stats & S+ Rank Tracker, Redo (Ctrl+Y), and one-click return to the start screen.
-- Treasure Merchant price calculator with Best value / Best gems for all treasures, 3D icons, Merchant request filters & one-click Add item for hand-ins.
-- Named Save checkpoint snapshots, slot filter in Backup Manager, drag-and-drop .bin restore, Merge partial stacks, optional WebAudio UI sounds, English/Russian language switcher, and pre-save diff / bug fixes.
+- Profile & Extra Content editor (data00-1.bin): new Profile card on the start screen, Extra Content Shop Points (CP) editor (+1,000 / +10,000 / +50,000), and Challenges / Shop / campaign clear progress overview.
+- Unlock all tutorial lessons: dedicated Tutorials tab for data00-1.bin (Unlock all, Reset all, filters, per-entry toggle) plus per-slot HUD popup tracking — automatically skips verified unused/cut placeholder dev entries so blank rows never appear in-game.
+- Slot QoL: Repair body armor (full durability 1000) in Case tools, Difficulty switcher (Assisted / Standard / Hardcore / Professional) on Overview, and inline Play time & Save count editors inside the S+ Rank Tracker (with chapter-sum sync).
+- Complete English / Russian localization across all modals, banners, Settings, About, Backups, Achievements, and Treasures screens.
+- Safe service-file saving: preserves DSSS header word 3 on data00-1.bin and data000.bin, with full Undo/Redo, pre-save diff, and automatic backups.

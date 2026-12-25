@@ -118,7 +118,14 @@ header>select{flex:1 1 260px;min-width:180px;max-width:620px;text-overflow:ellip
 .minii .turned{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg)}
 .slotcard .t{font:600 16px var(--head);letter-spacing:.06em}.slotcard .t small{font:600 11px var(--head);letter-spacing:.12em;text-transform:uppercase;color:var(--brass);margin-left:6px}
 .slotcard .l{font-size:12px;color:var(--dim);margin-top:3px;line-height:1.45}.slotcard .m{font:600 13px var(--mono);color:var(--brass);margin-top:4px}
-.starthead{display:flex;align-items:baseline;gap:12px;margin:4px 0 4px}.starthead h2{margin:0;font:600 15px var(--head);letter-spacing:.14em;text-transform:uppercase;color:var(--brass)}
+.starthead{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:4px 0 6px}.starthead h2{margin:0;font:600 15px var(--head);letter-spacing:.14em;text-transform:uppercase;color:var(--brass)}
+.profcard{width:100%;margin-bottom:14px;border-left:3px solid var(--brass);justify-content:space-between}
+.profcard .picon{width:54px;height:54px;display:grid;place-items:center;flex:none;border:1px solid var(--brass2);border-radius:4px;background:radial-gradient(circle at 50% 35%,rgba(202,166,90,.22),rgba(0,0,0,.4));color:var(--brass)}
+.profcard .picon .ic{width:26px;height:26px;margin:0}
+.profcard .pstats{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.inline-edit{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.06)}
+.inline-edit input{width:62px;padding:3px 6px;font-size:12px}
+.inline-edit .unit{font-size:12px;color:var(--dim)}
 
 /* controls */
 button,select{background:linear-gradient(180deg,var(--panel2),var(--panel));color:var(--text);border:1px solid var(--line2);border-radius:3px;padding:6px 13px;cursor:pointer;font:inherit;transition:border-color .12s,background .12s,color .12s}
@@ -338,28 +345,28 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
 <main id="view"><div class="empty">Loading…</div></main>
 <div class="modal" id="newsModal">
   <div class="dlg">
-    <header><h3 style="margin:0" data-ic="file">What's new</h3><span class="sp"></span><button class="sm ghost icon" id="newsClose" data-ic="close" title="Close"></button></header>
+    <header><h3 style="margin:0" data-ic="file" data-i18n="whatsNew">What's new</h3><span class="sp"></span><button class="sm ghost icon" id="newsClose" data-ic="close" data-i18n-title="close" title="Close"></button></header>
     <div class="body">
-      <p style="margin-top:0"><b id="newsVersion"></b> <span class="badge-stable" id="newsBadge" hidden>Stable release</span></p>
+      <p style="margin-top:0"><b id="newsVersion"></b> <span class="badge-stable" id="newsBadge" hidden data-i18n="stableRelease">Stable release</span></p>
       <ul class="news" id="newsList"></ul>
     </div>
-    <footer><button id="newsMore" data-ic="export">More on GitHub</button><span class="sp"></span><button class="pri" id="newsOk">Close</button></footer>
+    <footer><button id="newsMore" data-ic="export" data-i18n="moreOnGithub">More on GitHub</button><span class="sp"></span><button class="pri" id="newsOk" data-i18n="close">Close</button></footer>
   </div>
 </div>
 <div class="modal" id="aboutModal">
   <div class="dlg">
-    <header><h3 style="margin:0" data-ic="file">About</h3><span class="sp"></span><button class="sm ghost icon" id="aboutClose" data-ic="close" title="Close"></button></header>
+    <header><h3 style="margin:0" data-ic="file" data-i18n="aboutHeader">About</h3><span class="sp"></span><button class="sm ghost icon" id="aboutClose" data-ic="close" data-i18n-title="close" title="Close"></button></header>
     <div class="body">
-      <p style="margin-top:0"><b>RE4 Save Editor</b> (unofficial)<br><span class="dim" id="abVersion"></span></p>
-      <p>Created by <b>distrix11</b>, co-authored with Claude (Anthropic).</p>
+      <p style="margin-top:0"><b>RE4 Save Editor</b> <span data-i18n="aboutUnofficial">(unofficial)</span><br><span class="dim" id="abVersion"></span></p>
+      <p data-i18n="aboutCreatedBy">Created by distrix11, co-authored with Claude (Anthropic).</p>
       <p><a href="https://github.com/distrix11/RE4-Remake-Save-Editor" target="_blank" rel="noopener">github.com/distrix11/RE4-Remake-Save-Editor</a><br>
-      <a href="https://www.nexusmods.com/residentevil42023/mods/8173" target="_blank" rel="noopener">Nexus Mods page</a><br>
-      License: MIT (free to use, change and share; see the LICENSE and THIRD_PARTY_NOTICES files).</p>
-      <p class="note">Not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. Use at your own risk and keep backups.</p>
+      <a href="https://www.nexusmods.com/residentevil42023/mods/8173" target="_blank" rel="noopener" data-i18n="aboutNexus">Nexus Mods page</a><br>
+      <span data-i18n="aboutLicense">License: MIT (free to use, change and share; see LICENSE and THIRD_PARTY_NOTICES).</span></p>
+      <p class="note" data-i18n="aboutDisclaimer">Not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. Use at your own risk and keep backups.</p>
       <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
-      <label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="abUpd" style="width:auto"> Check for a new version on GitHub once a day</label>
-      <p class="note" style="margin:6px 0 10px">Only the latest release number is requested, nothing about you or your saves is sent. Nothing is downloaded or installed automatically.</p>
-      <div class="toolbar" style="margin:0"><button id="abNews" data-ic="file">What's new</button><button id="abCheck" data-ic="restore">Check now</button><span class="dim" id="abStatus"></span></div>
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="abUpd" style="width:auto"><span data-i18n="aboutDailyCheck">Check for a new version on GitHub once a day</span></label>
+      <p class="note" style="margin:6px 0 10px" data-i18n="aboutPrivacyNote">Only the latest release number is requested, nothing about you or your saves is sent. Nothing is downloaded or installed automatically.</p>
+      <div class="toolbar" style="margin:0"><button id="abNews" data-ic="file" data-i18n="whatsNew">What's new</button><button id="abCheck" data-ic="restore" data-i18n="checkNow">Check now</button><span class="dim" id="abStatus"></span></div>
     </div>
   </div>
 </div>
@@ -390,26 +397,26 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
           <select id="setSfx"><option value="on" data-i18n="soundOn">On</option><option value="off" data-i18n="soundOff">Off</option></select>
         </label>
       </div>
-      <p class="note" id="setAnimNote" hidden>Animation effects are turned off in Windows, so "As in Windows" means no animations here. Choose "On" to see them.</p>
+      <p class="note" id="setAnimNote" hidden data-i18n="animWinOffNote">Animation effects are turned off in Windows, so "As in Windows" means no animations here. Choose "On" to see them.</p>
       <div class="toolbar" style="margin-top:14px">
         <button id="setBackups" data-ic="restore" data-i18n="manageBackups">Manage backups…</button>
         <button id="setDiag" data-ic="file" data-i18n="copyDiagnostics">Copy diagnostics</button>
         <button id="setShortcut" data-ic="plus" data-i18n="createShortcut">Create desktop shortcut</button>
       </div>
-      <p class="note">The shortcut "RE4 Save Editor" (with an icon) starts the editor from this folder. If you move the folder, create it again.</p>
+      <p class="note" data-i18n="shortcutNote">The shortcut "RE4 Save Editor" (with an icon) starts the editor from this folder. If you move the folder, create it again.</p>
       <p class="note" id="setVersion"></p>
     </div>
   </div>
 </div>
 <div class="modal" id="bkModal">
   <div class="dlg" style="width:min(760px,100%)">
-    <header><h3 style="margin:0" data-ic="restore">Backups</h3><span class="sp"></span><select id="bkFilter" style="width:auto;max-width:220px;font-size:12px;padding:4px 8px"></select><button class="sm ghost icon" id="bkClose" data-ic="close" title="Close"></button></header>
+    <header><h3 style="margin:0" data-ic="restore" data-i18n="backupsHeader">Backups</h3><span class="sp"></span><select id="bkFilter" style="width:auto;max-width:220px;font-size:12px;padding:4px 8px"></select><button class="sm ghost icon" id="bkClose" data-ic="close" data-i18n-title="close" title="Close"></button></header>
     <div class="body"><p class="note" style="margin-top:0" id="bkInfo"></p><div id="bkList"></div></div>
     <footer>
-      <button id="bkOpen" data-ic="export">Open backup folder</button>
+      <button id="bkOpen" data-ic="export" data-i18n="openBackupFolder">Open backup folder</button>
       <span class="sp"></span>
-      <label style="display:flex;align-items:center;gap:6px">Keep newest <input id="bkKeep" type="number" min="1" max="100" value="5" style="width:70px"> per file</label>
-      <button id="bkClean" class="danger" data-ic="trash">Clean up</button>
+      <label style="display:flex;align-items:center;gap:6px"><span data-i18n="keepNewest">Keep newest</span> <input id="bkKeep" type="number" min="1" max="100" value="5" style="width:70px"> <span data-i18n="perFile">per file</span></label>
+      <button id="bkClean" class="danger" data-ic="trash" data-i18n="cleanUp">Clean up</button>
     </footer>
   </div>
 </div>
@@ -417,7 +424,7 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
   <div class="dlg">
     <header><h3 style="margin:0" data-ic="plus" data-i18n="addWeaponTitle">Add weapon</h3><span class="sp"></span><button class="sm ghost icon" id="wpnClose" data-ic="close" data-i18n-title="close" title="Close"></button></header>
     <div class="body">
-      <p class="note" style="margin-top:0">Puts a weapon into this case (in a free cell). A <b>new weapon</b> comes without upgrades and with an empty magazine; a <b>copy</b> from one of your other slots keeps its upgrades, ammo and durability. Only weapons of the campaign of this slot are listed (the game removes weapons of the other campaign). The game also deletes bonus weapons you have not unlocked.</p>
+      <p class="note" style="margin-top:0" data-i18n="addWeaponNote">Puts a weapon into this case (in a free cell). A new weapon comes without upgrades and empty; a copy from another slot keeps its upgrades, ammo and durability. Only weapons of this campaign are listed.</p>
       <div id="wpnList"></div>
     </div>
     <footer>
@@ -433,7 +440,7 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
       <div class="chips" id="addCats"></div>
       <div style="margin:10px 0"><input id="addQ" data-i18n-ph="searchPlaceholder" placeholder="Search by name or ID…"></div>
       <div id="addList"></div>
-      <p class="note">The names list is community-compiled and may contain mistakes. Weapons are added with "Add weapon…". Grenades and eggs are added here too.</p>
+      <p class="note" data-i18n="addItemNote">The names list is community-compiled. Weapons are added with "Add weapon…". Grenades and eggs are added here too.</p>
     </div>
     <footer>
       <span id="addSel" class="dim" style="flex:1" data-i18n="nothingSelected">Nothing selected</span>
@@ -444,7 +451,7 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
 </div>
 <div class="modal" id="restoreModal">
   <div class="dlg">
-    <header><h3 style="margin:0" data-ic="restore">Restore a save from a backup</h3><span class="sp"></span><button class="sm ghost icon" id="restoreClose" data-ic="close" title="Close"></button></header>
+    <header><h3 style="margin:0" data-ic="restore" data-i18n="restoreHeader">Restore a save from a backup</h3><span class="sp"></span><button class="sm ghost icon" id="restoreClose" data-ic="close" data-i18n-title="close" title="Close"></button></header>
     <div class="body">
       <p class="note" style="margin-top:0" id="restoreFor"></p>
       <div class="dropzone" id="restoreDrop" data-i18n="dropHint">Drop a .bin save file here to restore it into this slot, or pick a backup below.</div>
@@ -452,8 +459,8 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
     </div>
     <footer>
       <input type="file" id="restoreFile" style="display:none">
-      <button id="restorePick" data-ic="file">Choose your own file…</button>
-      <span class="dim" style="flex:1;font-size:12px">The current file is copied to backup/auto/ before it is replaced.</span>
+      <button id="restorePick" data-ic="file" data-i18n="chooseOwnFile">Choose your own file…</button>
+      <span class="dim" style="flex:1;font-size:12px" data-i18n="restoreAutoNote">The current file is copied to backup/auto/ before it is replaced.</span>
     </footer>
   </div>
 </div>
@@ -470,11 +477,11 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
 </div>
 <div class="modal" id="copyModal">
   <div class="dlg">
-    <header><h3 style="margin:0" data-ic="copy">Copy slot</h3><span class="sp"></span><button class="sm ghost icon" id="copyClose" data-ic="close" title="Close"></button></header>
+    <header><h3 style="margin:0" data-ic="copy" data-i18n="copySlotHeader">Copy slot</h3><span class="sp"></span><button class="sm ghost icon" id="copyClose" data-ic="close" data-i18n-title="close" title="Close"></button></header>
     <div class="body">
       <p class="note" style="margin-top:0" id="copyFor"></p>
       <div id="copyList"></div>
-      <p class="note">The chosen slot will be replaced completely. Its current version is saved to backup/auto/. The state from the editor is copied (including unsaved edits, if any). New slots cannot be created: choose an existing one.</p>
+      <p class="note" data-i18n="copySlotNote">The chosen slot will be replaced completely. Its current version is saved to backup/auto/. The state from the editor is copied (including unsaved edits, if any). New slots cannot be created: choose an existing one.</p>
     </div>
   </div>
 </div>

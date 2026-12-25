@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.2.0
+- **Profile & Extra Content editor (`data00-1.bin`)**: new start-screen Profile card with live stats and a dedicated **Profile** tab to edit **Extra Content Shop Points (CP)** (`+1,000` / `+10,000` / `+50,000`) and view Challenges, Extra Content Shop, and campaign clear progress.
+- **Unlock all tutorial lessons**: dedicated **Tutorials** tab for `data00-1.bin` (`Unlock all tutorial lessons`, `Reset all`, filters, and individual toggles) plus per-slot HUD popup tracking — automatically skips verified unused/placeholder dev entries (`0x7250A098`, `0xAA10AE5E`, `0xFE3B0F5B`) so blank placeholder rows never appear in-game.
+- **Slot QoL (Armor, Difficulty, Time & Saves)**: **Repair body armor** in Case tools (restores Body Armor durability to 1000), **Difficulty** switcher (`Assisted` / `Standard` / `Hardcore` / `Professional`) on Overview, and inline **Play time** & **Save count** editors inside the **S+ Rank Tracker** (with chapter-sum sync).
+- **Full English / Russian localization**: translated all remaining modals, dialogs, banners, Settings, About, Backups, Achievements, and Treasures screens.
+- **Safe service-file saving**: preserves the DSSS container header word (`0x0C`) on `data00-1.bin` and `data000.bin`, with full Undo/Redo, pre-save diff, and automatic backups.
+
+### Details
+- **Profile editor (`data00-1.bin`)**:
+  - Start screen displays a dedicated **Profile & Extra Content (`data00-1.bin`)** card showing current CP balance, tutorial lesson count, total completed Challenges, and Extra Content Shop progress.
+  - **Profile** tab edits `GameRecordManager.SaveData._ExPoint` (**CP**, `0..9,999,999`) with quick increment buttons and shows read-only progress metrics for Main Story Challenges, Separate Ways Challenges, Extra Content Shop unlocked/purchased items, and campaign clears.
+  - `LIME.pack` now preserves DSSS header word 3 (e.g. `0x237` on `data00-1.bin`, `0x24E` on `data000.bin`) on save and checkpoint creation; external file change polling now covers service files too.
+- **Tutorial lessons**:
+  - **Tutorials** tab on `data00-1.bin` manages `TutorialManager.SystemSaveData.RichTutorialDispSaveData` in place (`Unlock all tutorial lessons`, `Reset all`, `All / Locked / Unlocked` filters, per-entry toggle).
+  - Automatically skips and cleans up 3 verified unused/cut placeholder entries (`0x7250A098` sentinel, plus cut dev entries `0xAA10AE5E` and `0xFE3B0F5B` that otherwise show blank placeholder rows in-game).
+  - Slot **Overview** tab displays a two-column **Tutorials** card separating **Profile tutorial lessons (`data00-1.bin`)** from **Slot HUD popups (`TutorialDispSaveData`)** with one-click actions for each.
+- **Slot QoL**:
+  - **Case tools > Repair body armor**: locates `Body Armor` (`124001600`) in `UniqueInventorySaveData` and restores durability to `1000`.
+  - **Difficulty switcher**: changes `CampaignManager.GameData._CurrentDifficulty` (`10` Assisted, `20` Standard, `30` Hardcore, `40` Professional) directly from Overview.
+  - **Play time & Save count editors**: inline controls inside the **S+ Rank Tracker** update `GameClock.GameSaveData._GameElapsedTime` and `CampaignManager.GameData._SaveCount` and trim chapter history sums if needed so in-game results and the tracker stay in sync.
+  - All new actions support **Undo / Redo** and are listed in the pre-save **What will be written** summary.
+- **Localization & tests**:
+  - Completed English and Russian (`EN` / `RU`) translations across all remaining dialogs, banners, About, Settings, Backups, Restore, Copy slot, Achievements, and Treasures views.
+  - Expanded `tests/run.js` with offline and real-save integration checks for header word preservation, profile summary, CP editing, tutorial unlocking/filtering/cleanup, body armor repair, difficulty switching, play time, and save count editing.
+
 ## 1.1.0
 - **Dark RE4 Remake & Winter themes**: new obsidian/crimson RE4 Remake look, an automatic **Winter** theme (Dec–Feb) with falling snowflakes and snow-capped buttons, and a Theme switcher in Settings (`Auto` / `RE4 Remake` / `Winter` / `Classic Herb`).
 - **Upgraded 3D icons**: brushed gunmetal, walnut wood grain and studio rim-lighting for all weapons, multi-faceted round/square gemstones, and a new tactical Body Armor vest.

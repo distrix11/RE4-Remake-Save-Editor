@@ -8,6 +8,8 @@ const ICONS = {
   quest: '<rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 4h6v3H9zM8 12h8M8 16h5"/>',
   tools: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 2z"/>',
+  shield: '<path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z"/>',
   weapon: '<path d="M3 8h15v4h-7l-1 5H7l1-5H3z"/><path d="M18 8l2 1.500"/>',
   throw: '<circle cx="12" cy="14" r="6"/><path d="M10 8V5h4l2 2M9.500 11 15 17"/>',
   ammo: '<path d="M9 21V10c0-3 1.500-5 3-6 1.500 1 3 3 3 6v11z"/><path d="M9 17h6"/>',
@@ -44,7 +46,7 @@ function ic(name, extra) {
   const p = ICONS[name] || ICONS.box;
   return '<svg class="ic' + (extra ? ' ' + extra : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + p + '</svg>';
 }
-const TAB_ICON = { money: 'coin', inv: 'case', quests: 'quest', treasures: 'treasure', achievements: 'trophy', tree: 'tools' };
+const TAB_ICON = { money: 'coin', inv: 'case', quests: 'quest', treasures: 'treasure', achievements: 'trophy', profile: 'star', tutorials: 'book', tree: 'tools' };
 const INV_ICON = ['case', 'special', 'key', 'treasure'];
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-ic]').forEach((el) => el.insertAdjacentHTML('afterbegin', ic(el.dataset.ic)));

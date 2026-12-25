@@ -25,6 +25,9 @@ function offline() {
   const plain = Buffer.concat([Buffer.from('DSSS'), crypto.randomBytes(4096 - 4)]);
   let back = null; try { back = LIME.unpack(LIME.pack(plain, '12345678'), '12345678'); } catch (e) { back = e; }
   check('encryption round trip', Buffer.isBuffer(back) && back.equals(plain), back instanceof Error ? back.message : 'different bytes');
+  const packedHdr = LIME.pack(plain, '12345678', 0x237);
+  let backHdr = null; try { backHdr = LIME.unpack(packedHdr, '12345678'); } catch (e) { backHdr = e; }
+  check('encryption preserves header word 3 (e.g. data00-1.bin)', packedHdr.readUInt32LE(12) === 0x237 && Buffer.isBuffer(backHdr) && backHdr.equals(plain));
   let other = null; try { other = LIME.unpack(LIME.pack(plain, '12345678'), '87654321'); } catch (e) { other = e; }
   check('another account cannot read it', other instanceof Error || !other.equals(plain));
   // numbers: an unsigned field takes no negative value (it was written as about 4.3 billion), a signed one keeps its sign
@@ -51,11 +54,14 @@ function offline() {
     const h = buildHints(mockS, { game: { mode: 'main', difficulty: code, chapters: [], chaptersHours: 1, clockHours: 1 } });
     check('achievement difficulty label: ' + label, !!(h['1:27'] && h['1:27'].text.includes(label)), h['1:27'] && h['1:27'].text);
   }
-  // inventory exports for batch gems, skin names, knife durability table, swap/merge, equipped
-  check('inventory exports setGems, setGemsAll, swapOrMerge, mergeStacks, equippedGuids, CASE_SKIN_NAMES, KNIFE_MAX',
+  // inventory exports for batch gems, skin names, knife durability table, swap/merge, equipped, tutorials, profile, slot QoL
+  check('inventory exports setGems, setGemsAll, swapOrMerge, mergeStacks, equippedGuids, tutorials, setTutorials, profile, repairArmor, setDifficulty, setPlayTime, setSaveCount, CASE_SKIN_NAMES, KNIFE_MAX, BODY_ARMOR_MAX',
     typeof INV.setGems === 'function' && typeof INV.setGemsAll === 'function' && typeof INV.swapOrMerge === 'function' &&
     typeof INV.mergeStacks === 'function' && typeof INV.equippedGuids === 'function' &&
-    INV.CASE_SKIN_NAMES[124192000] === 'Gold' && Array.isArray(INV.KNIFE_MAX['276435456']));
+    typeof INV.tutorials === 'function' && typeof INV.setTutorials === 'function' &&
+    typeof INV.profile === 'function' && typeof INV.repairArmor === 'function' &&
+    typeof INV.setDifficulty === 'function' && typeof INV.setPlayTime === 'function' && typeof INV.setSaveCount === 'function' &&
+    INV.BODY_ARMOR_MAX === 1000 && INV.CASE_SKIN_NAMES[124192000] === 'Gold' && Array.isArray(INV.KNIFE_MAX['276435456']));
   // the "What's new" text: the top section of the changelog has entries
   const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8'); const top = log.split(/\r?\n## /)[1] || '';
   check('changelog: the newest section has entries', /\n- /.test(top));
@@ -178,6 +184,92 @@ async function online() {
     if (fam.length) { await api('open', { name: q }); const hb = hash(fam[0]); r = await api('copy-slot', { name: q, to: fam[0], force: true });
       const a = await api('open', { name: q }), b = await api('open', { name: fam[0] });
       check('copy slot', !r.error && hash(fam[0]) !== hb && a.overview.ptas.value === b.overview.ptas.value, r.error); }
+    // slot tutorials & slot QoL (body armor repair, difficulty, play time, save count)
+    if (main) {
+      let o = await api('open', { name: main });
+      if (o.tutorials) {
+        const beforeT = o.tutorials.unlocked;
+        let rt = await api('tutorials', { name: main, action: 'unlock-all' });
+        check('slot tutorials: mark all seen', !rt.error && rt.tutorials && rt.tutorials.unlocked === rt.tutorials.total, rt.error);
+        if (beforeT < o.tutorials.total) {
+          rt = await api('undo', { name: main });
+          check('slot tutorials: undo', !rt.error && rt.tutorials && rt.tutorials.unlocked === beforeT, rt.error);
+        }
+      }
+      // body armor repair
+      const ar = await api('repair-armor', { name: main });
+      check('slot QoL: repair-armor succeeds', !ar.error && typeof ar.had === 'boolean', ar.error);
+      if (ar.changed) await api('undo', { name: main });
+      // difficulty switch + diff + undo
+      const oldDiff = Number(o.overview.difficulty.value);
+      const newDiff = oldDiff === 40 ? 20 : 40;
+      const dr = await api('difficulty', { name: main, difficulty: newDiff });
+      const ddf = await api('diff', { name: main });
+      const du = await api('undo', { name: main });
+      check('slot QoL: difficulty switch, diff and undo',
+        !dr.error && Number(dr.overview.difficulty.value) === newDiff && ddf.changes.some((c) => /Difficulty/i.test(c.text)) && Number(du.overview.difficulty.value) === oldDiff,
+        dr.error);
+      // play time edit + chapter sum clamp + undo
+      const oldTime = String(o.overview.playTime.value);
+      const tr = await api('play-time', { name: main, hours: 1, minutes: 30 });
+      const tdf = await api('diff', { name: main });
+      const tu = await api('undo', { name: main });
+      check('slot QoL: play-time edit, chapter clamp, diff and undo',
+        !tr.error && Number(tr.overview.playTime.value) === 5400000000 && tr.stats.chaptersHours <= 1.5001 && tdf.changes.some((c) => /Play time/i.test(c.text)) && String(tu.overview.playTime.value) === oldTime,
+        tr.error);
+      // save count edit + chapter trim + undo
+      const oldSav = Number(o.overview.saveCount.value);
+      const sr = await api('save-count', { name: main, count: 5 });
+      const sdf = await api('diff', { name: main });
+      const su = await api('undo', { name: main });
+      check('slot QoL: save-count edit, chapter trim, diff and undo',
+        !sr.error && Number(sr.overview.saveCount.value) === 5 && sr.stats.saves <= 5 && sdf.changes.some((c) => /Save count/i.test(c.text)) && Number(su.overview.saveCount.value) === oldSav,
+        sr.error);
+    }
+    // profile summary, CP (_ExPoint), and tutorial lessons (data00-1.bin)
+    if (fs.existsSync(path.join(dir, 'data00-1.bin'))) {
+      const ps = await api('profile-summary');
+      check('profile-summary returns CP, tutorials and challenges', !ps.error && ps.profile && ps.profile.cp !== null && ps.profile.tutorials && ps.profile.challengesMain && ps.profile.challengesMain.total > 0, ps.error);
+      const origHdr3 = fs.readFileSync(path.join(dir, 'data00-1.bin')).readUInt32LE(12);
+      const origHash = hash('data00-1.bin');
+      let o = await api('open', { name: 'data00-1.bin' });
+      check('data00-1.bin opens with profile CP and tutorials', !o.error && o.profile && o.profile.cp && o.tutorials && o.tutorials.kind === 'profile' && o.tutorials.total > 0, o.error);
+      if (o.profile && o.profile.cp) {
+        const oldCp = Number(o.profile.cp.value);
+        const badCp = await api('set', { name: 'data00-1.bin', id: o.profile.cp.id, value: '-10' });
+        const goodCp = await api('set', { name: 'data00-1.bin', id: o.profile.cp.id, value: String(oldCp + 5000) });
+        const cpDiff = await api('diff', { name: 'data00-1.bin' });
+        const cpUndo = await api('undo', { name: 'data00-1.bin' });
+        check('data00-1.bin: CP edit, negative refused, diff and undo',
+          !!badCp.error && !goodCp.error && Number(goodCp.value) === oldCp + 5000 && cpDiff.changes.some((c) => /CP/i.test(c.text)) && Number(cpUndo.profile.cp.value) === oldCp,
+          goodCp.error);
+      }
+      if (o.tutorials) {
+        const hadLocked = o.tutorials.locked > 0 || o.tutorials.dirtyUnused > 0;
+        let rt = await api('tutorials', { name: 'data00-1.bin', action: 'unlock-all' });
+        check('data00-1.bin: unlock all tutorial lessons (skipping unused placeholders)', !rt.error && rt.tutorials && rt.tutorials.unlocked === rt.tutorials.total && rt.tutorials.skipped === 3 && rt.tutorials.dirtyUnused === 0, rt.error);
+        const df = await api('diff', { name: 'data00-1.bin' });
+        check('data00-1.bin: pre-save diff reports tutorial change', !hadLocked || (df.changes && df.changes.some((c) => /Tutorial lessons/i.test(c.text))));
+        const firstIdx = rt.tutorials.items[0].idx;
+        rt = await api('tutorials', { name: 'data00-1.bin', action: 'toggle', idx: firstIdx });
+        const afterToggle = rt.tutorials && rt.tutorials.unlocked;
+        rt = await api('undo', { name: 'data00-1.bin' });
+        const afterUndo = rt.tutorials && rt.tutorials.unlocked;
+        rt = await api('redo', { name: 'data00-1.bin' });
+        const afterRedo = rt.tutorials && rt.tutorials.unlocked;
+        await api('undo', { name: 'data00-1.bin' });
+        check('data00-1.bin: toggle, undo and redo', afterToggle === o.tutorials.total - 1 && afterUndo === o.tutorials.total && afterRedo === o.tutorials.total - 1);
+        const sv = await api('save', { name: 'data00-1.bin', target: 'game', force: true });
+        const savedHdr3 = fs.readFileSync(path.join(dir, 'data00-1.bin')).readUInt32LE(12);
+        const reopened = await api('open', { name: 'data00-1.bin' });
+        check('data00-1.bin: saves cleanly, preserves header word 3 and reopens unlocked',
+          !sv.error && savedHdr3 === origHdr3 && !reopened.error && reopened.tutorials && reopened.tutorials.unlocked === reopened.tutorials.total && reopened.tutorials.dirtyUnused === 0,
+          sv.error || reopened.error || `hdr3=${savedHdr3.toString(16)} vs ${origHdr3.toString(16)}`);
+        const bk = (await api('backups', { name: 'data00-1.bin' })).backups.find((x) => /before writing/.test(x.label));
+        const res = bk ? await api('restore', { name: 'data00-1.bin', id: bk.id, force: true }) : { error: 'no backup' };
+        check('data00-1.bin: restore from backup matches original', !res.error && hash('data00-1.bin') === origHash, res.error);
+      }
+    }
   } finally {
     srv.kill(); await sleep(500); try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore */ }
   }

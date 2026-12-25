@@ -10,7 +10,7 @@ function treasurePill(name, count) {
 function renderTreasures(root) {
   const tr = data.treasures;
   const warn = document.createElement('div'); warn.className = 'card';
-  warn.innerHTML = '<h3>' + ic('treasure') + esc(t('tabTreasures')) + ' <span class="tag" style="margin-left:10px">approximate statistics</span></h3>' +
+  warn.innerHTML = '<h3>' + ic('treasure') + esc(t('tabTreasures')) + ' <span class="tag" style="margin-left:10px">' + esc(t('trApproxTag')) + '</span></h3>' +
     '<p class="note" style="margin:0">' + esc(t('treasuresNote')) + '</p>';
   root.append(warn);
 
@@ -27,7 +27,7 @@ function renderTreasures(root) {
     const row = document.createElement('div'); row.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap';
     row.innerHTML = '<span>' + ic('coin') + esc(t('treasuresValTotal')) + '</span>' +
       '<b class="mono" style="font-size:20px;color:var(--brass)">' + fmt(totalVal) + ' PTAS</b>' +
-      '<span class="dim">(' + totalItems + ' pcs.)</span><span class="sp"></span>';
+      '<span class="dim">(' + esc(t('trPcs', { n: totalItems })) + ')</span><span class="sp"></span>';
     if (trInv.items.some((i) => i.sockets && i.sockets.length) && typeof optimizeAllTreasures === 'function') {
       const btn = document.createElement('button'); btn.className = 'sm pri'; btn.innerHTML = ic('star') + esc(t('bestGemsAll')); btn.title = t('bestGemsAllTitle');
       btn.onclick = () => optimizeAllTreasures();
@@ -46,7 +46,7 @@ function renderTreasures(root) {
     for (const n of tr.types.missing.slice().sort()) p.insertAdjacentHTML('beforeend', treasurePill(n, 1));
     ty.append(p);
   } else ty.insertAdjacentHTML('beforeend', '<div class="dim">' + esc(t('treasuresAllGot')) + '</div>');
-  ty.insertAdjacentHTML('beforeend', '<p class="note">This is the item "encyclopedia": it shows the type, but not where it was picked up or how many.</p>');
+  ty.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('trEncyclopediaNote')) + '</p>');
   root.append(ty);
 
   // --- approximate: pickups per area group
@@ -55,18 +55,18 @@ function renderTreasures(root) {
   if (!tr.groups.length) card.insertAdjacentHTML('beforeend', '<div class="dim">' + esc(t('treasuresNone')) + '</div>');
   for (const g of tr.groups) {
     const box = document.createElement('div'); box.style.cssText = 'padding:10px 0;border-top:1px solid var(--line)';
-    const title = g.label ? esc(g.label) + (g.confidence === 'likely' ? ' <span class="tag" title="The area name is inferred, not read from the file">probably</span>' : '') : 'Area #' + g.group;
-    box.innerHTML = '<div class="iname">' + title + ' <span class="dim mono" style="font-weight:400">· group ' + g.group + '</span> <span class="tag st-done" style="margin-left:6px">' + g.count + ' pcs.</span></div>';
+    const title = g.label ? esc(g.label) + (g.confidence === 'likely' ? ' <span class="tag">' + esc(t('trProbably')) + '</span>' : '') : esc(t('trArea', { n: g.group }));
+    box.innerHTML = '<div class="iname">' + title + ' <span class="dim mono" style="font-weight:400">· ' + esc(t('trGroup', { n: g.group })) + '</span> <span class="tag st-done" style="margin-left:6px">' + esc(t('trPcs', { n: g.count })) + '</span></div>';
     const names = document.createElement('div'); names.style.marginTop = '6px';
     for (const [n, c] of Object.entries(g.names).sort((a, b) => a[0].localeCompare(b[0]))) names.insertAdjacentHTML('beforeend', treasurePill(n, c));
     box.append(names);
     if (g.guide) {
       const det = document.createElement('details'); det.style.marginTop = '6px';
-      det.innerHTML = '<summary class="dim" style="cursor:pointer;font-size:12px">Comparison with the guide (' + g.guide.total + ' treasures)</summary>';
+      det.innerHTML = '<summary class="dim" style="cursor:pointer;font-size:12px">' + esc(t('trGuideCompare', { n: g.guide.total })) + '</summary>';
       const body = document.createElement('div'); body.style.cssText = 'font-size:12px;margin-top:6px';
       const list = (arr) => arr.map((x) => treasurePill(x.name, x.n)).join('');
-      body.innerHTML = '<div class="dim">In the guide list but missing (or fewer) in the records:</div>' + (g.guide.missing.length ? list(g.guide.missing) : '<div>—</div>') +
-        '<div class="dim" style="margin-top:6px">More in the records than in the guide:</div>' + (g.guide.extra.length ? list(g.guide.extra) : '<div>—</div>') +
+      body.innerHTML = '<div class="dim">' + esc(t('trGuideMissing')) + '</div>' + (g.guide.missing.length ? list(g.guide.missing) : '<div>—</div>') +
+        '<div class="dim" style="margin-top:6px">' + esc(t('trGuideExtra')) + '</div>' + (g.guide.extra.length ? list(g.guide.extra) : '<div>—</div>') +
         '<p class="note">The comparison is approximate: the records also include treasures from other sources (enemy drops, crates), so differences do not mean that something was missed. ' + esc(g.guide.note || '') + '</p>';
       det.append(body); box.append(det);
     }

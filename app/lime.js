@@ -88,11 +88,11 @@ function unpack(file, accountId) {
 }
 
 // plain data -> encrypted file (a fresh random salt and random keys, like the original tool)
-function pack(plain, accountId) {
+function pack(plain, accountId, headerWord3 = 0) {
   const notUser = notId(accountId);
   const count = Math.max(1, Math.ceil(plain.length / DATA_SIZE));
   const out = Buffer.alloc(HEADER_SIZE + count * SEGMENT_SIZE + FOOTER_SIZE);
-  out.writeUInt32LE(MAGIC, 0); out.writeUInt32LE(2, 4); out.writeUInt32LE(ENC_TYPE, 8); out.writeUInt32LE(0, 12);
+  out.writeUInt32LE(MAGIC, 0); out.writeUInt32LE(2, 4); out.writeUInt32LE(ENC_TYPE, 8); out.writeUInt32LE(headerWord3 >>> 0, 12);
   const seed = modPow(modPow(PRIVATE_KEY_3, notUser, PRIVATE_KEY_1), KEY_TYPE, PRIVATE_KEY_1);
   let rnd = crypto.randomBytes(8).readBigUInt64LE(0);
   const header = toLE(HEADER_KEY, 64);

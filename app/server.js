@@ -100,12 +100,21 @@ function needAccount() {
   if (!accountId || !/^\d+$/.test(accountId)) throw new Error('The Steam account of this folder is unknown (the folder must look like <Steam>/userdata/<account>/2050650/remote/win64_save)');
   return accountId;
 }
+function readHeaderWord3(name) {
+  try {
+    const fd = fs.openSync(path.join(cfg.saveDir, name), 'r');
+    const hdr = Buffer.alloc(16);
+    const n = fs.readSync(fd, hdr, 0, 16, 0);
+    fs.closeSync(fd);
+    return n === 16 ? hdr.readUInt32LE(12) : 0;
+  } catch { return 0; }
+}
 async function unpackFile(name, srcPath) {
   const src = srcPath || path.join(cfg.saveDir, name);
   try { return LIME.unpack(fs.readFileSync(src), needAccount()); }
   catch (e) { throw new Error('Cannot decrypt ' + name + ': ' + e.message); }
 }
-async function packBuffer(name, plain) { return LIME.pack(plain, needAccount()); }
+async function packBuffer(name, plain, headerWord3 = 0) { return LIME.pack(plain, needAccount(), headerWord3); }
 // Writes `packed` to `dest` only after proving it decrypts back to exactly `plain`; the swap is atomic (temp file + rename).
 async function writeVerified(name, plain, packed, dest) {
   const tmp = path.join(WORK, 'verify-' + Date.now()); fs.mkdirSync(tmp, { recursive: true });
@@ -221,7 +230,21 @@ function readJson(req) {
     req.on('end', () => { if (done) return; done = true; try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } });
   });
 }
-function fresh(S) { return { overview: INV.overview(S), stats: INV.gameStats(S), inventories: INV.model(S), storage: INV.storage(S), quests: INV.quests(S), treasures: INV.treasures(S), nodes: S.parsed.nodes.length, root: S.parsed.root, dirty: S.dirty, undo: (S.undo || []).length, redo: (S.redo || []).length }; }
+function fresh(S) {
+  const isSlot = /Slot\.bin$/.test(S.name);
+  return {
+    overview: isSlot ? INV.overview(S) : {},
+    stats: isSlot ? INV.gameStats(S) : null,
+    inventories: isSlot ? INV.model(S) : [],
+    storage: isSlot ? INV.storage(S) : null,
+    quests: isSlot ? INV.quests(S) : [],
+    treasures: isSlot ? INV.treasures(S) : null,
+    tutorials: INV.tutorials(S),
+    profile: !isSlot ? INV.profile(S) : null,
+    nodes: S.parsed.nodes.length, root: S.parsed.root, dirty: S.dirty,
+    undo: (S.undo || []).length, redo: (S.redo || []).length,
+  };
+}
 function need(name) {
   if (!SAVE_RE.test(name || '')) throw new Error('Invalid file name');
   const S = sessions.get(name);
@@ -373,7 +396,7 @@ function releaseNotes(version) {
 
 // [min, max, what] for the fields that the normal tabs edit. The maximum of money is a safe limit, not one read from the game.
 const FIELD_LIMITS = {
-  PTAS: [0, 99999999, 'Pesetas'], SpinelCount: [0, 999, 'Spinel'],
+  PTAS: [0, 99999999, 'Pesetas'], SpinelCount: [0, 999, 'Spinel'], _ExPoint: [0, 9999999, 'CP (Extra Content Points)'],
   _CurrentItemCount: [1, 9999, 'Count'], _CurrentAmmoCount: [0, 999, 'Ammo'], _CurrentDurability: [0, 10000, 'Durability'],
 };
 
@@ -382,6 +405,26 @@ function miniCase(S) {
   try {
     const m = INV.model(S)[0]; if (!m || !m.grid) return null;
     return { grid: m.grid, items: m.items.filter((i) => i.slot).map((i) => ({ id: String(i.itemId.value), cat: i.cat, name: i.name, x: i.slot.x, y: i.slot.y, fp: i.fp, n: i.count ? Number(i.count.value) : 0 })) };
+  } catch { return null; }
+}
+
+async function profileSummaryData() {
+  try {
+    if (!cfg.saveDir || !fs.existsSync(path.join(cfg.saveDir, 'data00-1.bin'))) return null;
+    const S0 = sessions.get('data00-1.bin');
+    const S = S0 || (() => { return null; })();
+    let work = S;
+    if (!work) { const buf = await unpackCached('data00-1.bin'); work = { buf, parsed: parse(buf) }; }
+    const t = INV.tutorials(work);
+    const p = INV.profile(work);
+    return {
+      cp: p && p.cp ? Number(p.cp.value) : null,
+      challengesMain: p ? p.challengesMain : null,
+      challengesSw: p ? p.challengesSw : null,
+      exShop: p ? p.exShop : null,
+      clears: p ? p.clears : null,
+      tutorials: t ? { unlocked: t.unlocked, total: t.total, locked: t.locked, dirtyUnused: t.dirtyUnused || 0 } : null,
+    };
   } catch { return null; }
 }
 
@@ -410,6 +453,10 @@ const routes = {
   'POST /api/sort': async (b) => { const S = need(b.name); guard(S); const r = INV.sortCase(S, Number(b.inv)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/case-skin': async (b) => { const S = need(b.name); guard(S); const r = INV.setCaseSkin(S, b.skin); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/repair-knives': async (b) => { const S = need(b.name); guard(S); const r = INV.repairKnives(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/repair-armor': async (b) => { const S = need(b.name); const r = INV.repairArmor(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/difficulty': async (b) => { const S = need(b.name); const r = INV.setDifficulty(S, b.difficulty); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/play-time': async (b) => { const S = need(b.name); const r = INV.setPlayTime(S, b.hours, b.minutes); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/save-count': async (b) => { const S = need(b.name); const r = INV.setSaveCount(S, b.count); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/upgrade-weapons': async (b) => { const S = need(b.name); guard(S); const r = INV.upgradeAllWeapons(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/fill-stacks': async (b) => { const S = need(b.name); guard(S); const r = INV.fillStacks(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/case-size': async (b) => { const S = need(b.name); guard(S); INV.setCaseSize(S, b.level); S.dirty = true; return fresh(S); },
@@ -423,7 +470,7 @@ const routes = {
     let packed;
     if (S) {
       try { parse(S.buf); } catch (e) { throw new Error('Current editor state is invalid: ' + e.message); }
-      packed = await packBuffer(b.name, S.buf);
+      packed = await packBuffer(b.name, S.buf, S.headerWord3);
     } else {
       packed = fs.readFileSync(path.join(cfg.saveDir, b.name));
     }
@@ -531,6 +578,7 @@ const routes = {
   // has the file of an open slot been changed on disk since it was opened? (polled by the editor)
   'POST /api/changed': async (b) => { const S = sessions.get(b.name); const now = S && diskStamp(b.name); return { changed: changedOnDisk(S), stamp: now ? now.mtime : null, dirty: !!(S && S.dirty) }; },
   'GET /api/status': async () => ({ gameRunning: await gameRunning() }),
+  'GET /api/profile-summary': async () => ({ profile: await profileSummaryData() }),
   'GET /api/config': async () => ({ version: VERSION, advancedAccepted: cfg.advancedAccepted === true, noSaveDir: !cfg.saveDir, files: fileList(), catalog: INV.CATALOG, categories: INV.CATEGORIES, questInfo: QUEST_INFO }),
   'POST /api/summary': async (b) => {
     if (!/Slot.bin$/.test(b.name || '') || !SAVE_RE.test(b.name)) throw new Error('Invalid file name');
@@ -542,13 +590,14 @@ const routes = {
     if (!SAVE_RE.test(b.name || '')) throw new Error('Invalid file name');
     const buf = await unpackCached(b.name);
     const parsed = readSave(buf, b.name);
-    const S = { name: b.name, buf, orig: Buffer.from(buf), parsed, dirty: false, edits: {}, undo: [], redo: [] };
+    const S = { name: b.name, buf, orig: Buffer.from(buf), parsed, dirty: false, edits: {}, undo: [], redo: [], headerWord3: readHeaderWord3(b.name) };
     S.warnings = /Slot\.bin$/.test(b.name) ? formatWarnings(S) : [];
     S.stamp = diskStamp(b.name);
     sessions.set(b.name, S);
     const isSlot = /Slot\.bin$/.test(b.name);
+    const profSum = isSlot ? await profileSummaryData() : null;
     return { name: b.name, isSlot, warnings: S.warnings, size: buf.length, nodes: parsed.nodes.length, root: parsed.root, undo: 0, redo: 0,
-      overview: isSlot ? INV.overview(S) : {}, stats: isSlot ? INV.gameStats(S) : null, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null };
+      overview: isSlot ? INV.overview(S) : {}, stats: isSlot ? INV.gameStats(S) : null, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null, tutorials: INV.tutorials(S), profile: !isSlot ? INV.profile(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
   },
   'POST /api/node': async (b) => { const S = need(b.name); return describe(S, b.id); },
   // fields of the normal tabs: values the game itself uses (the Advanced tab only keeps to the type of the field)
@@ -645,6 +694,7 @@ const routes = {
   'POST /api/lib-to-storage': async (b) => { const S = need(b.name); guard(S); const r = INV.libraryToStorage(S, String(b.lib), isSeparateWaysSlot(b.name)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/dup': async (b) => { const S = need(b.name); guard(S); const r = INV.duplicateItem(S, Number(b.inv), Number(b.idx)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/quest-complete': async (b) => { const S = need(b.name); const r = INV.completeQuest(S, b.idx === 'all' ? 'all' : Number(b.idx)); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/tutorials': async (b) => { const S = need(b.name); const r = INV.setTutorials(S, b.action, b.idx); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/refresh': async (b) => fresh(need(b.name)),
   'POST /api/save': async (b) => {
     const S = need(b.name);
@@ -653,7 +703,7 @@ const routes = {
     if (target === 'game' && !b.forceChanged && changedOnDisk(S)) return { changed: true };
     // sanity: the edited buffer must still parse and keep its length
     try { parse(S.buf); } catch (e) { throw new Error('The edited slot does not read back correctly, so nothing was written. Undo the last change and try again, or report it with Settings > Copy diagnostics. (Details: ' + e.message + ')'); }
-    const packed = await packBuffer(b.name, S.buf);
+    const packed = await packBuffer(b.name, S.buf, S.headerWord3);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     if (target === 'game') {
       const dest = path.join(cfg.saveDir, b.name);
@@ -678,7 +728,7 @@ function placed(S, n, at) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {};
   return INV.placeNewAt(S, n, at) ? { placedAt: true } : { placedAt: false };
 }
-const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'repair-knives', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
+const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'tutorials', 'repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
 const UNDO_STEPS = 30;
 async function withUndo(key, body) {
   const S = UNDOABLE.has(key) ? sessions.get(body.name) : null;

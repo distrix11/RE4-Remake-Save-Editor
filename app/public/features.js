@@ -17,12 +17,12 @@ async function confirmSave(target) {
   try {
     const r = await api('diff', { name: cur });
     const box = $('#diffList'); box.innerHTML = '';
-    if (!r.changes.length) box.innerHTML = '<div class="empty">' + (r.dirty ? 'There are edits in the "Advanced" tab; a detailed list is not built for them.' : 'No changes: the written file will be the same as the original.') + '</div>';
+    if (!r.changes.length) box.innerHTML = '<div class="empty">' + esc(r.dirty ? t('diffAdvOnly') : t('diffNoChanges')) + '</div>';
     for (const c of r.changes) { const d = document.createElement('div'); d.className = 'dchg'; d.innerHTML = ic(c.icon) + '<span>' + esc(c.text) + '</span>'; box.append(d); }
     // the game would delete items that overlap or stick out: say so at the top
     const bad = target === 'game' ? caseClashes() : [];
     if (bad.length) { const d = document.createElement('div'); d.className = 'dchg warn'; d.innerHTML = ic('close') + '<span><b>The game will delete:</b> ' + esc([...new Set(bad.map((i) => itemName(i) || 'item #' + i.itemId.value))].join(', ')) + ' (they overlap or stick out of the case). Close this and press "Sort the case" first to keep them.</span>'; box.prepend(d); }
-    $('#diffNote').textContent = target === 'game' ? 'The original is copied to backup/auto/ before writing.' : 'The file will be saved to the output/ folder; the game is not affected.';
+    $('#diffNote').textContent = target === 'game' ? t('diffNoteGame') : t('diffNoteOut');
     $('#diffGo').innerHTML = ic('save') + (target === 'game' ? t('writeToGame') : t('exportBtn'));
     diffTarget = target; $('#diffModal').classList.add('on');
   } catch (e) { toast(e.message, 'err'); }
@@ -62,6 +62,7 @@ function renderCaseBar(root, inv) {
     menu.append(b);
   };
   act('tools', t('repairKnives'), 'Full durability for the knives in the case', 'repair-knives', (r) => (r.changed ? 'Knives repaired: ' + r.changed : 'No knife needs repair') + (r.unknown ? '\nLeft as they are (full durability not known): ' + r.unknown : ''));
+  act('shield', t('repairArmor'), t('repairArmorTitle'), 'repair-armor', (r) => (!r.had ? t('toastArmorNone') : r.changed ? t('toastArmorRepaired') : t('toastArmorFull')));
   act('star', t('upgradeAllWeapons'), 'Every normal upgrade of every weapon in the case to the maximum (4); the exclusive upgrades are not touched', 'upgrade-weapons', (r) => (r.changed ? 'Weapons fully upgraded: ' + r.changed : 'Every weapon is already fully upgraded'));
   act('plus', t('fillAmmoStacks'), 'Fill the ammunition and gunpowder stacks of the case to their full size', 'fill-stacks', (r) => (r.changed ? 'Stacks filled: ' + r.changed : 'Nothing to fill'));
   act('sort', t('mergeStacks'), 'Combine partial ammo and gunpowder stacks of the same type to free up cells', 'merge-stacks', (r) => (r.merged || r.removed ? t('toastMergedStacks', { n: r.removed }) : t('toastNothingMerge')));
@@ -119,13 +120,13 @@ $('#bCopy').onclick = async () => {
   try {
     const r = await api('copy-targets', { name: cur });
     list.innerHTML = '';
-    if (!r.targets.length) list.innerHTML = '<div class="empty">There are no other slots of this kind.</div>';
-    for (const t of r.targets) {
+    if (!r.targets.length) list.innerHTML = '<div class="empty">' + esc(t('noOtherSlots')) + '</div>';
+    for (const target of r.targets) {
       const d = document.createElement('div'); d.className = 'pick';
-      const s = summaries[t.name];
-      d.innerHTML = '<span>' + esc(slotTitle(t.name)) + '<br><span class="dim" style="font-size:12px">' + (s ? hours(s.playTime) + ' · ' + fmt(s.ptas) + ' PTAS · ' : '') + new Date(t.mtime).toLocaleString(I18N.locale()) + '</span></span>';
-      const b = document.createElement('button'); b.className = 'sm'; b.innerHTML = ic('copy') + 'Replace with this';
-      b.onclick = async () => { if (await sure('Replace ' + slotTitle(t.name) + '?', 'Replace ' + slotTitle(t.name) + ' with a copy of ' + slotTitle(cur) + '? The current version of ' + slotTitle(t.name) + ' is saved to backup/auto/ first.', 'Replace ' + slotTitle(t.name), { danger: true })) doCopy(t.name); };
+      const s = summaries[target.name];
+      d.innerHTML = '<span>' + esc(slotTitle(target.name)) + '<br><span class="dim" style="font-size:12px">' + (s ? hours(s.playTime) + ' · ' + fmt(s.ptas) + ' PTAS · ' : '') + new Date(target.mtime).toLocaleString(I18N.locale()) + '</span></span>';
+      const b = document.createElement('button'); b.className = 'sm'; b.innerHTML = ic('copy') + esc(t('replaceWithThis'));
+      b.onclick = async () => { if (await sure('Replace ' + slotTitle(target.name) + '?', 'Replace ' + slotTitle(target.name) + ' with a copy of ' + slotTitle(cur) + '? The current version of ' + slotTitle(target.name) + ' is saved to backup/auto/ first.', 'Replace ' + slotTitle(target.name), { danger: true })) doCopy(target.name); };
       d.append(b); list.append(d);
     }
   } catch (e) { list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
@@ -151,7 +152,7 @@ async function pollGame() {
     const r = await api('status');
     const el = $('#gameBanner');
     if (r.gameRunning) {
-      el.innerHTML = ic('close') + 'The game is running (re4.exe). <span>Close it before writing to the game, restoring or copying a slot. If the game saved a slot since it was started, it shows "incompatible save data" for that slot after the editor changes it, until the game is restarted (the slot itself is fine). The game or Steam may also overwrite your changes later.</span>';
+      el.innerHTML = ic('close') + esc(t('gameRunningBanner')) + ' <span>' + esc(t('gameRunningHint')) + '</span>';
       el.hidden = false;
     } else el.hidden = true;
     gameWasRunning = r.gameRunning;
@@ -160,18 +161,18 @@ async function pollGame() {
 // the file of the open slot was changed on disk (the game saved, Steam Cloud, another tool) after it was opened here
 async function pollFile() {
   const el = $('#fileBanner');
-  if (!cur || !data || !data.isSlot) { el.hidden = true; return; }
+  if (!cur || !data) { el.hidden = true; return; }
   try {
     const r = await api('changed', { name: cur });
     if (!r.changed || ui.ignoreStamp === r.stamp) { el.hidden = true; return; }
-    el.innerHTML = ic('restore') + '<span>This slot was changed outside the editor (the game saved it?). What you see here may be out of date' + (r.dirty ? ', and writing now would overwrite that change' : '') + '.</span><span class="sp"></span>';
-    const re = document.createElement('button'); re.className = 'pri sm'; re.textContent = 'Reload from disk';
+    el.innerHTML = ic('restore') + '<span>' + esc(r.dirty ? t('fileChangedDirty') : t('fileChangedBanner')) + '</span><span class="sp"></span>';
+    const re = document.createElement('button'); re.className = 'pri sm'; re.textContent = t('reloadFromDisk');
     re.onclick = async () => {
-      if (data && data.dirty && !(await sure('Reload from disk?', 'You have unsaved edits in this slot. Reloading drops them.', 'Reload', { danger: true }))) return;
-      const keep = tab; await openFile(cur); if (data && data.isSlot) { tab = keep; render(); }
+      if (data && data.dirty && !(await sure(t('reloadFromDisk'), t('unsavedLeaveText', { name: slotTitle(cur) }), t('reloadFromDisk'), { danger: true }))) return;
+      const keep = tab; await openFile(cur); if (data && (data.isSlot || (data.profile && keep === 'profile') || (data.tutorials && keep === 'tutorials'))) { tab = keep; render(); }
       el.hidden = true;
     };
-    const keepB = document.createElement('button'); keepB.className = 'sm'; keepB.textContent = 'Keep my copy';
+    const keepB = document.createElement('button'); keepB.className = 'sm'; keepB.textContent = t('keepMyCopy');
     keepB.onclick = () => { ui.ignoreStamp = r.stamp; el.hidden = true; };
     el.append(re, keepB); el.hidden = false;
   } catch { /* server not reachable: keep the previous state */ }

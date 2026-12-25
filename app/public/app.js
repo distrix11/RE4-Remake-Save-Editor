@@ -2,11 +2,12 @@
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 let cfg = null, cur = null, data = null, tab = 'money';
-const ui = { inv: 0, q: '', cat: 'all', sort: 'game', dir: 1, view: 'list', sel: null, upg: {}, questFilter: 'all' };
+const ui = { inv: 0, q: '', cat: 'all', sort: 'game', dir: 1, view: 'list', sel: null, upg: {}, questFilter: 'all', tutFilter: 'all' };
 const DIRTY_ROUTES = new Set(['quick-slot', 'to-storage', 'from-storage', 'lib-to-storage', 'gem', 'gems', 'gems-all', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete']); // repair-knives, fill-stacks, merge-stacks report "dirty" only when they change something
 const LS = 'RE4_item_names';
 const userNames = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } })();
 const summaries = {};
+let profileSum = null;
 let pendingSet = Promise.resolve();
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -17,7 +18,7 @@ async function api(path, body) {
   const j = await r.json();
   if (j.error) throw new Error(j.error);
   if (DIRTY_ROUTES.has(path) && data) { data.dirty = true; updateDirty(); }
-  if ((path === 'repair-knives' || path === 'fill-stacks' || path === 'upgrade-weapons') && j.changed && data) data.dirty = true;
+  if (['repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'tutorials'].includes(path) && j.changed && data) { data.dirty = true; updateDirty(); }
   if (path === 'merge-stacks' && (j.merged || j.removed) && data) data.dirty = true;
   if (j.undo !== undefined && data) data.undo = j.undo;
   if (j.redo !== undefined && data) data.redo = j.redo;
@@ -106,8 +107,8 @@ if ($('#bRedo')) $('#bRedo').onclick = redo;
 async function goHome() {
   if (!cur) return;
   if (data && data.dirty) {
-    const v = await ask({ title: 'Unsaved edits', text: slotTitle(cur) + ' has edits that are not saved to the game yet. If you return to the save list now, they are lost.', buttons: [
-      { id: 'stay', label: 'Stay here' }, { id: 'drop', label: 'Discard edits', kind: 'danger-pri' }, { id: 'save', label: 'Save first', kind: 'pri' }] });
+    const v = await ask({ title: t('unsavedTitleDlg'), text: t('unsavedLeaveText', { name: slotTitle(cur) }), buttons: [
+      { id: 'stay', label: t('stayHere') }, { id: 'drop', label: t('discardBtn'), kind: 'danger-pri' }, { id: 'save', label: t('saveFirst'), kind: 'pri' }] });
     if (v === 'save') { confirmSave('game'); return; }
     if (v !== 'drop') return;
   }
@@ -116,13 +117,14 @@ async function goHome() {
 if ($('#bHome')) $('#bHome').onclick = goHome;
 // read the files again: the list of slots, their summaries and the open slot (after the game saved, for example)
 async function refreshAll() {
-  if (data && data.dirty && !(await sure('Read the files again?', 'You have edits that are not saved to the game. Reading the slot again drops them.', 'Read again', { danger: true }))) return;
+  if (data && data.dirty && !(await sure(t('refreshTitle'), t('unsavedLeaveText', { name: slotTitle(cur) }), t('reloadFromDisk'), { danger: true }))) return;
   for (const k of Object.keys(summaries)) delete summaries[k];
+  profileSum = null;
   try {
     await loadFiles();
-    if (cur && cfg.files.some((f) => f.name === cur)) { const keep = tab, inv = ui.inv; await openFile(cur); if (data && data.isSlot) { tab = keep; ui.inv = inv; render(); } } else { cur = null; data = null; setButtons(); showStart(); }
+    if (cur && cfg.files.some((f) => f.name === cur)) { const keep = tab, inv = ui.inv; await openFile(cur); if (data && (data.isSlot || (keep === 'profile' && data.profile) || (keep === 'tutorials' && data.tutorials))) { tab = keep; ui.inv = inv; render(); } } else { cur = null; data = null; setButtons(); showStart(); }
     await loadSummaries(); if (!cur) showStart();
-    toast('Files read again', 'ok');
+    toast(t('toastRefreshed'), 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }
 $('#bRefresh').onclick = refreshAll;
@@ -181,31 +183,54 @@ function showStart() {
     return '<button class="slotcard" data-name="' + esc(f.name) + '">' + (s && s.case ? '<span class="mini" data-name="' + esc(f.name) + '"></span>' : '<img alt="" src="icons/items/' + (SKIN_PIC[s && s.caseSkin] || 'case_silver') + '.png">') + '<span><span class="t">' + esc(slotTitle(f.name)) + (sw ? '<small>' + esc(t('separateWays')) + '</small>' : '') + '</span>' +
       '<div class="l">' + esc(line1) + (si && si.zone ? '<br>' + esc(si.zone) : '') + '<br>' + esc(line2) + '</div>' + (s ? '<div class="m">' + fmt(s.ptas) + ' PTAS</div>' : '') + '</span></button>';
   };
-  view.innerHTML = '<div class="starthead"><h2>' + esc(t('yourSaves')) + '</h2><span class="dim">' + esc(t('chooseSlotHint')) + '</span></div><div class="slots">' + slots.map(card).join('') + '</div>';
-  view.querySelectorAll('.slotcard').forEach((b) => (b.onclick = () => openFile(b.dataset.name)));
+  const hasProfile = cfg.files.some((f) => f.name === 'data00-1.bin');
+  const profHtml = (() => {
+    if (!hasProfile) return '';
+    const p = profileSum;
+    const chTotal = p && p.challengesMain && p.challengesSw ? (p.challengesMain.total + p.challengesSw.total) : 0;
+    const chDone = p && p.challengesMain && p.challengesSw ? (p.challengesMain.unlocked + p.challengesSw.unlocked) : 0;
+    const tags = p
+      ? '<div class="pstats">' +
+          (p.cp != null ? '<span class="tag">' + ic('star') + fmt(p.cp) + ' CP</span>' : '') +
+          (p.tutorials ? '<span class="tag ' + (p.tutorials.locked === 0 ? 'st-done' : '') + '">' + ic('book') + esc(t('tabTutorials')) + ': ' + p.tutorials.unlocked + '/' + p.tutorials.total + '</span>' : '') +
+          (chTotal ? '<span class="tag">' + ic('trophy') + chDone + '/' + chTotal + '</span>' : '') +
+          (p.exShop && p.exShop.total ? '<span class="tag">' + ic('gem') + esc(t('exShopBought')) + ': ' + p.exShop.bought + '/' + p.exShop.total + '</span>' : '') +
+        '</div>'
+      : '<div class="l">' + esc(t('reading')) + '</div>';
+    return '<button class="slotcard profcard" id="bStartProfile"><span class="picon">' + ic('star') + '</span><span style="flex:1;min-width:0"><span class="t">' + esc(t('profileCardTitle')) + '<small>data00-1.bin</small></span><div class="l">' + esc(t('profileCardDesc')) + '</div>' + tags + '</span></button>';
+  })();
+  view.innerHTML = '<div class="starthead"><h2>' + esc(t('yourSaves')) + '</h2><span class="dim">' + esc(t('chooseSlotHint')) + '</span></div>' + profHtml + '<div class="slots">' + slots.map(card).join('') + '</div>';
+  if (hasProfile && $('#bStartProfile')) $('#bStartProfile').onclick = () => openFile('data00-1.bin');
+  view.querySelectorAll('.slotcard[data-name]').forEach((b) => (b.onclick = () => openFile(b.dataset.name)));
   view.querySelectorAll('.slotcard .mini').forEach((el) => drawMiniCase(el, summaries[el.dataset.name]));
 }
 async function loadSummaries() {
+  if (cfg && cfg.files && cfg.files.some((x) => x.name === 'data00-1.bin')) {
+    try { const r = await api('profile-summary'); profileSum = r.profile || null; if (!cur && document.querySelector('.slots')) showStart(); } catch { /* ignore */ }
+  }
   for (const f of cfg.files.filter((x) => /Slot\.bin$/.test(x.name))) {
     try { summaries[f.name] = await api('summary', { name: f.name }); } catch { /* ignore */ }
     const o = [...$('#slot').options].find((x) => x.value === f.name); if (o) o.textContent = optLabel(f);
     if (!cur && document.querySelector('.slots')) showStart(); // the cards fill in one by one
   }
 }
+function switchFile(to) {
+  if (!to || to === cur) return;
+  if (!(data && data.dirty && cur && to !== cur)) { openFile(to); return; }
+  ask({ title: t('unsavedTitleDlg'), text: t('unsavedSwitchText', { name: slotTitle(cur), to: slotTitle(to) }), buttons: [
+    { id: 'stay', label: t('stayHere') }, { id: 'drop', label: t('discardAndOpen', { to: slotTitle(to) }), kind: 'danger-pri' }, { id: 'save', label: t('saveFirst'), kind: 'pri' }] })
+    .then((v) => { if (v === 'drop') openFile(to); else if (v === 'save') confirmSave('game'); });
+}
 $('#slot').onchange = (e) => {
   const to = e.target.value;
   if (!to) { e.target.value = cur || ''; goHome(); return; }
-  // the edits live only in the editor until they are written: opening another file drops them
-  if (!(data && data.dirty && cur && to !== cur)) { openFile(to); return; }
-  e.target.value = cur;
-  ask({ title: 'Unsaved edits', text: slotTitle(cur) + ' has edits that are not saved to the game yet. If you open ' + slotTitle(to) + ' now, they are lost.', buttons: [
-    { id: 'stay', label: 'Stay here' }, { id: 'drop', label: 'Discard edits and open ' + slotTitle(to), kind: 'danger-pri' }, { id: 'save', label: 'Save first', kind: 'pri' }] })
-    .then((v) => { if (v === 'drop') openFile(to); else if (v === 'save') confirmSave('game'); });
+  e.target.value = cur || '';
+  switchFile(to);
 };
 async function openFile(name) {
   view.innerHTML = '<div class="loading"><div class="spin"></div>' + esc(t('decrypting')) + '<div class="skel"></div><div class="skel"></div></div>';
   try {
-    data = await api('open', { name }); cur = name; showWarnings(data.warnings); tab = data.isSlot ? 'money' : 'tree'; ui.inv = 0; ui.q = ''; ui.cat = 'all'; treeState.id = null; treeState.q = '';
+    data = await api('open', { name }); cur = name; showWarnings(data.warnings); tab = data.isSlot ? 'money' : (data.profile ? 'profile' : (data.tutorials ? 'tutorials' : 'tree')); ui.inv = 0; ui.q = ''; ui.cat = 'all'; ui.tutFilter = 'all'; treeState.id = null; treeState.q = '';
     $('#slot').value = name; setButtons(); render();
   } catch (e) { toast(e.message, 'err'); view.innerHTML = '<div class="empty">Error: ' + esc(e.message) + '</div>'; }
 }
@@ -265,7 +290,9 @@ function render() {
   const here = cur + '|' + tab, y = here === lastDrawn ? window.scrollY : 0; lastDrawn = here;
   view.style.minHeight = view.offsetHeight + 'px'; // no jump while the page is rebuilt
   view.innerHTML = '';
-  const list = data.isSlot ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ...(data.quests && data.quests.length ? [['quests', t('tabQuests')]] : []), ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ...(data.isSlot ? [['achievements', t('tabAchievements')]] : []), ['tree', t('tabAdvanced')]] : [['tree', t('tabFileData')]];
+  const list = data.isSlot
+    ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ...(data.quests && data.quests.length ? [['quests', t('tabQuests')]] : []), ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ['achievements', t('tabAchievements')], ['tree', t('tabAdvanced')]]
+    : [...(data.profile ? [['profile', t('tabProfile')]] : []), ...(data.tutorials ? [['tutorials', t('tabTutorials')]] : []), ['tree', t('tabFileData')]];
   const tabs = document.createElement('div'); tabs.className = 'tabs';
   for (const [k, t] of list) {
     const b = document.createElement('button'); b.className = 'tab' + (tab === k ? ' on' : ''); b.innerHTML = ic(TAB_ICON[k]) + '<span>' + esc(t) + '</span>';
@@ -274,7 +301,7 @@ function render() {
   view.append(tabs);
   const body = document.createElement('div'); view.append(body);
   fx.view(body, [cur, tab, tab === 'inv' ? ui.inv + ui.view : ''].join('|'));
-  if (tab === 'money') renderMoney(body); else if (tab === 'inv') renderInventory(body); else if (tab === 'quests') renderQuests(body); else if (tab === 'treasures') renderTreasures(body); else if (tab === 'achievements') renderAchievements(body); else if (!cfg.advancedAccepted) renderAdvancedGate(body); else renderTree(body);
+  if (tab === 'money') renderMoney(body); else if (tab === 'inv') renderInventory(body); else if (tab === 'quests') renderQuests(body); else if (tab === 'treasures') renderTreasures(body); else if (tab === 'achievements') renderAchievements(body); else if (tab === 'profile') renderProfile(body); else if (tab === 'tutorials') renderTutorials(body); else if (!cfg.advancedAccepted) renderAdvancedGate(body); else renderTree(body);
   view.style.minHeight = ''; window.scrollTo(0, y);
 }
 
@@ -330,9 +357,25 @@ function renderMoney(root) {
   metricsHtml += '</div>';
   info.innerHTML = `<h3>${ic('file')}${esc(t('aboutSave'))}${si && si.playthrough > 1 ? ' <span class="tag" style="margin-left:8px">New Game+</span>' : ''}</h3>` + metricsHtml +
     (si && (si.zone || si.goal) ? `<div class="dim" style="margin-top:10px">${esc(t('asGameShows'))} ${esc([si.zone, si.goal].filter(Boolean).join(' · '))}</div>` : '');
+  if (o.difficulty && o.difficulty.editable) {
+    const drow = document.createElement('div'); drow.className = 'inline-edit';
+    drow.innerHTML = '<span class="dim" style="font-size:12px">' + ic('tools') + esc(t('difficultyLabel')) + ':</span>';
+    const dsel = document.createElement('select'); dsel.style.width = 'auto';
+    dsel.innerHTML = [[10, t('diffAssisted')], [20, t('diffStandard')], [30, t('diffHardcore')], [40, t('diffProfessional')]].map(([v, lbl]) => '<option value="' + v + '">' + esc(lbl) + '</option>').join('');
+    dsel.value = String(o.difficulty.value);
+    dsel.onchange = async () => {
+      try {
+        const r = await api('difficulty', { name: cur, difficulty: Number(dsel.value) });
+        applyFresh(r); setButtons(); render();
+        if (r.changed) { if (typeof sfx !== 'undefined') sfx.upgrade(); toast(t('toastDifficultyChanged', { diff: dsel.options[dsel.selectedIndex].textContent }), 'ok'); }
+      } catch (e) { toast(e.message, 'err'); dsel.value = String(o.difficulty.value); }
+    };
+    drow.append(dsel, Object.assign(document.createElement('span'), { className: 'note', style: 'margin:0;flex:1 1 260px', textContent: t('difficultyNote') }));
+    info.append(drow);
+  }
   root.append(info);
 
-  // S+ Rank Tracker
+  // S+ Rank Tracker (with inline play time & save count editors)
   if (g && o.difficulty) {
     const sw = g.mode === 'separateWays' || isSW(data.name);
     const diffCode = Number(o.difficulty.value);
@@ -344,30 +387,227 @@ function renderMoney(root) {
     const curTime = Number.isFinite(curH) ? curH : (o.playTime ? Number(o.playTime.value) / 3.6e9 : 0);
     const timePct = Math.min(100, Math.round((curTime / timeLimit) * 100));
     const timeBad = curTime > timeLimit;
-    const savesNum = savesVal != null ? Number(savesVal) : 0;
+    const savesNum = o.saveCount ? Number(o.saveCount.value) : (savesVal != null ? Number(savesVal) : 0);
     const saveBad = saveLimit !== null && savesNum > saveLimit;
     const savePct = saveLimit !== null ? Math.min(100, Math.round((savesNum / saveLimit) * 100)) : 0;
 
     const sp = document.createElement('div'); sp.className = 'card';
-    sp.innerHTML = '<h3>' + ic('clock') + esc(t('splusTitle')) + (si && si.playthrough > 1 ? ' <span class="tag st-part" style="margin-left:8px">NG+</span>' : '') + '</h3>' +
-      '<div class="splus-grid">' +
-        '<div class="splus-box' + (timeBad ? ' bad' : '') + '">' +
-          '<div class="rowtop"><span class="dim">' + esc(t('splusTime')) + '</span><span class="tag ' + (timeBad ? '' : 'st-done') + '">' + esc(timeBad ? t('splusExceeded') : t('splusOnTrack')) + '</span></div>' +
-          '<div class="rowtop"><span class="val">' + esc(fmtHM(curTime)) + '</span><span class="lim">' + esc(t('splusLimit', { v: fmtHM(timeLimit) })) + '</span></div>' +
-          '<div class="bar"><i style="width:' + timePct + '%"></i></div>' +
-        '</div>' +
-        (saveLimit !== null
-          ? '<div class="splus-box' + (saveBad ? ' bad' : '') + '">' +
-              '<div class="rowtop"><span class="dim">' + esc(t('splusSaves')) + '</span><span class="tag ' + (saveBad ? '' : 'st-done') + '">' + esc(saveBad ? t('splusExceeded') : t('splusOnTrack')) + '</span></div>' +
-              '<div class="rowtop"><span class="val">' + savesNum + '</span><span class="lim">' + esc(t('splusLimit', { v: saveLimit })) + '</span></div>' +
-              '<div class="bar"><i style="width:' + savePct + '%"></i></div>' +
-            '</div>'
-          : '<div class="splus-box"><div class="rowtop"><span class="dim">' + esc(t('saves')) + '</span><span class="tag st-done">' + esc(t('splusOnTrack')) + '</span></div>' +
-              '<div class="rowtop"><span class="val">' + savesNum + '</span><span class="lim">' + esc(t('splusNoLimit', { diff: diffName })) + '</span></div></div>') +
-      '</div>' +
-      '<p class="note">' + esc(si && si.playthrough > 1 ? t('splusNgPlus') : t('splusNote')) + '</p>';
+    sp.innerHTML = '<h3>' + ic('clock') + esc(t('splusTitle')) + (si && si.playthrough > 1 ? ' <span class="tag st-part" style="margin-left:8px">NG+</span>' : '') + '</h3>';
+    const sg = document.createElement('div'); sg.className = 'splus-grid';
+
+    // Time box
+    const tBox = document.createElement('div'); tBox.className = 'splus-box' + (timeBad ? ' bad' : '');
+    tBox.innerHTML = '<div class="rowtop"><span class="dim">' + esc(t('splusTime')) + '</span><span class="tag ' + (timeBad ? '' : 'st-done') + '">' + esc(timeBad ? t('splusExceeded') : t('splusOnTrack')) + '</span></div>' +
+      '<div class="rowtop"><span class="val">' + esc(fmtHM(curTime)) + '</span><span class="lim">' + esc(t('splusLimit', { v: fmtHM(timeLimit) })) + '</span></div>' +
+      '<div class="bar"><i style="width:' + timePct + '%"></i></div>';
+    if (o.playTime && o.playTime.editable) {
+      const curMinsTotal = Math.max(0, Math.floor(curTime * 60));
+      const te = document.createElement('div'); te.className = 'inline-edit';
+      const ih = Object.assign(document.createElement('input'), { type: 'number', min: 0, max: 999, className: 'mono', value: String(Math.floor(curMinsTotal / 60)) });
+      const im = Object.assign(document.createElement('input'), { type: 'number', min: 0, max: 59, className: 'mono', value: String(curMinsTotal % 60) });
+      const tb = Object.assign(document.createElement('button'), { type: 'button', className: 'sm', textContent: t('applyBtn') });
+      tb.onclick = async () => {
+        try {
+          const r = await api('play-time', { name: cur, hours: Number(ih.value), minutes: Number(im.value) });
+          applyFresh(r); setButtons(); render();
+          if (typeof sfx !== 'undefined') sfx.upgrade();
+          toast(t('toastTimeChanged', { h: Math.trunc(Number(ih.value)), m: Math.trunc(Number(im.value)) }), 'ok');
+        } catch (e) { toast(e.message, 'err'); }
+      };
+      te.append(ih, Object.assign(document.createElement('span'), { className: 'unit', textContent: t('hoursShort') }), im, Object.assign(document.createElement('span'), { className: 'unit', textContent: t('minsShort') }), tb);
+      tBox.append(te);
+    }
+    sg.append(tBox);
+
+    // Saves box
+    const sBox = document.createElement('div'); sBox.className = 'splus-box' + (saveBad ? ' bad' : '');
+    sBox.innerHTML = saveLimit !== null
+      ? '<div class="rowtop"><span class="dim">' + esc(t('splusSaves')) + '</span><span class="tag ' + (saveBad ? '' : 'st-done') + '">' + esc(saveBad ? t('splusExceeded') : t('splusOnTrack')) + '</span></div>' +
+        '<div class="rowtop"><span class="val">' + savesNum + '</span><span class="lim">' + esc(t('splusLimit', { v: saveLimit })) + '</span></div>' +
+        '<div class="bar"><i style="width:' + savePct + '%"></i></div>'
+      : '<div class="rowtop"><span class="dim">' + esc(t('saves')) + '</span><span class="tag st-done">' + esc(t('splusOnTrack')) + '</span></div>' +
+        '<div class="rowtop"><span class="val">' + savesNum + '</span><span class="lim">' + esc(t('splusNoLimit', { diff: diffName })) + '</span></div>';
+    if (o.saveCount && o.saveCount.editable) {
+      const se = document.createElement('div'); se.className = 'inline-edit';
+      const is = Object.assign(document.createElement('input'), { type: 'number', min: 0, max: 9999, className: 'mono', value: String(savesNum) });
+      const sb = Object.assign(document.createElement('button'), { type: 'button', className: 'sm', textContent: t('applyBtn') });
+      sb.onclick = async () => {
+        try {
+          const r = await api('save-count', { name: cur, count: Number(is.value) });
+          applyFresh(r); setButtons(); render();
+          if (typeof sfx !== 'undefined') sfx.upgrade();
+          toast(t('toastSavesChanged', { n: r.count }), 'ok');
+        } catch (e) { toast(e.message, 'err'); }
+      };
+      se.append(is, sb);
+      sBox.append(se);
+    }
+    sg.append(sBox);
+    sp.append(sg);
+    sp.insertAdjacentHTML('beforeend', '<p class="note">' + esc(si && si.playthrough > 1 ? t('splusNgPlus') : t('splusNote')) + ' ' + esc(t('splusEditNote')) + '</p>');
     root.append(sp);
   }
+
+  // Tutorials quick card: cleanly separates Profile lessons (data00-1.bin) from Slot HUD popups
+  const hasProfile = cfg && cfg.files && cfg.files.some((f) => f.name === 'data00-1.bin');
+  if (data.tutorials || hasProfile) {
+    const tc = document.createElement('div'); tc.className = 'card';
+    tc.innerHTML = '<h3>' + ic('book') + esc(t('tabTutorials')) + '</h3>';
+    const grid2 = document.createElement('div'); grid2.className = 'splus-grid';
+    if (hasProfile) {
+      const pt = data.profileTutorials;
+      const pctP = pt && pt.total ? Math.round((100 * pt.unlocked) / pt.total) : 0;
+      const boxP = document.createElement('div'); boxP.className = 'splus-box';
+      boxP.innerHTML = '<div class="rowtop"><span class="dim">' + esc(t('tutorialsProfileTitle')) + '</span>' +
+        (pt ? '<span class="tag ' + (pt.locked === 0 ? 'st-done' : '') + '">' + esc(t('tutorialsProgress', { unlocked: pt.unlocked, total: pt.total })) + '</span>' : '') + '</div>' +
+        (pt ? '<div class="bar" style="margin-bottom:10px"><i style="width:' + pctP + '%"></i></div>' : '') +
+        '<p class="note" style="margin:0 0 10px">' + esc(t('tutorialsProfileNote')) + '</p>';
+      const bProf = document.createElement('button'); bProf.className = 'sm pri'; bProf.innerHTML = ic('book') + esc(t('openProfileTutorials'));
+      bProf.title = t('startProfileTutorialsHint');
+      bProf.onclick = () => switchFile('data00-1.bin');
+      boxP.append(bProf);
+      grid2.append(boxP);
+    }
+    if (data.tutorials) {
+      const tut = data.tutorials;
+      const pctS = tut.total ? Math.round((100 * tut.unlocked) / tut.total) : 0;
+      const boxS = document.createElement('div'); boxS.className = 'splus-box';
+      boxS.innerHTML = '<div class="rowtop"><span class="dim">' + esc(t('tutorialsSlotTitle')) + '</span>' +
+        '<span class="tag ' + (tut.locked === 0 ? 'st-done' : '') + '">' + esc(t('tutorialsSlotProgress', { unlocked: tut.unlocked, total: tut.total })) + '</span></div>' +
+        '<div class="bar" style="margin-bottom:10px"><i style="width:' + pctS + '%"></i></div>' +
+        '<p class="note" style="margin:0 0 10px">' + esc(t('tutorialsSlotNote')) + '</p>';
+      const bAll = document.createElement('button'); bAll.className = 'sm'; bAll.innerHTML = ic('check') + esc(t('markAllSlotTutorials'));
+      bAll.disabled = tut.locked === 0 && !(tut.dirtyUnused > 0);
+      bAll.onclick = () => tutorialDo('unlock-all');
+      boxS.append(bAll);
+      grid2.append(boxS);
+    }
+    tc.append(grid2);
+    root.append(tc);
+  }
+}
+
+// ---------------------------------------------------------------- profile tab (data00-1.bin)
+function renderProfile(root) {
+  const p = data.profile;
+  if (!p) { root.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>'; return; }
+
+  // Extra Content Shop Points (CP)
+  const cpCard = document.createElement('div'); cpCard.className = 'card';
+  cpCard.innerHTML = '<h3>' + ic('star') + esc(t('profileCpTitle')) + '</h3>';
+  const grid = document.createElement('div'); grid.className = 'grid';
+  const l = document.createElement('label'); l.className = 'f'; l.innerHTML = '<span>' + ic('star') + esc(t('profileCpLabel')) + '</span>';
+  if (p.cp) {
+    let queued = null;
+    const inp = field(p.cp, { big: true, after: () => { queued = null; } });
+    l.append(inp);
+    const q = document.createElement('div'); q.className = 'quick';
+    for (const n of [1000, 10000, 50000]) {
+      const b = document.createElement('button'); b.className = 'sm'; b.type = 'button'; b.textContent = '+' + fmt(n);
+      b.onclick = (e) => {
+        e.preventDefault();
+        const base = queued !== null ? queued : Number(p.cp.value) || 0;
+        queued = Math.min(9999999, base + n);
+        inp.value = queued;
+        inp._commit(queued);
+      };
+      q.append(b);
+    }
+    l.append(q);
+  } else {
+    l.append(Object.assign(document.createElement('input'), { disabled: true, value: '—' }));
+  }
+  grid.append(l);
+  cpCard.append(grid);
+  cpCard.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('profileCpHint')) + '</p>');
+  root.append(cpCard);
+
+  // Profile overview metrics
+  const info = document.createElement('div'); info.className = 'card';
+  const m = (v, lbl) => '<div class="metric"><b>' + esc(v) + '</b><span>' + esc(lbl) + '</span></div>';
+  const tut = data.tutorials;
+  info.innerHTML = '<h3>' + ic('trophy') + esc(t('profileStatsTitle')) + '</h3><div class="metrics">' +
+    (tut ? m(tut.unlocked + ' / ' + tut.total, t('tabTutorials')) : '') +
+    (p.challengesMain ? m(p.challengesMain.unlocked + ' / ' + p.challengesMain.total, t('challengesMain')) : '') +
+    (p.challengesSw ? m(p.challengesSw.unlocked + ' / ' + p.challengesSw.total, t('challengesSw')) : '') +
+    (p.exShop ? m(p.exShop.unlocked + ' / ' + p.exShop.total, t('exShopUnlocked')) : '') +
+    (p.exShop ? m(p.exShop.bought + ' / ' + p.exShop.total, t('exShopBought')) : '') +
+    (p.clears ? m(p.clears.main, t('clearsMain')) : '') +
+    (p.clears ? m(p.clears.sw, t('clearsSw')) : '') +
+    '</div>';
+  if (tut) {
+    const bar = document.createElement('div'); bar.className = 'toolbar'; bar.style.margin = '12px 0 0';
+    const bt = document.createElement('button'); bt.className = 'pri sm'; bt.innerHTML = ic('book') + esc(t('openTutorialsTab'));
+    bt.onclick = () => { tab = 'tutorials'; render(); };
+    bar.append(bt);
+    info.append(bar);
+  }
+  info.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('profileNote')) + '</p>');
+  root.append(info);
+}
+
+// ---------------------------------------------------------------- tutorials tab (data00-1.bin / data000.bin)
+function renderTutorials(root) {
+  const tut = data.tutorials;
+  if (!tut) { root.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>'; return; }
+  const isProf = tut.kind === 'profile';
+  const pct = tut.total ? Math.round((100 * tut.unlocked) / tut.total) : 0;
+  const head = document.createElement('div'); head.className = 'card';
+  head.innerHTML = '<h3>' + ic('book') + esc(isProf ? t('tutorialsProfileTitle') : t('tutorialsSlotTitle')) + '</h3>' +
+    '<div class="toolbar" style="margin-bottom:8px"><span class="tag ' + (tut.locked === 0 && !(tut.dirtyUnused > 0) ? 'st-done' : '') + '">' + ic(tut.locked === 0 && !(tut.dirtyUnused > 0) ? 'check' : 'book') + esc(t(isProf ? 'tutorialsProgress' : 'tutorialsSlotProgress', { unlocked: tut.unlocked, total: tut.total })) + '</span>' +
+    '<span class="dim mono" style="font-size:12px">' + esc(cur) + ' · ' + esc(tut.field) + '</span></div>' +
+    '<div class="bar" style="margin-bottom:12px"><i style="width:' + pct + '%"></i></div>';
+  const actBar = document.createElement('div'); actBar.className = 'toolbar'; actBar.style.margin = '0 0 6px';
+  const needsClean = tut.locked === 0 && tut.dirtyUnused > 0;
+  const bUnlock = document.createElement('button'); bUnlock.className = 'pri'; bUnlock.innerHTML = ic('check') + esc(needsClean ? t('cleanUnusedTutorials', { n: tut.dirtyUnused }) : (isProf ? t('unlockAllTutorials') : t('markAllSlotTutorials')));
+  bUnlock.disabled = tut.locked === 0 && !(tut.dirtyUnused > 0);
+  bUnlock.onclick = () => tutorialDo('unlock-all');
+  const bReset = document.createElement('button'); bReset.className = 'ghost'; bReset.innerHTML = ic('restore') + esc(t('resetAllTutorials'));
+  bReset.disabled = tut.unlocked === 0 && !(tut.dirtyUnused > 0);
+  bReset.onclick = async () => {
+    if (await sure(t('resetAllTutorialsConfirmTitle'), t('resetAllTutorialsConfirmText'), t('resetAllTutorials'), { danger: true })) tutorialDo('reset-all');
+  };
+  actBar.append(bUnlock, bReset);
+  head.append(actBar);
+  head.insertAdjacentHTML('beforeend', '<p class="note">' + esc(isProf ? t('tutorialsProfileNote') : t('tutorialsSlotNote')) +
+    (tut.skipped ? ' ' + esc(t('tutorialsSkippedNote', { n: tut.skipped })) : '') + '</p>');
+  root.append(head);
+
+  const fbar = document.createElement('div'); fbar.className = 'toolbar';
+  const seg = document.createElement('span'); seg.className = 'seg';
+  for (const [k, lbl, n] of [['all', t('tutorialFilterAll'), tut.total], ['locked', t('tutorialFilterLocked'), tut.locked], ['unlocked', t('tutorialFilterUnlocked'), tut.unlocked]]) {
+    const b = document.createElement('button'); b.className = (ui.tutFilter || 'all') === k ? 'on' : ''; b.textContent = lbl + ' (' + n + ')';
+    b.onclick = () => { ui.tutFilter = k; render(); }; seg.append(b);
+  }
+  fbar.append(seg); root.append(fbar);
+
+  const filtered = tut.items.filter((x) => ui.tutFilter === 'all' || (ui.tutFilter === 'unlocked' ? x.unlocked : !x.unlocked));
+  const card = document.createElement('div'); card.className = 'card'; card.style.padding = '4px 10px';
+  if (!filtered.length) { card.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>'; root.append(card); return; }
+  const tEl = document.createElement('table');
+  tEl.innerHTML = '<tr><th style="width:56px">#</th><th>' + esc(t('tutorialColHash')) + '</th><th style="width:90px">' + esc(t('tutorialColCount')) + '</th><th style="width:130px">' + esc(t('tutorialColStatus')) + '</th><th style="width:110px"></th></tr>';
+  for (const it of filtered) {
+    const tr = document.createElement('tr');
+    const hex = '0x' + (it.hash >>> 0).toString(16).toUpperCase().padStart(8, '0');
+    const cnt = it.count ? it.count.value : 0;
+    tr.innerHTML = '<td class="mono dim">' + (it.idx + 1) + '</td><td class="mono">' + hex + ' <span class="dim" style="font-size:11px">(' + it.hash + ')</span></td><td class="mono">' + cnt + '</td>' +
+      '<td><span class="tag ' + (it.unlocked ? 'st-done' : '') + '">' + ic(it.unlocked ? 'check' : 'circle') + esc(it.unlocked ? t('tutorialUnlocked') : t('tutorialLocked')) + '</span></td>';
+    const td = document.createElement('td'); td.className = 'acts';
+    const b = document.createElement('button'); b.className = 'sm' + (it.unlocked ? ' ghost' : ''); b.textContent = it.unlocked ? t('tutorialBtnLock') : t('tutorialBtnUnlock');
+    b.onclick = () => tutorialDo('toggle', it.idx);
+    td.append(b); tr.append(td); tEl.append(tr);
+  }
+  card.append(tEl); root.append(card);
+}
+async function tutorialDo(action, idx) {
+  try {
+    const r = await api('tutorials', { name: cur, action, idx });
+    applyFresh(r); setButtons(); render();
+    if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+    if (action === 'unlock-all') toast(r.changed ? t('toastTutorialsUnlocked', { changed: r.changed, unlocked: r.unlocked, total: r.total }) : t('toastTutorialsAlready'), r.changed ? 'ok' : '');
+    else if (action === 'reset-all') toast(r.changed ? t('toastTutorialsReset', { changed: r.changed }) : t('toastTutorialsNoneReset'), r.changed ? 'ok' : '');
+    else toast(t('toastTutorialToggled', { unlocked: r.unlocked, total: r.total }), 'ok');
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 // ---------------------------------------------------------------- inventory
@@ -902,19 +1142,20 @@ if ($('#bCheckpoint')) $('#bCheckpoint').onclick = async () => {
   } catch (e) { toast(e.message, 'err'); }
 };
 $('#bRevert').onclick = async () => {
-  if (!(await sure('Discard edits?', 'Throw away all edits in ' + slotTitle(cur) + ' that are not saved to the game yet?', 'Discard edits', { danger: true }))) return;
-  try { const r = await api('revert', { name: cur }); applyFresh(r); render(); toast('Edits discarded', 'ok'); } catch (e) { toast(e.message, 'err'); }
+  if (!(await sure(t('discardConfirmTitle'), t('discardConfirmText', { name: slotTitle(cur) }), t('discardBtn'), { danger: true }))) return;
+  try { const r = await api('revert', { name: cur }); applyFresh(r); render(); toast(t('toastDiscarded'), 'ok'); } catch (e) { toast(e.message, 'err'); }
 };
 async function save(target, force, forceChanged) {
   try {
     toast(target === 'game' ? 'Encrypting and writing…' : 'Encrypting…');
     const r = await api('save', { name: cur, target, force, forceChanged });
-    if (r.running) { if (await sure('The game is running', RUNNING, 'Write anyway')) return save(target, true); return; }
+    if (r.running) { if (await sure(t('gameRunningBanner'), RUNNING, 'Write anyway')) return save(target, true); return; }
     if (r.changed) { if (await sure('The slot was changed', 'This slot was changed outside the editor since you opened it (the game saved it?). Writing now overwrites that change with what you see here.', 'Write anyway', { danger: true })) return save(target, force, true); return; }
     if (typeof sfx !== 'undefined') sfx.save();
     toast(target === 'game' ? 'Written to the game.\nBackup of the original: ' + r.backup : 'File saved: ' + r.path, 'ok');
     if (data) data.dirty = false; updateDirty();
     fx.saved($(target === 'game' ? '#bGame' : '#bOut'));
+    if (cur === 'data00-1.bin') { try { const ps = await api('profile-summary'); profileSum = ps.profile || null; } catch { /* ignore */ } }
     await loadFiles();
   } catch (e) { if (typeof sfx !== 'undefined') sfx.err(); toast(e.message, 'err'); }
 }
