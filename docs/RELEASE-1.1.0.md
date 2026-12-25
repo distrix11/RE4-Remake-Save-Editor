@@ -21,12 +21,12 @@ An unofficial, local save editor for **Resident Evil 4 (2023 remake), Steam, Win
 
 ## Download
 
-**`RE4SaveEditor-1.1.0-windows-allinone.zip`**: extract it anywhere and double-click `Start RE4 Save Editor.js`. Nothing to install: Node.js is inside and the save encryption is built in. If Windows asks whether to run the script, choose Open / Run; if `Start RE4 Save Editor.js` opens in a text editor, use "Open with > Microsoft Windows Based Script Host".
+**`RE4SaveEditor-1.1.0-windows-allinone.zip`** (39.7 MB): extract it anywhere and double-click `Start RE4 Save Editor.js`. Nothing to install: Node.js is inside and the save encryption is built in. If Windows asks whether to run the script, choose Open / Run; if `Start RE4 Save Editor.js` opens in a text editor, use "Open with > Microsoft Windows Based Script Host".
 
 SHA-256:
 
 ```text
-<paste from SHA256SUMS.txt after build>
+68fa72d1a94867a9e7b9f496ac06b57b7d852f2569cc90731f70481777ea15fc  RE4SaveEditor-1.1.0-windows-allinone.zip
 ```
 
 A smaller script-only package (needs [Node.js](https://nodejs.org) 20+ installed) is published on Nexus Mods. To build from source: `git clone`, run `build.bat` once, then `start.bat`.
