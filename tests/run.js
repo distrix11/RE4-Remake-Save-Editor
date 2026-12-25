@@ -54,11 +54,12 @@ function offline() {
     const h = buildHints(mockS, { game: { mode: 'main', difficulty: code, chapters: [], chaptersHours: 1, clockHours: 1 } });
     check('achievement difficulty label: ' + label, !!(h['1:27'] && h['1:27'].text.includes(label)), h['1:27'] && h['1:27'].text);
   }
-  // inventory exports for batch gems, skin names, knife durability table, swap/merge, equipped, tutorials, profile, slot QoL
-  check('inventory exports setGems, setGemsAll, swapOrMerge, mergeStacks, equippedGuids, tutorials, setTutorials, profile, repairArmor, setDifficulty, setPlayTime, setSaveCount, CASE_SKIN_NAMES, KNIFE_MAX, BODY_ARMOR_MAX',
+  // inventory exports for batch gems, skin names, knife durability table, swap/merge, equipped, tutorials, files, profile, slot QoL
+  check('inventory exports setGems, setGemsAll, swapOrMerge, mergeStacks, equippedGuids, tutorials, setTutorials, files, setFiles, profile, repairArmor, setDifficulty, setPlayTime, setSaveCount, CASE_SKIN_NAMES, KNIFE_MAX, BODY_ARMOR_MAX',
     typeof INV.setGems === 'function' && typeof INV.setGemsAll === 'function' && typeof INV.swapOrMerge === 'function' &&
     typeof INV.mergeStacks === 'function' && typeof INV.equippedGuids === 'function' &&
     typeof INV.tutorials === 'function' && typeof INV.setTutorials === 'function' &&
+    typeof INV.files === 'function' && typeof INV.setFiles === 'function' &&
     typeof INV.profile === 'function' && typeof INV.repairArmor === 'function' &&
     typeof INV.setDifficulty === 'function' && typeof INV.setPlayTime === 'function' && typeof INV.setSaveCount === 'function' &&
     INV.BODY_ARMOR_MAX === 1000 && INV.CASE_SKIN_NAMES[124192000] === 'Gold' && Array.isArray(INV.KNIFE_MAX['276435456']));
@@ -225,6 +226,31 @@ async function online() {
       check('slot QoL: save-count edit, chapter trim, diff and undo',
         !sr.error && Number(sr.overview.saveCount.value) === 5 && sr.stats.saves <= 5 && sdf.changes.some((c) => /Save count/i.test(c.text)) && Number(su.overview.saveCount.value) === oldSav,
         sr.error);
+      // files & documents: unlock story files, unlock all, diff, toggle, undo/redo
+      if (o.files) {
+        const beforeF = o.files.unlocked;
+        const f1 = await api('files', { name: main, action: 'unlock-story' });
+        check('files & documents: unlock all story files', !f1.error && f1.files && f1.files.counts.story.unlocked === f1.files.counts.story.total, f1.error);
+        const f2 = await api('files', { name: main, action: 'unlock-all' });
+        const fdf = await api('diff', { name: main });
+        const ft = await api('files', { name: main, action: 'toggle', target: f2.files.items[0].id });
+        const fu = await api('undo', { name: main });
+        check('files & documents: unlock all, diff, toggle and undo',
+          !f2.error && f2.files.unlocked === f2.files.total && (beforeF === f2.files.total || fdf.changes.some((c) => /Files & documents/i.test(c.text))) &&
+          ft.files.unlocked === f2.files.total - 1 && fu.files.unlocked === f2.files.total,
+          f2.error || ft.error);
+        await api('revert', { name: main });
+      }
+    }
+    // Separate Ways files & documents check (AO_File00 + shared File00 + AdditionalFileManager)
+    const swSlot = slots.find((f) => Number(/\d+/.exec(f)[0]) >= 100);
+    if (swSlot) {
+      const osw = await api('open', { name: swSlot });
+      if (osw.files) {
+        const rsw = await api('files', { name: swSlot, action: 'unlock-all' });
+        check('Separate Ways files & documents: unlock all', !rsw.error && rsw.files && rsw.files.unlocked === rsw.files.total, rsw.error);
+        await api('revert', { name: swSlot });
+      }
     }
     // profile summary, CP (_ExPoint), and tutorial lessons (data00-1.bin)
     if (fs.existsSync(path.join(dir, 'data00-1.bin'))) {

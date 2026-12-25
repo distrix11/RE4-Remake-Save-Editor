@@ -2,7 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 let cfg = null, cur = null, data = null, tab = 'money';
-const ui = { inv: 0, q: '', cat: 'all', sort: 'game', dir: 1, view: 'list', sel: null, upg: {}, questFilter: 'all', tutFilter: 'all' };
+const ui = { inv: 0, q: '', cat: 'all', sort: 'game', dir: 1, view: 'list', sel: null, upg: {}, questFilter: 'all', tutFilter: 'all', fileCat: 'all', fileFilter: 'all' };
 const DIRTY_ROUTES = new Set(['quick-slot', 'to-storage', 'from-storage', 'lib-to-storage', 'gem', 'gems', 'gems-all', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete']); // repair-knives, fill-stacks, merge-stacks report "dirty" only when they change something
 const LS = 'RE4_item_names';
 const userNames = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } })();
@@ -18,7 +18,7 @@ async function api(path, body) {
   const j = await r.json();
   if (j.error) throw new Error(j.error);
   if (DIRTY_ROUTES.has(path) && data) { data.dirty = true; updateDirty(); }
-  if (['repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'tutorials'].includes(path) && j.changed && data) { data.dirty = true; updateDirty(); }
+  if (['repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'tutorials', 'files'].includes(path) && j.changed && data) { data.dirty = true; updateDirty(); }
   if (path === 'merge-stacks' && (j.merged || j.removed) && data) data.dirty = true;
   if (j.undo !== undefined && data) data.undo = j.undo;
   if (j.redo !== undefined && data) data.redo = j.redo;
@@ -291,7 +291,7 @@ function render() {
   view.style.minHeight = view.offsetHeight + 'px'; // no jump while the page is rebuilt
   view.innerHTML = '';
   const list = data.isSlot
-    ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ...(data.quests && data.quests.length ? [['quests', t('tabQuests')]] : []), ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ['achievements', t('tabAchievements')], ['tree', t('tabAdvanced')]]
+    ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ...(data.quests && data.quests.length ? [['quests', t('tabQuests')]] : []), ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ...(data.files ? [['files', t('tabFiles')]] : []), ['achievements', t('tabAchievements')], ['tree', t('tabAdvanced')]]
     : [...(data.profile ? [['profile', t('tabProfile')]] : []), ...(data.tutorials ? [['tutorials', t('tabTutorials')]] : []), ['tree', t('tabFileData')]];
   const tabs = document.createElement('div'); tabs.className = 'tabs';
   for (const [k, t] of list) {
@@ -301,7 +301,7 @@ function render() {
   view.append(tabs);
   const body = document.createElement('div'); view.append(body);
   fx.view(body, [cur, tab, tab === 'inv' ? ui.inv + ui.view : ''].join('|'));
-  if (tab === 'money') renderMoney(body); else if (tab === 'inv') renderInventory(body); else if (tab === 'quests') renderQuests(body); else if (tab === 'treasures') renderTreasures(body); else if (tab === 'achievements') renderAchievements(body); else if (tab === 'profile') renderProfile(body); else if (tab === 'tutorials') renderTutorials(body); else if (!cfg.advancedAccepted) renderAdvancedGate(body); else renderTree(body);
+  if (tab === 'money') renderMoney(body); else if (tab === 'inv') renderInventory(body); else if (tab === 'quests') renderQuests(body); else if (tab === 'treasures') renderTreasures(body); else if (tab === 'files') renderFiles(body); else if (tab === 'achievements') renderAchievements(body); else if (tab === 'profile') renderProfile(body); else if (tab === 'tutorials') renderTutorials(body); else if (!cfg.advancedAccepted) renderAdvancedGate(body); else renderTree(body);
   view.style.minHeight = ''; window.scrollTo(0, y);
 }
 
@@ -607,6 +607,84 @@ async function tutorialDo(action, idx) {
     if (action === 'unlock-all') toast(r.changed ? t('toastTutorialsUnlocked', { changed: r.changed, unlocked: r.unlocked, total: r.total }) : t('toastTutorialsAlready'), r.changed ? 'ok' : '');
     else if (action === 'reset-all') toast(r.changed ? t('toastTutorialsReset', { changed: r.changed }) : t('toastTutorialsNoneReset'), r.changed ? 'ok' : '');
     else toast(t('toastTutorialToggled', { unlocked: r.unlocked, total: r.total }), 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------------------------------------------------------------- files & documents tab (slot)
+function renderFiles(root) {
+  const fl = data.files;
+  if (!fl) { root.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>'; return; }
+  const pct = fl.total ? Math.round((100 * fl.unlocked) / fl.total) : 0;
+  const c = fl.counts || { story: { total: 0, unlocked: 0 }, radio: { total: 0, unlocked: 0 }, quest: { total: 0, unlocked: 0 } };
+  const head = document.createElement('div'); head.className = 'card';
+  const m = (v, lbl) => '<div class="metric"><b>' + esc(v) + '</b><span>' + esc(lbl) + '</span></div>';
+  head.innerHTML = '<h3>' + ic('file') + esc(t('filesTitle')) + '</h3>' +
+    '<div class="metrics" style="margin-bottom:12px">' +
+      m(c.story.unlocked + ' / ' + c.story.total, t('filesStory')) +
+      m(c.radio.unlocked + ' / ' + c.radio.total, t('filesRadio')) +
+      m(c.quest.unlocked + ' / ' + c.quest.total, t('filesQuest')) +
+    '</div>' +
+    '<div class="bar" style="margin-bottom:12px"><i style="width:' + pct + '%"></i></div>';
+  const actBar = document.createElement('div'); actBar.className = 'toolbar'; actBar.style.margin = '0 0 6px';
+  const bStory = document.createElement('button'); bStory.className = 'pri'; bStory.innerHTML = ic('check') + esc(t('unlockStoryFiles'));
+  bStory.disabled = c.story.unlocked >= c.story.total;
+  bStory.onclick = () => fileDo('unlock-story');
+  const bAll = document.createElement('button'); bAll.innerHTML = ic('file') + esc(t('unlockAllFiles'));
+  bAll.disabled = fl.locked === 0;
+  bAll.onclick = () => fileDo('unlock-all');
+  const bReset = document.createElement('button'); bReset.className = 'ghost'; bReset.innerHTML = ic('restore') + esc(t('resetAllFiles'));
+  bReset.disabled = fl.unlocked === 0;
+  bReset.onclick = async () => {
+    if (await sure(t('resetFilesConfirmTitle'), t('resetFilesConfirmText'), t('resetAllFiles'), { danger: true })) fileDo('reset-all');
+  };
+  actBar.append(bStory, bAll, bReset);
+  head.append(actBar);
+  head.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('filesNote')) + '</p>');
+  root.append(head);
+
+  const fbar = document.createElement('div'); fbar.className = 'toolbar';
+  const segCat = document.createElement('span'); segCat.className = 'seg';
+  for (const [k, lbl, n] of [['all', t('tutorialFilterAll'), fl.total], ['story', t('filesStory'), c.story.total], ['radio', t('filesRadio'), c.radio.total], ['quest', t('filesQuest'), c.quest.total]]) {
+    const b = document.createElement('button'); b.className = (ui.fileCat || 'all') === k ? 'on' : ''; b.textContent = lbl + ' (' + n + ')';
+    b.onclick = () => { ui.fileCat = k; render(); }; segCat.append(b);
+  }
+  const segSt = document.createElement('span'); segSt.className = 'seg';
+  for (const [k, lbl] of [['all', t('tutorialFilterAll')], ['locked', t('tutorialFilterLocked')], ['unlocked', t('tutorialFilterUnlocked')]]) {
+    const b = document.createElement('button'); b.className = (ui.fileFilter || 'all') === k ? 'on' : ''; b.textContent = lbl;
+    b.onclick = () => { ui.fileFilter = k; render(); }; segSt.append(b);
+  }
+  fbar.append(segCat, Object.assign(document.createElement('span'), { className: 'sp' }), segSt);
+  root.append(fbar);
+
+  const filtered = fl.items.filter((x) =>
+    (ui.fileCat === 'all' || x.cat === ui.fileCat) &&
+    (ui.fileFilter === 'all' || (ui.fileFilter === 'unlocked' ? x.unlocked : !x.unlocked))
+  );
+  const card = document.createElement('div'); card.className = 'card'; card.style.padding = '4px 10px';
+  if (!filtered.length) { card.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>'; root.append(card); return; }
+  const catLbl = { story: t('filesStory'), radio: t('filesRadio'), quest: t('filesQuest') };
+  const tEl = document.createElement('table');
+  tEl.innerHTML = '<tr><th style="width:56px">#</th><th>' + esc(t('filesColId')) + '</th><th style="width:170px">' + esc(t('filesColCat')) + '</th><th style="width:130px">' + esc(t('tutorialColStatus')) + '</th><th style="width:110px"></th></tr>';
+  filtered.forEach((it, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td class="mono dim">' + (idx + 1) + '</td><td class="mono">#' + it.id + '</td>' +
+      '<td><span class="tag">' + esc(catLbl[it.cat] || it.cat) + '</span></td>' +
+      '<td><span class="tag ' + (it.unlocked ? 'st-done' : '') + '">' + ic(it.unlocked ? 'check' : 'circle') + esc(it.unlocked ? t('tutorialUnlocked') : t('tutorialLocked')) + '</span></td>';
+    const td = document.createElement('td'); td.className = 'acts';
+    const b = document.createElement('button'); b.className = 'sm' + (it.unlocked ? ' ghost' : ''); b.textContent = it.unlocked ? t('tutorialBtnLock') : t('tutorialBtnUnlock');
+    b.onclick = () => fileDo('toggle', it.id);
+    td.append(b); tr.append(td); tEl.append(tr);
+  });
+  card.append(tEl); root.append(card);
+}
+async function fileDo(action, target) {
+  try {
+    const r = await api('files', { name: cur, action, target });
+    applyFresh(r); setButtons(); render();
+    if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+    if (action === 'unlock-story' || action === 'unlock-all') toast(r.changed ? t('toastFilesUnlocked', { changed: r.changed, unlocked: r.unlocked, total: r.total }) : t('toastFilesAlready'), r.changed ? 'ok' : '');
+    else if (action === 'reset-all') toast(r.changed ? t('toastFilesReset', { changed: r.changed }) : t('toastFilesNoneReset'), r.changed ? 'ok' : '');
+    else toast(t('toastFileToggled', { unlocked: r.unlocked, total: r.total }), 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }
 

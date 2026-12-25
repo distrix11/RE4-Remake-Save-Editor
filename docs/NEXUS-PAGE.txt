@@ -11,16 +11,16 @@ TAGS (suggestions)
 save editor, utility, inventory, attache case, money, pesetas, weapon upgrades, backup, tool
 
 VERSION
-1.2.0
+1.2.1
 
 SHORT SUMMARY (max ~350 characters)
-Unofficial local save editor for Resident Evil 4 (2023) on Steam: Profile editor (CP points & Unlock all tutorial lessons), 3D Case view (drag/swap/merge/rotate), weapons & upgrades, Difficulty/Time/Saves & S+ tracker, Body Armor repair, gem calculator, dark & Winter themes, EN/RU. Runs locally.
+Unofficial local save editor for Resident Evil 4 (2023) on Steam: Profile editor (CP points & Unlock all tutorial lessons), Unlock all files & documents, 3D Case view (drag/swap/merge/rotate), weapons & upgrades, Difficulty/Time/Saves & S+ tracker, Body Armor repair, gem calculator, EN/RU.
 
 REQUIREMENTS FIELD
 Windows 10/11, Steam version of Resident Evil 4 (2023), Node.js 20 or newer (LTS). No .NET needed.
 
 FILE
-RE4SaveEditor-1.2.0-nexus.zip  (main file)
+RE4SaveEditor-1.2.1-nexus.zip  (main file)
 File description: Script-only package. Install Node.js LTS once, extract the zip, double-click Start RE4 Save Editor.js.
 
 ==========================================================================================
@@ -49,6 +49,7 @@ Edit your save in a clean local window: it runs on your PC and never sends your 
 [*][b]Weapon upgrades[/b]: levels 0-4 set with steps like at the Merchant, [b]Full upgrade[/b], [b]Reset upgrades[/b] and [b]Upgrade all weapons[/b], and a switch for the exclusive upgrade. Every weapon gets its levels where the game keeps them.
 [*][b]Storage[/b]: move weapons (with the attachments fitted to them) and attachments between it and the case, upgrade weapons there, put a new weapon straight into it when the case is full.
 [*][b]Case tools[/b]: [b]Repair knives[/b], [b]Repair body armor[/b], [b]Upgrade all weapons[/b], [b]Fill ammo stacks[/b], and [b]Merge partial stacks[/b].
+[*][b]Files & Documents[/b]: dedicated [b]Files[/b] tab on every slot (Main Story & Separate Ways) to unlock all [b]Story files & documents[/b], [b]Radio logs[/b], and [b]Merchant request notes[/b] in place, with category/status filters and per-document toggles.
 [*][b]Also[/b]: merchant requests (filters, remaining Spinel, one-click Add item for hand-ins; blue medallions are left to the game), treasures (with 3D icons and total sell value), achievement hints (read-only), and an [i]Advanced[/i] raw view for experienced users.
 [*][b]Themes, Audio & Languages[/b]: dark [b]RE4 Remake[/b] theme, automatic [b]Winter[/b] theme (Dec-Feb, falling snowflakes and snow-capped buttons), [b]Classic Herb[/b] option, optional subtle UI sounds, and full [b]English / Russian[/b] UI localization in Settings.
 [*][b]Undo / Redo & Safe by design[/b]: Undo ([b]Ctrl+Z[/b]) and Redo ([b]Ctrl+Y[/b]), [b]Ctrl+S[/b] save summary, named [b]Save checkpoint...[/b] snapshots, Backup Manager with slot filtering, drag-and-drop [b].bin[/b] restore, verified writes, and slot copy.
@@ -97,10 +98,7 @@ This package needs [url=https://nodejs.org]Node.js[/url] 20 or newer, installed 
 [size=2][i]Unofficial fan tool, not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. The package contains no game assets.[/i][/size]
 
 ==========================================================================================
-CHANGELOG ENTRY FOR THE FILE (version 1.2.0)
+CHANGELOG ENTRY FOR THE FILE (version 1.2.1)
 ==========================================================================================
-- Profile & Extra Content editor (data00-1.bin): new Profile card on the start screen, Extra Content Shop Points (CP) editor (+1,000 / +10,000 / +50,000), and Challenges / Shop / campaign clear progress overview.
-- Unlock all tutorial lessons: dedicated Tutorials tab for data00-1.bin (Unlock all, Reset all, filters, per-entry toggle) plus per-slot HUD popup tracking — automatically skips verified unused/cut placeholder dev entries so blank rows never appear in-game.
-- Slot QoL: Repair body armor (full durability 1000) in Case tools, Difficulty switcher (Assisted / Standard / Hardcore / Professional) on Overview, and inline Play time & Save count editors inside the S+ Rank Tracker (with chapter-sum sync).
-- Complete English / Russian localization across all modals, banners, Settings, About, Backups, Achievements, and Treasures screens.
-- Safe service-file saving: preserves DSSS header word 3 on data00-1.bin and data000.bin, with full Undo/Redo, pre-save diff, and automatic backups.
+- Unlock all files & documents: new Files tab on every save slot (Main Story & Separate Ways) to unlock all Story files (Village / Castle / Island), Radio logs, and Merchant request notes — with one-click Unlock all story files, Unlock all (+ radio & notes), Reset all, category/status filters, and individual toggles.
+- Safe in-place bitfield patching with full Undo/Redo, pre-save diff summary, and cleared NEW badges so unlocked documents display cleanly in-game.

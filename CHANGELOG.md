@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.1
+- **Unlock all files & documents**: new **Files** tab on every save slot (Main Story and Separate Ways) to view and unlock **Story files** (Village / Castle / Island), **Radio logs**, and **Merchant request notes** — with one-click **Unlock all story files**, **Unlock all (+ radio & notes)**, **Reset all**, category/status filters, and individual toggles.
+- **Safe in-place bitfield patching**: reads each slot's exact campaign `DocumentID` list from `FileManager.GameSaveData.FileStatusData` and updates the slot's scenario bitfields (`File00` / `AO_File00`, `RadioStart00` / `AO_RadioStart00`, `QuestFile00` / `AO_QuestFile00`, plus `AdditionalFileManager`) in place with full **Undo / Redo**, pre-save diff, and cleared `_IsNew` badges.
+
+### Details
+- **Files & documents** (`app/inventory.js`, `app/server.js`, `app/public/app.js`):
+  - Reads valid campaign `DocumentID`s directly from `FileManager.GameSaveData.FileStatusData` (73 story files, 15 radio logs, and 19 request notes in Main Story; 24 story files, 16 radio logs, and 7 request notes in Separate Ways).
+  - Patches `ScenarioFlagManager.SaveData` bitfields (`File00` / `FileRead00`, `AO_File00` / `AO_FileRead00`, `RadioStart00` / `RadioEnd00`, `AO_RadioStart00` / `AO_RadioEnd00`, `QuestFile00` / `QuestFileRead00`, `AO_QuestFile00` / `AO_QuestFileRead00`) and `AdditionalFileManager.SaveData.FileSaveDatas` in place without changing file structure.
+  - Clears `_IsNew` when toggling/unlocking so newly unlocked files do not spam yellow "NEW" indicators in-game.
+  - Added full English and Russian (`EN` / `RU`) localization strings and automated tests for both Main Story and Separate Ways slots in `tests/run.js`.
+
 ## 1.2.0
 - **Profile & Extra Content editor (`data00-1.bin`)**: new start-screen Profile card with live stats and a dedicated **Profile** tab to edit **Extra Content Shop Points (CP)** (`+1,000` / `+10,000` / `+50,000`) and view Challenges, Extra Content Shop, and campaign clear progress.
 - **Unlock all tutorial lessons**: dedicated **Tutorials** tab for `data00-1.bin` (`Unlock all tutorial lessons`, `Reset all`, filters, and individual toggles) plus per-slot HUD popup tracking — automatically skips verified unused/placeholder dev entries (`0x7250A098`, `0xAA10AE5E`, `0xFE3B0F5B`) so blank placeholder rows never appear in-game.

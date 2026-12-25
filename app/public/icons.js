@@ -46,7 +46,7 @@ function ic(name, extra) {
   const p = ICONS[name] || ICONS.box;
   return '<svg class="ic' + (extra ? ' ' + extra : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + p + '</svg>';
 }
-const TAB_ICON = { money: 'coin', inv: 'case', quests: 'quest', treasures: 'treasure', achievements: 'trophy', profile: 'star', tutorials: 'book', tree: 'tools' };
+const TAB_ICON = { money: 'coin', inv: 'case', quests: 'quest', treasures: 'treasure', files: 'file', achievements: 'trophy', profile: 'star', tutorials: 'book', tree: 'tools' };
 const INV_ICON = ['case', 'special', 'key', 'treasure'];
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-ic]').forEach((el) => el.insertAdjacentHTML('afterbegin', ic(el.dataset.ic)));

@@ -239,6 +239,7 @@ function fresh(S) {
     storage: isSlot ? INV.storage(S) : null,
     quests: isSlot ? INV.quests(S) : [],
     treasures: isSlot ? INV.treasures(S) : null,
+    files: isSlot ? INV.files(S) : null,
     tutorials: INV.tutorials(S),
     profile: !isSlot ? INV.profile(S) : null,
     nodes: S.parsed.nodes.length, root: S.parsed.root, dirty: S.dirty,
@@ -597,7 +598,7 @@ const routes = {
     const isSlot = /Slot\.bin$/.test(b.name);
     const profSum = isSlot ? await profileSummaryData() : null;
     return { name: b.name, isSlot, warnings: S.warnings, size: buf.length, nodes: parsed.nodes.length, root: parsed.root, undo: 0, redo: 0,
-      overview: isSlot ? INV.overview(S) : {}, stats: isSlot ? INV.gameStats(S) : null, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null, tutorials: INV.tutorials(S), profile: !isSlot ? INV.profile(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
+      overview: isSlot ? INV.overview(S) : {}, stats: isSlot ? INV.gameStats(S) : null, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null, files: isSlot ? INV.files(S) : null, tutorials: INV.tutorials(S), profile: !isSlot ? INV.profile(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
   },
   'POST /api/node': async (b) => { const S = need(b.name); return describe(S, b.id); },
   // fields of the normal tabs: values the game itself uses (the Advanced tab only keeps to the type of the field)
@@ -695,6 +696,7 @@ const routes = {
   'POST /api/dup': async (b) => { const S = need(b.name); guard(S); const r = INV.duplicateItem(S, Number(b.inv), Number(b.idx)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/quest-complete': async (b) => { const S = need(b.name); const r = INV.completeQuest(S, b.idx === 'all' ? 'all' : Number(b.idx)); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/tutorials': async (b) => { const S = need(b.name); const r = INV.setTutorials(S, b.action, b.idx); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/files': async (b) => { const S = need(b.name); const r = INV.setFiles(S, b.action, b.target); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/refresh': async (b) => fresh(need(b.name)),
   'POST /api/save': async (b) => {
     const S = need(b.name);
@@ -728,7 +730,7 @@ function placed(S, n, at) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {};
   return INV.placeNewAt(S, n, at) ? { placedAt: true } : { placedAt: false };
 }
-const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'tutorials', 'repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
+const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'tutorials', 'files', 'repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
 const UNDO_STEPS = 30;
 async function withUndo(key, body) {
   const S = UNDOABLE.has(key) ? sessions.get(body.name) : null;

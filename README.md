@@ -15,7 +15,7 @@ It runs on your own computer, opens in your browser or its own window and never 
 > [!NOTE]
 > Version 1.0: every feature was checked in the game (see `docs/TESTING.md`). Please report what you find.
 
-**New in 1.2.0:** full **Profile & Extra Content (`data00-1.bin`)** editor (**CP points**, **Unlock all tutorial lessons** without cut dev placeholders, Challenges & Shop overview), **Repair body armor**, **Difficulty switcher**, inline **Play time & Save count** editors in the S+ Tracker, and complete **EN/RU** localization. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.2.0)
+**New in 1.2.1:** **Unlock all files & documents** — new **Files** tab on every slot (Main Story & Separate Ways) for Story files, Radio logs, and Merchant request notes, building on 1.2.0's **Profile & Extra Content (`data00-1.bin`)** editor (**CP points**, **Unlock all tutorial lessons**), **Repair body armor**, **Difficulty switcher**, inline **Play time & Save count** editors, and full **EN/RU** localization. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.2.1)
 
 ## Features
 
@@ -25,7 +25,7 @@ It runs on your own computer, opens in your browser or its own window and never 
   search, category filter, sorting; edit counts, ammo, durability and item IDs;
   **add** items from a catalog of ~220 items (grenades and eggs included, gems in the sockets of treasures), **duplicate**, **delete** (equipped weapons too);
   **case size** and **case look** selectors; **Case tools** (**Repair knives**, **Repair body armor**, **Upgrade all weapons**, **Fill ammo stacks**, **Merge partial stacks**); a **Case view** (the case lying down, like in the game) where items are dragged to move, **swap**, or **merge** stacks, and rotated with **R** even while dragging; **weapon upgrades** (levels 0-4, **Full upgrade**, **Reset upgrades**, exclusive upgrade switch), **Add weapon…** (new from built-in list or copied from another slot) and **Sort** (with rotation fallback for dense cases); a **Storage** tab (move weapons with their fitted attachments and upgrade them there); **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`), **Ctrl+S** to save, and a start screen with a card for every slot.
-- <img src="icons/items/recipe.png" height="26" align="top"> **Merchant requests**: filter by status, see remaining Spinel, mark flag goals as completed, and add required items for item hand-in requests in one click.
+- <img src="icons/items/recipe.png" height="26" align="top"> **Merchant requests & Files**: filter requests by status, see remaining Spinel, mark flag goals as completed, and add required items for item hand-in requests in one click; dedicated **Files** tab to unlock all **Story files & documents**, **Radio logs**, and **Merchant request notes** (Main Story and Separate Ways) with category/status filters and individual toggles.
 - <img src="icons/items/crown.png" height="26" align="top"> **Treasures**: exact Merchant sell price calculator with RE4R gemstone color multipliers (`×1.1`–`×2.0`), **Best value** / **Best gems for all treasures** auto-fill, 3D treasure icons, obtained types, and approximate world pickups per area.
 - <img src="icons/items/token_gold.png" height="26" align="top"> **Achievements**: reads your local Steam achievement cache (read-only) and shows progress hints computed from the save.
   It cannot unlock achievements.
