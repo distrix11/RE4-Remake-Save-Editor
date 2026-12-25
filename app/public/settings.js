@@ -120,14 +120,20 @@ const animNote = () => { $('#setAnimNote').hidden = !(fx.mode() === 'auto' && fx
 $('#setAnim').value = fx.mode(); animNote();
 $('#setAnim').onchange = (e) => { fx.setMode(e.target.value); animNote(); };
 if ($('#setTheme')) {
-  let curTheme = 're4';
-  try { curTheme = localStorage.getItem('RE4_theme') || 're4'; } catch { /* ignore */ }
-  document.documentElement.dataset.theme = curTheme;
-  $('#setTheme').value = curTheme;
+  const isWinter = () => { const m = new Date().getMonth(); return m === 11 || m === 0 || m === 1; };
+  const resolveTheme = (m) => (m === 'auto' ? (isWinter() ? 'winter' : 're4') : (['re4', 'winter', 'herb'].includes(m) ? m : 're4'));
+  const applyTheme = (m) => {
+    document.documentElement.dataset.theme = resolveTheme(m);
+    if (typeof fx !== 'undefined' && fx.syncSnow) fx.syncSnow();
+  };
+  let curTheme = 'auto';
+  try { curTheme = localStorage.getItem('RE4_theme') || 'auto'; } catch { /* ignore */ }
+  applyTheme(curTheme);
+  $('#setTheme').value = ['auto', 're4', 'winter', 'herb'].includes(curTheme) ? curTheme : 'auto';
   $('#setTheme').onchange = (e) => {
-    const v = e.target.value === 'herb' ? 'herb' : 're4';
-    document.documentElement.dataset.theme = v;
+    const v = ['auto', 're4', 'winter', 'herb'].includes(e.target.value) ? e.target.value : 'auto';
     try { localStorage.setItem('RE4_theme', v); } catch { /* ignore */ }
+    applyTheme(v);
   };
 }
 if ($('#setLang')) {

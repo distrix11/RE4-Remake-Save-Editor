@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.1.0
+- **Dark RE4 Remake & Winter themes**: new obsidian/crimson RE4 Remake look, an automatic **Winter** theme (Dec–Feb) with falling snowflakes and snow-capped buttons, and a Theme switcher in Settings (`Auto` / `RE4 Remake` / `Winter` / `Classic Herb`).
+- **Upgraded 3D icons**: brushed gunmetal, walnut wood grain and studio rim-lighting for all weapons, multi-faceted round/square gemstones, and a new tactical Body Armor vest.
+- **Case view upgrades**: floating RE4 tooltips, **R** rotates while dragging, drag-and-drop **swap & stack merge**, **EQ** badges and linked attachment highlighting, loaded ammo / knife durability / exclusive `★` indicators, case occupancy counter, and always-visible Add buttons.
+- **Overview tab & S+ Rank Tracker**: slot stats and S+ time/save limit progress right alongside Pesetas and Spinel, plus **Redo** (`Ctrl+Y` / `Ctrl+Shift+Z`) and one-click return to the start screen.
+- **Treasures & Merchant requests**: exact Merchant sell price calculator with **Best value** / **Best gems for all treasures**, 3D treasure icons, quest filters, and one-click **Add item** buttons for item hand-in requests.
+- **Named checkpoints, Merge stacks & QoL**: **More > Save checkpoint…** (kept during backup cleanup), slot filter in Backup Manager, drag-and-drop `.bin` restore, **Merge partial stacks**, optional WebAudio UI sounds, and **English / Russian** language switcher in Settings.
+
+### Details
+- **Themes**: new dark **RE4 Remake** look (obsidian charcoal, crimson accents, antique gold, serif headings), an automatic **Winter** theme (enabled Dec–Feb in `Auto` mode, or selectable anytime) with gentle falling canvas snowflakes and frosted snow caps on buttons and cards, plus the original **Classic Herb** olive theme in Settings > Theme.
+- **3D Icon renderer** (`scripts/icon-render`): upgraded weapon studio lighting with cool steel rim-light and procedural brushed steel, oiled walnut wood, and stippled polymer textures across all 33 weapon models; rebuilt gemstones with `MeshPhysicalMaterial` clearcoat and round vs. square cuts matching in-game socket shapes; replaced Body Armor with a detailed ballistic plate carrier vest; regenerated README banners and icon gallery.
+- **Case view**:
+  - Floating RE4-styled hover tooltips showing stats, upgrades, quick slot, equipped status, and fitted attachments.
+  - Press **R** while dragging an item to rotate it live in flight; drag a partial ammo/gunpowder stack onto a matching stack to merge, or drag one item onto another to swap places.
+  - Equipped weapons and knives display an `EQ` badge; hovering or selecting a weapon highlights its fitted attachments in the case (and vice versa).
+  - Case cells show loaded ammo on guns, a color-coded durability bar on knives, and a gold `★` on weapons with the exclusive upgrade.
+  - Clicking empty foam deselects the item; selection updates only the inspector panel without rebuilding the 3D case DOM; inspector uses a clean 2-row layout; `+ Add weapon…` and `+ Add item` stay visible next to `Sort` along with the case occupancy counter.
+- **Overview & navigation**: expanded the first tab into **Overview** with slot metrics and an **S+ Rank Tracker** (main campaign and Separate Ways limits, NG+ notice); added **Redo** (`Ctrl+Y` / `Ctrl+Shift+Z`); clicking the header title returns to the start screen (with unsaved-changes confirmation).
+- **Inventory, Treasures & Requests**:
+  - Consolidated the Inventory top controls with a compact `Case tools ▾` menu and added **Merge partial stacks** plus a rotation fallback pass in **Sort** for densely packed cases.
+  - Weapon rows in the List view show compact upgrade summaries (`4/4/4/4 ★`) and `EQ` badges; renaming an item now uses a custom styled dialog instead of native `prompt()`.
+  - Gem sockets display live Merchant sell price with RE4R color combo multipliers (`×1.1`–`×2.0`) plus **Best value** and **Best gems for all treasures** auto-fill; the Treasures tab shows total inventory sell value and 3D icons.
+  - Merchant requests tab adds `All / Incomplete / Completed` filters, remaining Spinel counter, one-click **Add item** buttons for item hand-ins, and updated description text.
+- **Backups, audio & localization**:
+  - **More > Save checkpoint…** saves named snapshots in `backup/snapshots/` that are protected from automatic cleanup; Backup Manager adds a per-slot filter; Restore modal accepts drag-and-drop `.bin` files.
+  - Added optional procedural WebAudio micro-sounds (Settings > Sounds) and an English / Russian UI language selector (Settings > Language) with system-locale date/number formatting.
+- **Bug fixes & hardening**:
+  - Pre-save change summary (`What will be written`) now reports case skin changes, treasure gem socket edits, and Storage moves/upgrades.
+  - Fixed rapid-click race condition on `+10,000` / `+100,000` money buttons and waited for pending field saves on `Ctrl+S`.
+  - Fixed duplicate `loadSummaries()` call in Settings, duplicate Node version check in `launcher.js`, and missing `Assisted` / `Hardcore` labels in `achievements.js`.
+  - Hardened local server with `POST` `Origin` verification, strict static file path checks, and `req.on('error')` handling.
+
 ## 1.0.2
 - **Quick slots (keys 1-8)**: the Case view shows the quick slot of each weapon in its corner, as the game does; choose the quick slot of the selected weapon or grenade, or take it off.
 - A save that cannot be read now says so clearly, with what to do.

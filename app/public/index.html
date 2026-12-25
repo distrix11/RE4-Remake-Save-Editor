@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RE4 Save Editor</title>
 <link rel="icon" type="image/png" href="icons/items/herb_logo.png">
-<script>try{var _t=localStorage.getItem('RE4_theme');if(_t==='herb'||_t==='re4')document.documentElement.dataset.theme=_t;}catch(e){}</script>
+<script>try{var _m=localStorage.getItem('RE4_theme')||'auto';var _mo=new Date().getMonth();var _w=_mo===11||_mo===0||_mo===1;document.documentElement.dataset.theme=_m==='auto'?(_w?'winter':'re4'):(_m==='herb'||_m==='winter'||_m==='re4'?_m:'re4');}catch(e){}</script>
 <style>
 /* Theme 1 (default): RE4 Remake — dark obsidian charcoal, blood crimson & antique gold (original palette, no game assets) */
 :root{
@@ -48,6 +48,42 @@ html[data-theme="herb"]{
   --head:"Bahnschrift","Segoe UI Semibold","Arial Narrow",system-ui,sans-serif;
   --ui-head:"Bahnschrift","Segoe UI Semibold","Arial Narrow",system-ui,sans-serif;
 }
+/* Theme 3: Winter — frosty Valdelobos midnight, glacial ice blue, lantern gold & snow-capped controls (auto Dec-Feb) */
+html[data-theme="winter"]{
+  --bg:#090f17;--bg2:#0e1622;--panel:#131e2d;--panel2:#1b2a3e;--panel3:#243750;
+  --line:#283c54;--line2:#3d5878;
+  --text:#edf5fc;--dim:#92adc7;
+  --accent:#7ec8f7;--accent2:#3d84b8;--accent-hi:#a6dcff;--accent-soft:rgba(126,200,247,.16);--accent-glow:rgba(126,200,247,.48);
+  --pri-text:#07131f;
+  --green:#82c98e;--green2:#4f945d;--brass:#ebd082;--brass2:#b89442;
+  --danger:#e05a52;--ok:#82c98e;--warn:#f0be59;
+  --hdr-top:#162436;--hdr-bot:#0e1724;--hdr-line:rgba(180,224,255,.5);
+  --card-top:rgba(24,38,56,.82);--card-bot:rgba(14,23,35,.92);--card-bar:#7ec8f7;
+  --grid-line:rgba(185,225,255,.04);--bg-glow:rgba(110,185,245,.18);--bg-vignette:rgba(3,8,16,.58);
+  --input-bg:#080e16;--opt-bg:#111c2a;--opt-hi:#264668;
+  --scene-glow:rgba(150,210,255,.14);--foam-grid:rgba(155,212,255,.16);
+  --item-bg1:rgba(205,234,255,.11);--item-bg2:rgba(205,234,255,.03);--item-bd:rgba(195,228,255,.22);
+  --item-hov-bd:#d4eeff;--item-hov-bg1:rgba(126,200,247,.28);--item-hov-bg2:rgba(126,200,247,.08);--item-hov-ring:rgba(150,215,255,.55);
+  --splash1:#16273b;--splash2:#070d15;
+  --head:"Georgia","Cambria","Palatino Linotype",serif;
+  --ui-head:"Bahnschrift","Segoe UI Semibold",system-ui,sans-serif;
+}
+/* Winter snow caps on buttons, cards & modals */
+html[data-theme="winter"] header{border-bottom-color:rgba(190,228,255,.35)}
+html[data-theme="winter"] button:not(.ghost):not(.icon):not(.tab):not(.pip):not(.titlebtn):not(.slotcard){position:relative;overflow:visible}
+html[data-theme="winter"] button:not(.ghost):not(.icon):not(.tab):not(.pip):not(.titlebtn):not(.slotcard)::before{
+  content:"";position:absolute;left:-1px;right:-1px;top:-3px;height:6px;pointer-events:none;
+  background:radial-gradient(60% 100% at 22% 45%,#ffffff 0%,#e3f3ff 65%,rgba(220,242,255,0) 100%),
+             radial-gradient(55% 100% at 75% 40%,#ffffff 0%,#dcf0ff 65%,rgba(220,242,255,0) 100%),
+             linear-gradient(180deg,rgba(255,255,255,.94) 0%,rgba(218,240,255,.72) 55%,rgba(218,240,255,0) 100%);
+  border-radius:4px 4px 10px 10px / 3px 3px 6px 6px;filter:drop-shadow(0 1px 2px rgba(130,200,255,.35));opacity:.92
+}
+html[data-theme="winter"] .menu button::before{display:none}
+html[data-theme="winter"] button:disabled::before{opacity:.45}
+html[data-theme="winter"] .card,html[data-theme="winter"] .slotcard{position:relative;box-shadow:inset 0 2px 0 rgba(235,248,255,.5),0 6px 18px rgba(0,0,0,.45)}
+html[data-theme="winter"] .dlg{border-top:3px solid #d9f0ff;box-shadow:0 20px 50px rgba(0,0,0,.7),0 0 28px rgba(126,200,247,.16)}
+.fx-snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60}
+html.calm .fx-snow{display:none}
 *{box-sizing:border-box}
 html{color-scheme:dark}
 body{margin:0;color:var(--text);font:14px/1.45 system-ui,Segoe UI,sans-serif;background-color:var(--bg);
@@ -342,7 +378,7 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
       <div id="setCands"></div>
       <div class="toolbar" style="margin-top:14px;margin-bottom:0;gap:14px">
         <label style="display:flex;gap:8px;align-items:center"><span data-i18n="theme">Theme</span>
-          <select id="setTheme"><option value="re4" data-i18n="themeRe4">RE4 Remake (Dark)</option><option value="herb" data-i18n="themeHerb">Classic Herb (Olive)</option></select>
+          <select id="setTheme"><option value="auto" data-i18n="themeAuto">Auto (Winter Dec–Feb)</option><option value="re4" data-i18n="themeRe4">RE4 Remake (Dark)</option><option value="winter" data-i18n="themeWinter">Winter (Snow)</option><option value="herb" data-i18n="themeHerb">Classic Herb (Olive)</option></select>
         </label>
         <label style="display:flex;gap:8px;align-items:center"><span data-i18n="animations">Animations</span>
           <select id="setAnim"><option value="auto" data-i18n="animAuto">As in Windows</option><option value="on" data-i18n="animOn">On</option><option value="off" data-i18n="animOff">Off</option></select>

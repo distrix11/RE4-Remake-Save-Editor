@@ -8,7 +8,8 @@ const fx = (() => {
   let mode = 'auto';
   try { mode = localStorage.getItem(KEY) || 'auto'; } catch { /* storage not available */ }
   const on = () => mode === 'on' || (mode !== 'off' && !system.matches);
-  const apply = () => document.documentElement.classList.toggle('calm', !on()); // fx.css switches everything off for .calm
+  let snowCv = null, snowRaf = 0;
+  const apply = () => { document.documentElement.classList.toggle('calm', !on()); syncSnow(); }; // fx.css switches everything off for .calm
   apply(); system.addEventListener('change', apply);
   function setMode(v) { mode = v; try { localStorage.setItem(KEY, v); } catch { /* ignore */ } apply(); }
   const EASE = 'cubic-bezier(.2,.75,.25,1)';
@@ -143,6 +144,74 @@ const fx = (() => {
     requestAnimationFrame(step);
   }
 
+  // ---- winter snowfall canvas (active in Winter theme when animations are on) ---
+  function stopSnow() {
+    if (snowRaf) { cancelAnimationFrame(snowRaf); snowRaf = 0; }
+    if (snowCv) { snowCv.remove(); snowCv = null; }
+  }
+  function startSnow() {
+    if (snowCv || !document.body) return;
+    const cv = document.createElement('canvas'); cv.className = 'fx-snow'; cv.setAttribute('aria-hidden', 'true');
+    document.body.append(cv); snowCv = cv;
+    const g = cv.getContext('2d');
+    let W = 0, H = 0;
+    const resize = () => {
+      if (!snowCv) return;
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      W = innerWidth; H = innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    const onResize = () => resize();
+    addEventListener('resize', onResize);
+    // 65 delicate snowflakes: mix of soft snow dots and crystalline 6-pointed flakes
+    const flakes = Array.from({ length: 65 }, (_, i) => ({
+      x: Math.random() * W, y: Math.random() * H,
+      r: i < 20 ? 3.2 + Math.random() * 2.8 : 1.1 + Math.random() * 2.1,
+      crystal: i < 20,
+      vy: 0.42 + Math.random() * 0.9,
+      vx: (Math.random() - 0.5) * 0.35,
+      sway: Math.random() * 6.28, swaySpd: 0.012 + Math.random() * 0.02,
+      ang: Math.random() * 6.28, vang: (Math.random() - 0.5) * 0.018,
+      alpha: i < 20 ? 0.34 + Math.random() * 0.32 : 0.22 + Math.random() * 0.42,
+    }));
+    const drawCrystal = (r) => {
+      g.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        const cx = Math.cos(a), sy = Math.sin(a);
+        g.moveTo(0, 0); g.lineTo(cx * r, sy * r);
+        const mx = cx * r * 0.58, my = sy * r * 0.58, b = r * 0.28;
+        g.moveTo(mx, my); g.lineTo(mx + Math.cos(a + 0.65) * b, my + Math.sin(a + 0.65) * b);
+        g.moveTo(mx, my); g.lineTo(mx + Math.cos(a - 0.65) * b, my + Math.sin(a - 0.65) * b);
+      }
+      g.stroke();
+    };
+    const tick = () => {
+      if (!snowCv) { removeEventListener('resize', onResize); return; }
+      if (!document.hidden) {
+        g.clearRect(0, 0, W, H);
+        for (const f of flakes) {
+          f.sway += f.swaySpd; f.y += f.vy; f.x += f.vx + Math.sin(f.sway) * 0.45; f.ang += f.vang;
+          if (f.y > H + 12) { f.y = -12; f.x = Math.random() * W; }
+          if (f.x < -16) f.x = W + 16; else if (f.x > W + 16) f.x = -16;
+          g.save(); g.globalAlpha = f.alpha; g.translate(f.x, f.y);
+          if (f.crystal) { g.rotate(f.ang); g.strokeStyle = '#e8f5ff'; g.lineWidth = 0.9; drawCrystal(f.r); }
+          else { g.fillStyle = '#edf6ff'; g.beginPath(); g.arc(0, 0, f.r, 0, Math.PI * 2); g.fill(); }
+          g.restore();
+        }
+      }
+      snowRaf = requestAnimationFrame(tick);
+    };
+    snowRaf = requestAnimationFrame(tick);
+  }
+  function syncSnow() {
+    const want = on() && document.documentElement.dataset.theme === 'winter';
+    if (want) startSnow(); else stopSnow();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncSnow); else syncSnow();
+
   // ---- start-up screen ---------------------------------------------------------
   const splash = document.getElementById('splash');
   const hide = () => { if (!splash) return; splash.classList.add('out'); setTimeout(() => splash.remove(), 400); };
@@ -150,5 +219,5 @@ const fx = (() => {
   // the editor is ready: let the picture play to its end (about 1.2 s after the page opened), then open
   const ready = () => setTimeout(hide, on() ? Math.max(0, 1200 - performance.now()) : 0);
 
-  return { view, caseDrawn, caseDropped, countTo, saved, ready, celebrate, setMode, mode: () => mode, systemOff: () => system.matches };
+  return { view, caseDrawn, caseDropped, countTo, saved, ready, celebrate, setMode, syncSnow, mode: () => mode, systemOff: () => system.matches };
 })();
