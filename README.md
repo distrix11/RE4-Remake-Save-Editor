@@ -50,11 +50,11 @@ Every item of the catalogue has its own icon. They are rendered from original 3D
 
 | | |
 |---|---|
-| ![Money](docs/screenshots/01-money.png) | ![Inventory](docs/screenshots/02-inventory.png) |
-| ![Dragging an item](docs/screenshots/03-case-drag.png) | ![Merchant requests](docs/screenshots/04-merchant-requests.png) |
-| ![Treasures](docs/screenshots/05-treasures.png) | ![Change summary](docs/screenshots/07-change-summary.png) |
-| ![Case view](docs/screenshots/08-case-view.png) | ![Settings](docs/screenshots/09-settings.png) |
-| ![Case view: the menu of an item and its panel](docs/screenshots/06-case-menu.png) | |
+| ![Overview and S+ Tracker](docs/screenshots/01-money.png) | ![Inventory list (Classic Herb theme)](docs/screenshots/02-inventory.png) |
+| ![Case view (Winter theme)](docs/screenshots/03-case-drag.png) | ![Merchant requests (Winter theme)](docs/screenshots/04-merchant-requests.png) |
+| ![Treasures and gem calculator](docs/screenshots/05-treasures.png) | ![Change summary](docs/screenshots/07-change-summary.png) |
+| ![Case view (RE4 Remake Dark theme)](docs/screenshots/08-case-view.png) | ![Settings](docs/screenshots/09-settings.png) |
+| ![Case view: RE4 tooltip and linked attachments](docs/screenshots/06-case-menu.png) | |
 
 ## Requirements
 
