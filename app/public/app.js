@@ -18,7 +18,7 @@ async function api(path, body) {
   const j = await r.json();
   if (j.error) throw new Error(j.error);
   if (DIRTY_ROUTES.has(path) && data) { data.dirty = true; updateDirty(); }
-  if (['repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'tutorials', 'files'].includes(path) && j.changed && data) { data.dirty = true; updateDirty(); }
+  if (['repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'tutorials', 'files', 'health', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'merchant-upgrades', 'profile-unlocks', 'loadout-import'].includes(path) && j.changed && data) { data.dirty = true; updateDirty(); }
   if (path === 'merge-stacks' && (j.merged || j.removed) && data) data.dirty = true;
   if (j.undo !== undefined && data) data.undo = j.undo;
   if (j.redo !== undefined && data) data.redo = j.redo;
@@ -141,11 +141,12 @@ document.addEventListener('click', (e) => { document.querySelectorAll('.menu.on'
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.menu.on').forEach((m) => m.classList.remove('on')); });
 
 // ---------------------------------------------------------------- files / slots
+const isSlotFile = (n) => /Slot\.bin$/.test(n) || n === 'data000.bin';
 async function loadFiles() {
   cfg = await api('config');
   if (cfg.noSaveDir) { $('#slot').disabled = true; return; }
   const sel = $('#slot'); sel.innerHTML = '<option value="">' + esc(t('chooseSlot')) + '</option>';
-  const slots = cfg.files.filter((f) => /Slot\.bin$/.test(f.name)), tech = cfg.files.filter((f) => !/Slot\.bin$/.test(f.name));
+  const slots = cfg.files.filter((f) => isSlotFile(f.name)), tech = cfg.files.filter((f) => !isSlotFile(f.name));
   const og = (label, files) => {
     const g = document.createElement('optgroup'); g.label = label;
     for (const f of files) { const o = document.createElement('option'); o.value = f.name; o.textContent = optLabel(f); g.append(o); }
@@ -180,13 +181,14 @@ function drawMiniCase(el, s) {
 }
 function showStart() {
   if (cur || !cfg || cfg.noSaveDir) return;
-  const slots = cfg.files.filter((f) => /Slot\.bin$/.test(f.name));
+  const slots = cfg.files.filter((f) => isSlotFile(f.name));
   if (!slots.length) { view.innerHTML = '<div class="empty">' + esc(t('noSlots')) + '</div>'; return; }
   const card = (f) => {
-    const s = summaries[f.name], si = s && s.slotInfo, sw = slotNo(f.name) >= 100;
+    const s = summaries[f.name], si = s && s.slotInfo, sw = slotNo(f.name) >= 100, isAuto = f.name === 'data000.bin';
     const line1 = s ? [s.difficultyName || (si && si.difficultyText), si && si.chapter ? t('chapterFull', { n: si.chapter }) : null, si && si.playthrough > 1 ? 'New Game+' : null].filter(Boolean).join(' · ') : t('reading');
     const line2 = s ? [hours(s.playTime), t('savesCount', { n: si && si.saves != null ? si.saves : s.saveCount }), t('savedOn', { date: new Date(f.mtime).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'short', year: 'numeric' }) })].join(' · ') : '';
-    return '<button class="slotcard" data-name="' + esc(f.name) + '">' + (s && s.case ? '<span class="mini" data-name="' + esc(f.name) + '"></span>' : '<img alt="" src="icons/items/' + (SKIN_PIC[s && s.caseSkin] || 'case_silver') + '.png">') + '<span><span class="t">' + esc(slotTitle(f.name)) + (sw ? '<small>' + esc(t('separateWays')) + '</small>' : '') + '</span>' +
+    const badge = sw ? '<small>' + esc(t('separateWays')) + '</small>' : (isAuto ? '<small>' + esc(t('autosaveBadge')) + '</small>' : '');
+    return '<button class="slotcard" data-name="' + esc(f.name) + '">' + (s && s.case ? '<span class="mini" data-name="' + esc(f.name) + '"></span>' : '<img alt="" src="icons/items/' + (SKIN_PIC[s && s.caseSkin] || 'case_silver') + '.png">') + '<span><span class="t">' + esc(slotTitle(f.name)) + badge + '</span>' +
       '<div class="l">' + esc(line1) + (si && si.zone ? '<br>' + esc(si.zone) : '') + '<br>' + esc(line2) + '</div>' + (s ? '<div class="m">' + fmt(s.ptas) + ' PTAS</div>' : '') + '</span></button>';
   };
   const hasProfile = cfg.files.some((f) => f.name === 'data00-1.bin');
@@ -205,7 +207,8 @@ function showStart() {
       : '<div class="l">' + esc(t('reading')) + '</div>';
     return '<button class="slotcard profcard" id="bStartProfile"><span class="picon">' + ic('star') + '</span><span style="flex:1;min-width:0"><span class="t">' + esc(t('profileCardTitle')) + '<small>data00-1.bin</small></span><div class="l">' + esc(t('profileCardDesc')) + '</div>' + tags + '</span></button>';
   })();
-  view.innerHTML = '<div class="starthead"><h2>' + esc(t('yourSaves')) + '</h2><span class="dim">' + esc(t('chooseSlotHint')) + '</span></div>' + profHtml + '<div class="slots">' + slots.map(card).join('') + '</div>';
+  view.innerHTML = '<div class="starthead"><h2>' + esc(t('yourSaves')) + '</h2><span class="dim">' + esc(t('chooseSlotHint')) + '</span><span class="sp"></span><button class="sm" id="bStartResign">' + ic('key') + esc(t('resignBtn')) + '</button></div>' + profHtml + '<div class="slots">' + slots.map(card).join('') + '</div>';
+  if ($('#bStartResign')) $('#bStartResign').onclick = () => openResignModal();
   if (hasProfile && $('#bStartProfile')) $('#bStartProfile').onclick = () => openFile('data00-1.bin');
   view.querySelectorAll('.slotcard[data-name]').forEach((b) => (b.onclick = () => openFile(b.dataset.name)));
   view.querySelectorAll('.slotcard .mini').forEach((el) => drawMiniCase(el, summaries[el.dataset.name]));
@@ -214,7 +217,7 @@ async function loadSummaries() {
   if (cfg && cfg.files && cfg.files.some((x) => x.name === 'data00-1.bin')) {
     try { const r = await api('profile-summary'); profileSum = r.profile || null; if (!cur && document.querySelector('.slots')) showStart(); } catch { /* ignore */ }
   }
-  for (const f of cfg.files.filter((x) => /Slot\.bin$/.test(x.name))) {
+  for (const f of cfg.files.filter((x) => isSlotFile(x.name))) {
     try { summaries[f.name] = await api('summary', { name: f.name }); } catch { /* ignore */ }
     const o = [...$('#slot').options].find((x) => x.value === f.name); if (o) o.textContent = optLabel(f);
     if (!cur && document.querySelector('.slots')) showStart(); // the cards fill in one by one
@@ -297,7 +300,7 @@ function render() {
   view.style.minHeight = view.offsetHeight + 'px'; // no jump while the page is rebuilt
   view.innerHTML = '';
   const list = data.isSlot
-    ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ...(data.quests && data.quests.length ? [['quests', t('tabQuests')]] : []), ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ...(data.files ? [['files', t('tabFiles')]] : []), ['achievements', t('tabAchievements')], ['tree', t('tabAdvanced')]]
+    ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ...(data.quests && data.quests.length ? [['quests', t('tabQuests')]] : []), ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ...(data.files ? [['files', t('tabFiles')]] : []), ...((data.charms || data.gallery) ? [['extras', t('tabExtras')]] : []), ['achievements', t('tabAchievements')], ['tree', t('tabAdvanced')]]
     : [...(data.profile ? [['profile', t('tabProfile')]] : []), ...(data.tutorials ? [['tutorials', t('tabTutorials')]] : []), ['tree', t('tabFileData')]];
   const tabs = document.createElement('div'); tabs.className = 'tabs';
   for (const [k, t] of list) {
@@ -307,7 +310,7 @@ function render() {
   view.append(tabs);
   const body = document.createElement('div'); view.append(body);
   fx.view(body, [cur, tab, tab === 'inv' ? ui.inv + ui.view : ''].join('|'));
-  if (tab === 'money') renderMoney(body); else if (tab === 'inv') renderInventory(body); else if (tab === 'quests') renderQuests(body); else if (tab === 'treasures') renderTreasures(body); else if (tab === 'files') renderFiles(body); else if (tab === 'achievements') renderAchievements(body); else if (tab === 'profile') renderProfile(body); else if (tab === 'tutorials') renderTutorials(body); else if (!cfg.advancedAccepted) renderAdvancedGate(body); else renderTree(body);
+  if (tab === 'money') renderMoney(body); else if (tab === 'inv') renderInventory(body); else if (tab === 'quests') renderQuests(body); else if (tab === 'treasures') renderTreasures(body); else if (tab === 'files') renderFiles(body); else if (tab === 'extras') renderExtrasTab(body); else if (tab === 'achievements') renderAchievements(body); else if (tab === 'profile') renderProfile(body); else if (tab === 'tutorials') renderTutorials(body); else if (!cfg.advancedAccepted) renderAdvancedGate(body); else renderTree(body);
   view.style.minHeight = ''; window.scrollTo(0, y);
 }
 
@@ -491,6 +494,7 @@ function renderMoney(root) {
     tc.append(grid2);
     root.append(tc);
   }
+  if (typeof renderOverviewExtras === 'function') renderOverviewExtras(root);
 }
 
 // ---------------------------------------------------------------- profile tab (data00-1.bin)
@@ -550,6 +554,7 @@ function renderProfile(root) {
   }
   info.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('profileNote')) + '</p>');
   root.append(info);
+  if (typeof renderProfileUnlocks === 'function') renderProfileUnlocks(root);
 }
 
 // ---------------------------------------------------------------- tutorials tab (data00-1.bin / data000.bin)
@@ -685,8 +690,8 @@ function renderFiles(root) {
   tEl.innerHTML = '<tr><th style="width:56px">#</th><th>' + esc(t('filesColId')) + '</th><th style="width:170px">' + esc(t('filesColCat')) + '</th><th style="width:130px">' + esc(t('tutorialColStatus')) + '</th><th style="width:150px"></th></tr>';
   filtered.forEach((it, idx) => {
     const tr = document.createElement('tr');
-    const specialName = it.id === 10001 ? t('fileHunnigan1Name') : (it.id === 10002 ? t('fileHunnigan2Name') : '');
-    const idLabel = '#' + it.id + (specialName ? ' · ' + specialName : '');
+    const readable = typeof fileDocLabel === 'function' ? fileDocLabel(it.id, it.cat) : '';
+    const idLabel = '#' + it.id + (readable ? ' · ' + readable : '');
     const riskTag = it.storyRisk ? ' <span class="tag" style="color:var(--warn,#e5a93c)" title="' + esc(t('filesStoryRiskBanner')) + '">' + esc(t('fileStoryRiskTag')) + '</span>' : '';
     tr.innerHTML = '<td class="mono dim">' + (idx + 1) + '</td><td class="mono">' + esc(idLabel) + riskTag + '</td>' +
       '<td><span class="tag">' + esc(catLbl[it.cat] || it.cat) + '</span></td>' +

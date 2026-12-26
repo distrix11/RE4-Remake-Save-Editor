@@ -300,6 +300,77 @@ async function online() {
             JSON.stringify({ skipped: rAll0.skippedStoryRisk, blocked1: !!blocked1, blocked2: !!blocked2, bugged: bugged0.storyRiskUnlocked, escAfter, rsBit2After }));
         }
       }
+      // v1.3.0 slot extras: Health, DA Rank, Clockwork Castellans, Shooting Gallery, Charms, Merchant Caps, Loadout export/import
+      const oe = await api('open', { name: main });
+      if (oe.health && oe.health.length) {
+        const p0 = oe.health[0];
+        const hr = await api('health', { name: main, index: p0.index, hp: 500, maxHp: 2200 });
+        const hdf = await api('diff', { name: main });
+        const hu = await api('undo', { name: main });
+        check('v1.3.0 health edit, diff and undo',
+          !hr.error && hr.hp === 500 && hr.maxHp === 2200 &&
+          hdf.changes.some((c) => /health/i.test(c.text)) &&
+          hu.health[0].hp === p0.hp && hu.health[0].maxHp === p0.maxHp,
+          hr.error);
+      }
+      if (oe.gameRank) {
+        const oldAp = oe.gameRank.actionPoint;
+        const gr = await api('game-rank', { name: main, actionPoint: 9500, itemPoint: 8000 });
+        const gdf = await api('diff', { name: main });
+        const gu = await api('undo', { name: main });
+        check('v1.3.0 dynamic difficulty (DA) edit, diff and undo',
+          !gr.error && gr.actionPoint === 9500 && gr.itemPoint === 8000 && gr.rank === 10 &&
+          gdf.changes.some((c) => /Dynamic difficulty/i.test(c.text)) &&
+          gu.gameRank.actionPoint === oldAp,
+          gr.error);
+      }
+      if (oe.castellans) {
+        const cr = await api('castellans', { name: main, action: 'unlock-all' });
+        const cu = await api('undo', { name: main });
+        check('v1.3.0 Clockwork Castellans unlock-all and undo',
+          !cr.error && cr.destroyed === 16 && cu.castellans.destroyed === oe.castellans.destroyed,
+          cr.error);
+      }
+      if (oe.gallery) {
+        const gl = await api('gallery', { name: main, action: 's-rank-all' });
+        const glu = await api('undo', { name: main });
+        check('v1.3.0 Shooting Gallery S-rank-all and undo',
+          !gl.error && gl.gallery.sRanks === 12 && gl.gallery.allMedals === 12 && glu.gallery.allMedals === oe.gallery.allMedals,
+          gl.error);
+      }
+      if (oe.charms) {
+        const ch = await api('charms-add-all', { name: main });
+        const chu = await api('undo', { name: main });
+        check('v1.3.0 Charms add-all missing and undo',
+          !ch.error && ch.charms.missingNonDlc === 0 && chu.charms.owned === oe.charms.owned,
+          ch.error);
+      }
+      const lex = await api('loadout-export', { name: main });
+      const lim = await api('loadout-import', { name: main, loadout: lex.loadout });
+      await api('revert', { name: main });
+      check('v1.3.0 Case Loadout export and round-trip import',
+        !lex.error && lex.loadout && lex.loadout.format === 're4-loadout-v1' && !lim.error,
+        lex.error || lim.error);
+    }
+    // Autosave (data000.bin) opens as a full editable slot
+    if (fs.existsSync(path.join(dir, 'data000.bin'))) {
+      const oa = await api('open', { name: 'data000.bin' });
+      check('v1.3.0 Autosave (data000.bin) opens as full editable slot',
+        !oa.error && oa.isSlot === true && oa.isAutosave === true && oa.overview && oa.files && oa.health && oa.gameRank && oa.castellans,
+        oa.error);
+      // SteamID Save Re-sign (Account Transfer): encrypt with foreign SteamID64, re-sign to current account, verify wrong ID rejected
+      const LIME = require('../app/lime');
+      const raw0 = fs.readFileSync(path.join(dir, 'data000.bin'));
+      const plain0 = LIME.unpack(raw0, Number(account));
+      const foreignAcc = 111222333;
+      const foreignSteam64 = (76561197960265728n + BigInt(foreignAcc)).toString();
+      const foreignPacked = LIME.pack(plain0, foreignAcc, raw0.readUInt32LE(12));
+      const badResign = await api('resign', { data: foreignPacked.toString('base64'), fileName: 'data001Slot.bin', fromSteamId: '999888777' });
+      const okResign = await api('resign', { data: foreignPacked.toString('base64'), fileName: 'data001Slot.bin', fromSteamId: foreignSteam64 });
+      const unpackedBack = okResign.data ? LIME.unpack(Buffer.from(okResign.data, 'base64'), Number(account)) : null;
+      check('v1.3.0 SteamID save re-sign (SteamID64 -> local account) and wrong-ID rejection',
+        !!badResign.error && !okResign.error && !!unpackedBack && Buffer.compare(unpackedBack, plain0) === 0,
+        okResign.error || (!badResign.error && 'wrong ID not rejected'));
     }
     // Separate Ways files & documents check (AO_File00 + shared File00 + AdditionalFileManager)
     const swSlot = slots.find((f) => Number(/\d+/.exec(f)[0]) >= 100);
@@ -328,6 +399,21 @@ async function online() {
         check('data00-1.bin: CP edit, negative refused, diff and undo',
           !!badCp.error && !goodCp.error && Number(goodCp.value) === oldCp + 5000 && cpDiff.changes.some((c) => /CP/i.test(c.text)) && Number(cpUndo.profile.cp.value) === oldCp,
           goodCp.error);
+      }
+      if (o.profileUnlocks) {
+        const pu1 = await api('profile-unlocks', { name: 'data00-1.bin', kind: 'exShop', action: 'buy-all' });
+        const pu2 = await api('profile-unlocks', { name: 'data00-1.bin', kind: 'costumes', action: 'unlock-all' });
+        const pu3 = await api('profile-unlocks', { name: 'data00-1.bin', kind: 'accessories', action: 'unlock-all' });
+        const pu4 = await api('profile-unlocks', { name: 'data00-1.bin', kind: 'challengesMain', action: 'unlock-all' });
+        const puDiff = await api('diff', { name: 'data00-1.bin' });
+        await api('revert', { name: 'data00-1.bin' });
+        check('v1.3.0 data00-1.bin: Profile unlocker (ExShop, Costumes, Accessories, Challenges) and diff',
+          !pu1.error && pu1.profileUnlocks.exShop.unbought === 0 &&
+          !pu2.error && pu2.profileUnlocks.costumes.locked === 0 &&
+          !pu3.error && pu3.profileUnlocks.accessories.locked === 0 &&
+          !pu4.error && pu4.profileUnlocks.challengesMain.locked === 0 &&
+          puDiff.changes.some((c) => /Extra Content Shop/i.test(c.text)),
+          pu1.error || pu2.error || pu3.error || pu4.error);
       }
       if (o.tutorials) {
         const hadLocked = o.tutorials.locked > 0 || o.tutorials.dirtyUnused > 0;

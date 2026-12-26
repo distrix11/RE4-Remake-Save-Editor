@@ -66,6 +66,13 @@ function renderCaseBar(root, inv) {
   act('star', t('upgradeAllWeapons'), 'Every normal upgrade of every weapon in the case to the maximum (4); the exclusive upgrades are not touched', 'upgrade-weapons', (r) => (r.changed ? 'Weapons fully upgraded: ' + r.changed : 'Every weapon is already fully upgraded'));
   act('plus', t('fillAmmoStacks'), 'Fill the ammunition and gunpowder stacks of the case to their full size', 'fill-stacks', (r) => (r.changed ? 'Stacks filled: ' + r.changed : 'Nothing to fill'));
   act('sort', t('mergeStacks'), 'Combine partial ammo and gunpowder stacks of the same type to free up cells', 'merge-stacks', (r) => (r.merged || r.removed ? t('toastMergedStacks', { n: r.removed }) : t('toastNothingMerge')));
+  if (typeof exportCaseLoadout === 'function') {
+    const be = document.createElement('button'); be.innerHTML = ic('export') + esc(t('loadoutExportBtn'));
+    be.onclick = () => { menu.classList.remove('on'); exportCaseLoadout(); };
+    const bi = document.createElement('button'); bi.innerHTML = ic('file') + esc(t('loadoutImportBtn'));
+    bi.onclick = () => { menu.classList.remove('on'); importCaseLoadout(); };
+    menu.append(be, bi);
+  }
   mb.onclick = (e) => { e.stopPropagation(); menu.classList.toggle('on'); };
   mw.append(mb, menu);
 

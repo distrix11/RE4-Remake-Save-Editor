@@ -8,6 +8,7 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const { parse, readValue, writeValue, isEditable } = require('./parser');
 const INV = require('./inventory');
+const EXT = require('./extras');
 const { hashName } = require('./murmur');
 const LIME = require('./lime');
 const STEAM = require('./steam');
@@ -21,6 +22,7 @@ const VERSION = (readJsonSafe(path.join(__dirname, '..', 'package.json'), {}).ve
 const ROOT = path.join(__dirname, '..');
 const CFG_PATH = path.join(__dirname, 'config.json');
 const SAVE_RE = /^data[0-9-]+(Slot)?\.bin$/;
+const isEditableSlot = (n) => /Slot\.bin$/.test(n || '') || n === 'data000.bin';
 const isSeparateWaysSlot = (n) => Number((/^data(\d+)Slot\.bin$/.exec(n || '') || [])[1]) >= 100; // slots 100 and up are Separate Ways
 const DEFAULT_CFG = {
   saveDir: null, // auto-detected when empty, see detectSaveDir()
@@ -231,7 +233,7 @@ function readJson(req) {
   });
 }
 function fresh(S) {
-  const isSlot = /Slot\.bin$/.test(S.name);
+  const isSlot = isEditableSlot(S.name);
   return {
     overview: isSlot ? INV.overview(S) : {},
     stats: isSlot ? INV.gameStats(S) : null,
@@ -240,8 +242,15 @@ function fresh(S) {
     quests: isSlot ? INV.quests(S) : [],
     treasures: isSlot ? INV.treasures(S) : null,
     files: isSlot ? INV.files(S) : null,
+    health: isSlot ? EXT.playerHealth(S) : null,
+    gameRank: isSlot ? EXT.gameRank(S) : null,
+    castellans: isSlot ? EXT.castellans(S) : null,
+    gallery: isSlot ? EXT.gallery(S) : null,
+    charms: isSlot ? EXT.charms(S) : null,
+    merchantUpgrades: isSlot ? EXT.merchantUpgrades(S) : null,
     tutorials: INV.tutorials(S),
     profile: !isSlot ? INV.profile(S) : null,
+    profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null,
     nodes: S.parsed.nodes.length, root: S.parsed.root, dirty: S.dirty,
     undo: (S.undo || []).length, redo: (S.redo || []).length,
   };
@@ -364,6 +373,16 @@ function retargetSlot(plain, parsed, targetNo) {
     if (m && String(targetNo).length === m[1].length) Buffer.from(String(targetNo), 'utf16le').copy(plain, start + m.index * 2);
   }
 }
+function parseSteamAccountId(raw) {
+  let s = String(raw || '').trim();
+  const m3 = /^\[U:1:(\d+)\]$/.exec(s);
+  if (m3) s = m3[1];
+  if (!/^\d+$/.test(s)) throw new Error('Invalid Steam ID: enter a SteamID64 (7656119...) or Steam3 account number (the folder name under Steam/userdata/)');
+  let id = BigInt(s);
+  if (id >= STEAM_BASE) id -= STEAM_BASE;
+  if (id <= 0n || id > 0xFFFFFFFFn) throw new Error('Steam ID out of valid range');
+  return id.toString();
+}
 async function copySlot(from, to, force) {
   if (!SLOT_RE.test(from) || !SLOT_RE.test(to) || from === to) throw new Error('Invalid files');
   if (slotFamily(from) !== slotFamily(to)) throw new Error('You can only copy between slots of the same kind (regular 0xx or 1xx)');
@@ -432,7 +451,7 @@ async function profileSummaryData() {
 const routes = {
   'POST /api/achievements': async (b) => {
     const steam = STEAM.readAchievements(cfg.saveDir);
-    const S = b.name && /Slot\.bin$/.test(b.name) ? sessions.get(b.name) : null;
+    const S = b.name && isEditableSlot(b.name) ? sessions.get(b.name) : null;
     let stats = null, hints = {};
     if (S) { stats = { game: INV.gameStats(S), range: INV.rangeStats(S), weapons: INV.weaponStatus(S) }; hints = buildHints(S, stats); }
     return { steam, stats, hints };
@@ -445,8 +464,9 @@ const routes = {
   'POST /api/copy-slot': async (b) => copySlot(b.name, b.to, b.force),
   'POST /api/diff': async (b) => {
     const S = need(b.name);
-    const changes = INV.describeChanges(S, S.orig, (id) => (QUEST_INFO[id] ? QUEST_INFO[id].n.replace(/ \(.*\)$/, '') : ''));
-    return { changes, dirty: !!S.dirty, rawEdits: Object.keys(S.edits || {}).length };
+    const base = INV.describeChanges(S, S.orig, (id) => (QUEST_INFO[id] ? QUEST_INFO[id].n.replace(/ \(.*\)$/, '') : ''));
+    const extra = EXT.describeExtraChanges(S, { buf: S.orig, parsed: parse(S.orig) });
+    return { changes: [...base, ...extra], dirty: !!S.dirty, rawEdits: Object.keys(S.edits || {}).length };
   },
   'POST /api/move': async (b) => { const S = need(b.name); guard(S); INV.moveItem(S, Number(b.inv), Number(b.idx), b.x, b.y, b.dir); S.dirty = true; return fresh(S); },
   'POST /api/swap': async (b) => { const S = need(b.name); guard(S); const r = INV.swapOrMerge(S, Number(b.inv), Number(b.idxA), Number(b.idxB), b.dirA); if (r.action !== 'none') S.dirty = true; return { ...r, ...fresh(S) }; },
@@ -582,7 +602,7 @@ const routes = {
   'GET /api/profile-summary': async () => ({ profile: await profileSummaryData() }),
   'GET /api/config': async () => ({ version: VERSION, advancedAccepted: cfg.advancedAccepted === true, noSaveDir: !cfg.saveDir, files: fileList(), catalog: INV.CATALOG, categories: INV.CATEGORIES, questInfo: QUEST_INFO }),
   'POST /api/summary': async (b) => {
-    if (!/Slot.bin$/.test(b.name || '') || !SAVE_RE.test(b.name)) throw new Error('Invalid file name');
+    if (!isEditableSlot(b.name) || !SAVE_RE.test(b.name)) throw new Error('Invalid file name');
     const S = { buf: await unpackCached(b.name) }; S.parsed = readSave(S.buf, b.name);
     const ov = INV.overview(S);
     return { ptas: ov.ptas && ov.ptas.value, playTime: ov.playTime && ov.playTime.value, saveCount: ov.saveCount && ov.saveCount.value, difficulty: ov.difficulty && ov.difficulty.value, difficultyName: ov.difficultyName, slotInfo: ov.slotInfo, caseSkin: ov.caseSkin, case: miniCase(S) };
@@ -592,13 +612,15 @@ const routes = {
     const buf = await unpackCached(b.name);
     const parsed = readSave(buf, b.name);
     const S = { name: b.name, buf, orig: Buffer.from(buf), parsed, dirty: false, edits: {}, undo: [], redo: [], headerWord3: readHeaderWord3(b.name) };
-    S.warnings = /Slot\.bin$/.test(b.name) ? formatWarnings(S) : [];
+    const isSlot = isEditableSlot(b.name);
+    S.warnings = isSlot ? formatWarnings(S) : [];
     S.stamp = diskStamp(b.name);
     sessions.set(b.name, S);
-    const isSlot = /Slot\.bin$/.test(b.name);
     const profSum = isSlot ? await profileSummaryData() : null;
-    return { name: b.name, isSlot, warnings: S.warnings, size: buf.length, nodes: parsed.nodes.length, root: parsed.root, undo: 0, redo: 0,
-      overview: isSlot ? INV.overview(S) : {}, stats: isSlot ? INV.gameStats(S) : null, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null, files: isSlot ? INV.files(S) : null, tutorials: INV.tutorials(S), profile: !isSlot ? INV.profile(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
+    return { name: b.name, isSlot, isAutosave: b.name === 'data000.bin', warnings: S.warnings, size: buf.length, nodes: parsed.nodes.length, root: parsed.root, undo: 0, redo: 0,
+      overview: isSlot ? INV.overview(S) : {}, stats: isSlot ? INV.gameStats(S) : null, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null, files: isSlot ? INV.files(S) : null,
+      health: isSlot ? EXT.playerHealth(S) : null, gameRank: isSlot ? EXT.gameRank(S) : null, castellans: isSlot ? EXT.castellans(S) : null, gallery: isSlot ? EXT.gallery(S) : null, charms: isSlot ? EXT.charms(S) : null, merchantUpgrades: isSlot ? EXT.merchantUpgrades(S) : null,
+      tutorials: INV.tutorials(S), profile: !isSlot ? INV.profile(S) : null, profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
   },
   'POST /api/node': async (b) => { const S = need(b.name); return describe(S, b.id); },
   // fields of the normal tabs: values the game itself uses (the Advanced tab only keeps to the type of the field)
@@ -697,6 +719,47 @@ const routes = {
   'POST /api/quest-complete': async (b) => { const S = need(b.name); const r = INV.completeQuest(S, b.idx === 'all' ? 'all' : Number(b.idx)); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/tutorials': async (b) => { const S = need(b.name); const r = INV.setTutorials(S, b.action, b.idx); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/files': async (b) => { const S = need(b.name); const r = INV.setFiles(S, b.action, b.target); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/health': async (b) => { const S = need(b.name); const r = EXT.setPlayerHealth(S, b.index, b.action, b.hp, b.maxHp); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/game-rank': async (b) => { const S = need(b.name); const r = EXT.setGameRank(S, b.actionPoint, b.itemPoint); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/castellans': async (b) => { const S = need(b.name); const r = EXT.setCastellans(S, b.action, b.bit); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/gallery': async (b) => { const S = need(b.name); const r = EXT.setGallery(S, b.action, b.stage); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/charms-add-all': async (b) => { const S = need(b.name); guard(S); const r = EXT.addAllMissingCharms(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/merchant-upgrades': async (b) => { const S = need(b.name); const r = EXT.unlockMerchantUpgrades(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/profile-unlocks': async (b) => { const S = need(b.name); const r = EXT.setProfileUnlocks(S, b.kind, b.action); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/loadout-export': async (b) => { const S = need(b.name); return { ok: true, loadout: EXT.exportLoadout(S, isSeparateWaysSlot(b.name)) }; },
+  'POST /api/loadout-import': async (b) => { const S = need(b.name); guard(S); const r = EXT.importLoadout(S, b.loadout, isSeparateWaysSlot(b.name)); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/resign': async (b) => {
+    const buf = Buffer.from(String(b.data || ''), 'base64');
+    if (!LIME.isEncrypted(buf)) throw new Error('This is not a valid encrypted RE4 Remake save file (DSSS header missing)');
+    const fromId = parseSteamAccountId(b.fromSteamId);
+    const toId = b.toSteamId && String(b.toSteamId).trim() ? parseSteamAccountId(b.toSteamId) : needAccount();
+    const hdr3 = buf.readUInt32LE(12);
+    let plain;
+    try { plain = LIME.unpack(buf, fromId); }
+    catch { throw new Error('Decryption failed: the source Steam ID does not match this save file, or the file is damaged.'); }
+    let parsed;
+    try { parsed = parse(plain); }
+    catch (e) { throw new Error('This decrypted file does not look like a valid RE4 Remake save: ' + e.message); }
+    const targetSlot = b.targetSlot ? String(b.targetSlot).trim() : '';
+    if (targetSlot) {
+      if (!SAVE_RE.test(targetSlot)) throw new Error('Invalid target slot name');
+      if (!b.force && await gameRunning()) return { running: true };
+      const dest = path.join(cfg.saveDir, targetSlot);
+      if (SLOT_RE.test(targetSlot)) retargetSlot(plain, parsed, Number(SLOT_RE.exec(targetSlot)[1]));
+      const packed = LIME.pack(plain, needAccount(), hdr3);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '_before-resign';
+      const bk = path.join(BACKUPS, stamp);
+      fs.mkdirSync(bk, { recursive: true });
+      if (fs.existsSync(dest)) fs.copyFileSync(dest, path.join(bk, targetSlot));
+      await writeVerified(targetSlot, plain, packed, dest);
+      sessions.delete(targetSlot); unpackCache.delete(targetSlot);
+      return { ok: true, installed: true, targetSlot, backup: bk };
+    }
+    const packed = LIME.pack(plain, toId, hdr3);
+    if (Buffer.compare(LIME.unpack(packed, toId), plain) !== 0) throw new Error('Safety verification failed on re-signed file');
+    const safeName = String(b.fileName || 'data001Slot.bin').replace(/[^A-Za-z0-9._-]/g, '') || 'data001Slot.bin';
+    return { ok: true, installed: false, fileName: safeName, data: packed.toString('base64') };
+  },
   'POST /api/refresh': async (b) => fresh(need(b.name)),
   'POST /api/save': async (b) => {
     const S = need(b.name);
@@ -730,7 +793,7 @@ function placed(S, n, at) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {};
   return INV.placeNewAt(S, n, at) ? { placedAt: true } : { placedAt: false };
 }
-const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'tutorials', 'files', 'repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
+const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'tutorials', 'files', 'health', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'merchant-upgrades', 'profile-unlocks', 'loadout-import', 'repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
 const UNDO_STEPS = 30;
 async function withUndo(key, body) {
   const S = UNDOABLE.has(key) ? sessions.get(body.name) : null;
@@ -744,7 +807,7 @@ async function withUndo(key, body) {
   if (!S.buf.equals(before.buf)) { S.undo.push(before); if (S.undo.length > UNDO_STEPS) S.undo.shift(); S.redo = []; }
   return { ...result, undo: S.undo.length, redo: (S.redo || []).length };
 }
-const NO_SAVE_OK = new Set(['POST /api/shortcut', 'POST /api/advanced-accept', 'GET /api/whatsnew', 'POST /api/whatsnew-seen', 'GET /api/update', 'POST /api/update', 'POST /api/update-dismiss', 'GET /api/config', 'GET /api/status', 'GET /api/settings', 'POST /api/settings', 'POST /api/browse', 'GET /api/diagnostics']);
+const NO_SAVE_OK = new Set(['POST /api/shortcut', 'POST /api/advanced-accept', 'GET /api/whatsnew', 'POST /api/whatsnew-seen', 'GET /api/update', 'POST /api/update', 'POST /api/update-dismiss', 'GET /api/config', 'GET /api/status', 'GET /api/settings', 'POST /api/settings', 'POST /api/browse', 'GET /api/diagnostics', 'POST /api/resign']);
 const MIME = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 // Every open window of the editor holds one connection to /api/live. Started by a launcher (EXIT_WITH_WINDOW), the server stops by itself a few
 // seconds after the last window is gone (or when none ever appears). The launcher cannot tell reliably: Edge may hand a new window to an old

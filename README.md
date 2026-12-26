@@ -15,7 +15,7 @@ It runs on your own computer, opens in your browser or its own window and never 
 > [!NOTE]
 > Version 1.0: every feature was checked in the game (see `docs/TESTING.md`). Please report what you find.
 
-**New in 1.2.5:** **Unlock all files & documents** with full Chapter 1 protection for both **Hunnigan #1 (`#10001`)** and **Hunnigan #2 (`#10002`)** (fixing the *"Head for the Lake"* objective bug on Chapter 1), cleaner `RadioEnd00`-only radio unlocking, 1-click **Fix Ch. 1** repair, and clearer Profile/Autosave labels — building on 1.2.0's **Profile & Extra Content (`data00-1.bin`)** editor (**CP points**, **Unlock all tutorial lessons**), **Repair body armor**, **Difficulty switcher**, inline **Play time & Save count** editors, and full **EN/RU** localization. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.2.5)
+**New in 1.3.0:** **SteamID Save Re-signer** (transfer saves between Steam accounts), **Profile Unlocker** (`data00-1.bin` Extra Content Shop, Costumes, Accessories, Challenges & Gallery), **Charms & Shooting Gallery** tab (all 32 charms, Tokens, LotteryTable info, 12 stages S-rank), **Player Health (HP / Max HP)**, **Dynamic Difficulty (DA)**, **Clockwork Castellans (16/16)**, **Merchant Lv. 5 upgrade caps**, readable **Files** titles, **Case Loadout `.json` export/import**, and full **Autosave (`data000.bin`)** editing. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.3.0)
 
 ## Features
 

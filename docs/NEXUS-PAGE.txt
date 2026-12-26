@@ -11,16 +11,16 @@ TAGS (suggestions)
 save editor, utility, inventory, attache case, money, pesetas, weapon upgrades, backup, tool
 
 VERSION
-1.2.5
+1.3.0
 
 SHORT SUMMARY (max ~350 characters)
-Unofficial local save editor for Resident Evil 4 (2023) on Steam: Profile editor (CP points & Unlock all tutorial lessons), Unlock all files & documents, 3D Case view (drag/swap/merge/rotate), weapons & upgrades, Difficulty/Time/Saves & S+ tracker, Body Armor repair, gem calculator, EN/RU.
+Unofficial local save editor for Resident Evil 4 (2023, Steam): SteamID save re-signer, Profile Unlocker (CP, Extra Content Shop, Costumes, Accessories, Challenges, Tutorials), Charms & Shooting Gallery, Health & DA Rank, Clockwork Castellans, Files & Documents, 3D Case view, Loadout presets, S+ tracker, EN/RU.
 
 REQUIREMENTS FIELD
 Windows 10/11, Steam version of Resident Evil 4 (2023), Node.js 20 or newer (LTS). No .NET needed.
 
 FILE
-RE4SaveEditor-1.2.5-nexus.zip  (main file)
+RE4SaveEditor-1.3.0-nexus.zip  (main file)
 File description: Script-only package. Install Node.js LTS once, extract the zip, double-click Start RE4 Save Editor.js.
 
 ==========================================================================================
@@ -41,9 +41,11 @@ FULL DESCRIPTION (Nexus BBCode)
 [size=5][b]What it does[/b][/size]
 Edit your save in a clean local window: it runs on your PC and never sends your saves anywhere.
 [list]
-[*][b]Profile & Extra Content (data00-1.bin)[/b]: edit [b]Extra Content Shop Points (CP)[/b], [b]Unlock all tutorial lessons[/b] (automatically skipping unused dev placeholders so blank rows never appear in-game), and view Challenges, Shop, and campaign clear progress from a dedicated Profile card on the start screen.
-[*][b]Overview, Money & S+ Tracker[/b]: Pesetas and Spinel, slot statistics (kills, deaths, accuracy, saves, play time), [b]Difficulty switcher[/b] (Assisted / Standard / Hardcore / Professional), and an [b]S+ Rank Tracker[/b] with inline [b]Play time[/b] & [b]Save count[/b] editors.
-[*][b]Attaché case[/b]: add, copy and delete items (about 220 in the catalogue, grenades and eggs included), set gems in the sockets of treasures with live Merchant price & [b]Best value[/b] / [b]Best gems for all treasures[/b], change counts, ammo and durability, delete equipped weapons, the [b]case size[/b] and the [b]case look[/b] (Silver, Black, Leather, Gold, Classic).
+[*][b]SteamID Save Re-signer (Account Transfer)[/b]: import any [b].bin[/b] save file from another Steam account (e.g. downloaded from Nexus Mods) and re-sign it to your own Steam account — or re-sign your save for a friend (supports SteamID64 & Steam3 account IDs, download or direct slot install with auto-backup).
+[*][b]Profile Unlocker (data00-1.bin)[/b]: edit [b]Extra Content Shop Points (CP)[/b], [b]Unlock & buy all Extra Content Shop items[/b], [b]Costumes & Accessories[/b] (Cat Ears, Chicken Hat, Gas Mask, Armor Ashley…), [b]Challenges[/b], [b]Profile Shooting Gallery[/b], and [b]Unlock all tutorial lessons[/b] (automatically skipping unused dev placeholders so blank rows never appear in-game).
+[*][b]Overview, Health, DA Rank, Castellans & S+ Tracker[/b]: Pesetas and Spinel, [b]Player Health (HP / Max HP)[/b] for Leon/Ashley/Ada, hidden [b]Dynamic Difficulty (DA / GameRank)[/b] editor, [b]Clockwork Castellans (16/16)[/b] chapter tracker, [b]Merchant Lv. 5 upgrade caps[/b], [b]Difficulty switcher[/b], and an [b]S+ Rank Tracker[/b] with inline [b]Play time[/b] & [b]Save count[/b] editors.
+[*][b]Charms & Shooting Gallery[/b]: view your 3 equipped charms and live [b]LotteryTable[/b] gacha seeds/pull counts, add [b]+10 Silver/Gold Tokens[/b] or [b]all missing charms[/b] (32-charm collection, skipping paid DLC automatically), and manage all [b]12 Shooting Gallery stages[/b] (1-A to 4-C: Unlock all, S-Rank + all bonus skulls).
+[*][b]Attaché case & Loadouts[/b]: add, copy and delete items (about 220 in the catalogue, grenades and eggs included), set gems in the sockets of treasures with live Merchant price & [b]Best value[/b] / [b]Best gems for all treasures[/b], change counts, ammo and durability, delete equipped weapons, [b]Export / Import case loadout (.json)[/b], the [b]case size[/b] and the [b]case look[/b] (Silver, Black, Leather, Gold, Classic), plus full editing for [b]Autosave (data000.bin)[/b].
 [*][b]Case view[/b]: your case lying down like in the game, with upgraded original 3D-rendered icons for every item and weapon. Drag items to move, [b]swap[/b], or [b]merge[/b] stacks, press [b]R[/b] while dragging to rotate, or press [b]Sort[/b] to tidy the case. Hover for a styled RE4 tooltip and linked attachment highlighting; see [b]EQ[/b], quick slots (1-8), loaded ammo, knife durability bars and exclusive stars right on the cells.
 [*][b]Add weapons[/b]: [b]Add weapon...[/b] puts a new weapon into your case (28 for the main campaign, 13 for Separate Ways), or copies one from another of your slots of the same campaign, and shows whether it fits. Every weapon of the list was checked in the game; the game deletes bonus or DLC weapons you have not unlocked.
 [*][b]Weapon upgrades[/b]: levels 0-4 set with steps like at the Merchant, [b]Full upgrade[/b], [b]Reset upgrades[/b] and [b]Upgrade all weapons[/b], and a switch for the exclusive upgrade. Every weapon gets its levels where the game keeps them.
@@ -98,8 +100,10 @@ This package needs [url=https://nodejs.org]Node.js[/url] 20 or newer, installed 
 [size=2][i]Unofficial fan tool, not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. The package contains no game assets.[/i][/size]
 
 ==========================================================================================
-CHANGELOG ENTRY FOR THE FILE (version 1.2.5)
+CHANGELOG ENTRY FOR THE FILE (version 1.3.0)
 ==========================================================================================
-- Fixed the "Head for the Lake" objective bug at the start of Chapter 1: verified in-game that Comms Log: Hunnigan #2 (#10002, RadioEnd00 bit 2) also immediately changes Chapter 1's objective to "Head for the Lake" even when #10001 is locked.
-- Protected both Chapter 1 story comms (#10001 and #10002) on Chapter 1 saves while unlocking all other 105 files cleanly (all 73 story files, 19 request notes, and #10003-#10015 radio logs verified safe in-game on Chapter 1).
-- Cleaner radio unlocking (writes only RadioEnd00 for Main Story comms) and upgraded the 1-click "Fix Ch. 1" repair button to reset both #10001 and #10002 (plus leftover RadioStart00 / RadioInitialVoiceStart00 / IsEscapeHouseEventFlag) back to 0.
+SteamID Save Re-signer (Account Transfer): re-sign any .bin RE4 Remake save from another Steam account (SteamID64 or Steam3) to your own account — download the re-signed file or install it straight into any slot with automatic backup.
+Profile Unlocker (data00-1.bin): unlock & purchase all Extra Content Shop items (433), Costumes (29), Accessories (48 — Cat Ears, Chicken Hat, Gas Mask, Armor Ashley, etc.), Main Story & Separate Ways Challenges, and Profile Shooting Gallery records.
+New Charms & Shooting Gallery tab: view equipped charms & live LotteryTable gacha seeds/pulls, add +10 Silver/Gold Tokens, add all missing charms (32-charm manager, skipping DLC automatically), and set S-Ranks + all skulls across all 12 Shooting Gallery stages (1-A to 4-C).
+Overview upgrades: edit Player Health (HP / Max HP for Leon, Ashley, Ada), tune hidden Dynamic Difficulty (DA / GameRank AP & IP, Rank 1-11), track/toggle all 16 Clockwork Castellans by chapter, and unlock Merchant Lv. 5 upgrade caps early.
+QoL improvements: readable EN/RU titles in the Files tab (all 15 radio logs, 19+7 request notes, and Village/Castle/Island regions), Case Loadout Export/Import (.json), and full slot editing support for Autosave (data000.bin).
