@@ -31,7 +31,13 @@ function toast(msg, kind) {
   clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), kind === 'err' ? 9000 : 4500);
 }
 const hours = (us) => { const s = Math.floor(Number(us) / 1e6); return `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`; };
-const slotTitle = (n) => { const m = /^data(\d+)Slot\.bin$/.exec(n); return m ? 'Slot ' + m[1] : n === 'data00-1.bin' ? 'Game settings' : n === 'data000.bin' ? 'Profile (service)' : n; };
+const slotTitle = (n) => {
+  const m = /^data(\d+)Slot\.bin$/.exec(n);
+  if (m) return 'Slot ' + m[1];
+  if (n === 'data00-1.bin') return typeof t === 'function' ? t('fileProfileSettings') : 'Profile & settings';
+  if (n === 'data000.bin') return typeof t === 'function' ? t('fileAutosave') : 'Autosave (service)';
+  return n;
+};
 const INV_TITLES = ['Case (weapons, ammo, healing)', 'Recipes, cases, charms', 'Key items', 'Treasures'];
 const itemName = (it) => userNames[it.itemId.value] || it.name;
 const catName = (c) => (c && cfg.categories[c]) || 'Other';
@@ -626,8 +632,9 @@ function renderFiles(root) {
     '</div>' +
     '<div class="bar" style="margin-bottom:12px"><i style="width:' + pct + '%"></i></div>';
   const actBar = document.createElement('div'); actBar.className = 'toolbar'; actBar.style.margin = '0 0 6px';
+  const safeLocked = fl.safeLocked !== undefined ? fl.safeLocked : fl.locked;
   const bAll = document.createElement('button'); bAll.className = 'pri'; bAll.innerHTML = ic('check') + esc(t('unlockAllFiles'));
-  bAll.disabled = fl.locked === 0;
+  bAll.disabled = safeLocked === 0;
   bAll.onclick = () => fileDo('unlock-all');
   const bStory = document.createElement('button'); bStory.innerHTML = ic('file') + esc(t('unlockStoryFiles'));
   bStory.disabled = c.story.unlocked >= c.story.total;
@@ -640,6 +647,9 @@ function renderFiles(root) {
   actBar.append(bAll, bStory, bReset);
   head.append(actBar);
   head.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('filesNote')) + '</p>');
+  if (fl.storyRiskLocked > 0) {
+    head.insertAdjacentHTML('beforeend', '<p class="note" style="color:var(--warn,#e5a93c);margin-top:6px">' + ic('warn') + esc(t('filesStoryRiskBanner')) + '</p>');
+  }
   root.append(head);
 
   const fbar = document.createElement('div'); fbar.className = 'toolbar';
@@ -667,12 +677,19 @@ function renderFiles(root) {
   tEl.innerHTML = '<tr><th style="width:56px">#</th><th>' + esc(t('filesColId')) + '</th><th style="width:170px">' + esc(t('filesColCat')) + '</th><th style="width:130px">' + esc(t('tutorialColStatus')) + '</th><th style="width:110px"></th></tr>';
   filtered.forEach((it, idx) => {
     const tr = document.createElement('tr');
-    tr.innerHTML = '<td class="mono dim">' + (idx + 1) + '</td><td class="mono">#' + it.id + '</td>' +
+    const idLabel = '#' + it.id + (it.id === 10001 ? ' · ' + t('fileHunnigan1Name') : '');
+    const riskTag = it.storyRisk ? ' <span class="tag" style="color:var(--warn,#e5a93c)" title="' + esc(t('filesStoryRiskBanner')) + '">' + esc(t('fileStoryRiskTag')) + '</span>' : '';
+    tr.innerHTML = '<td class="mono dim">' + (idx + 1) + '</td><td class="mono">' + esc(idLabel) + riskTag + '</td>' +
       '<td><span class="tag">' + esc(catLbl[it.cat] || it.cat) + '</span></td>' +
       '<td><span class="tag ' + (it.unlocked ? 'st-done' : '') + '">' + ic(it.unlocked ? 'check' : 'circle') + esc(it.unlocked ? t('tutorialUnlocked') : t('tutorialLocked')) + '</span></td>';
     const td = document.createElement('td'); td.className = 'acts';
     const b = document.createElement('button'); b.className = 'sm' + (it.unlocked ? ' ghost' : ''); b.textContent = it.unlocked ? t('tutorialBtnLock') : t('tutorialBtnUnlock');
-    b.onclick = () => fileDo('toggle', it.id);
+    b.onclick = async () => {
+      if (it.storyRisk && !it.unlocked) {
+        if (!(await sure(t('fileStoryRiskTitle'), t('fileStoryRiskConfirm'), t('tutorialBtnUnlock'), { danger: true }))) return;
+      }
+      fileDo('toggle', it.id);
+    };
     td.append(b); tr.append(td); tEl.append(tr);
   });
   card.append(tEl); root.append(card);
@@ -682,8 +699,13 @@ async function fileDo(action, target) {
     const r = await api('files', { name: cur, action, target });
     applyFresh(r); setButtons(); render();
     if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
-    if (action === 'unlock-story' || action === 'unlock-all') toast(r.changed ? t('toastFilesUnlocked', { changed: r.changed, unlocked: r.unlocked, total: r.total }) : t('toastFilesAlready'), r.changed ? 'ok' : '');
-    else if (action === 'reset-all') toast(r.changed ? t('toastFilesReset', { changed: r.changed }) : t('toastFilesNoneReset'), r.changed ? 'ok' : '');
+    if (action === 'unlock-story' || action === 'unlock-all') {
+      if (r.skippedStoryRisk > 0) {
+        toast(r.changed ? t('toastFilesUnlockedSkipped', { changed: r.changed, unlocked: r.unlocked, total: r.total }) : t('toastFilesOnlyStoryRisk'), r.changed ? 'ok' : '');
+      } else {
+        toast(r.changed ? t('toastFilesUnlocked', { changed: r.changed, unlocked: r.unlocked, total: r.total }) : t('toastFilesAlready'), r.changed ? 'ok' : '');
+      }
+    } else if (action === 'reset-all') toast(r.changed ? t('toastFilesReset', { changed: r.changed }) : t('toastFilesNoneReset'), r.changed ? 'ok' : '');
     else toast(t('toastFileToggled', { unlocked: r.unlocked, total: r.total }), 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }

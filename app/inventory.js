@@ -1287,12 +1287,13 @@ function describeChanges(S, origBuf, questName) {
 // ---- files & documents (FileManager + ScenarioFlagManager) -----------------
 // Each slot lists its valid campaign DocumentIDs in FileManager.GameSaveData.FileStatusData:
 //   Story files: 1..98 (File00 / FileRead00) and 601..627 in Separate Ways (AO_File00 / AO_FileRead00)
-//   Radio logs:  10001 (Comms Log: Hunnigan #1 -> FileManager.GameSaveData.IsEscapeHouseEventFlag),
+//   Radio logs:  10001 (Comms Log: Hunnigan #1 -> EventTimelineEnd00 bit 155, Hunter's Lodge cutscene),
 //                10002..10015 (RadioStart00 / RadioInitialVoiceStart00 / RadioEnd00),
 //                10101..10117 (AO_RadioStart00 / AO_RadioEnd00),
 //                and 10118..10125 in AdditionalFileManager.SaveData.FileSaveDatas
 //   Quest notes: 20001..20019 (QuestFile00 / QuestFileRead00), 20101..20107 (AO_QuestFile00 / AO_QuestFileRead00)
 const SKIP_FILE_IDS = new Set([]);
+const HUNNIGAN1_TIMELINE_BIT = 155;
 function flagGroupsMap(S) {
   const sf = sections(S).find((o) => o.c.endsWith('ScenarioFlagManager.SaveData'));
   const datas = sf && F(S, sf, 'Datas');
@@ -1335,30 +1336,40 @@ function setFlagBit(buf, fl, bit, on) {
   buf.writeUInt32LE(next, off);
   return true;
 }
-function fileEntrySpec(docId, groups, addMap, escapeFlagN) {
+function isBeforeHuntersLodge(S, fm, groups) {
+  // Chapter 2+ saves have System00 bit 2 set; Chapter 1 saves past the Hunter's Lodge have IsEscapeHouseEventFlag = 1.
+  // Only on a Chapter 1 save before leaving the Hunter's Lodge does setting EventTimelineEnd00 bit 155 skip the house encounter.
+  const sys = groups.get('System00');
+  if (sys && getFlagBit(S.buf, sys, 2)) return false;
+  const escN = fm && F(S, fm, 'IsEscapeHouseEventFlag');
+  if (escN && Number(readValue(S.buf, escN)) > 0) return false;
+  return true;
+}
+function fileEntrySpec(docId, groups, addMap) {
   if (docId <= 0 || docId === 10000 || docId === 20000 || SKIP_FILE_IDS.has(docId)) return null;
   if (docId < 600) {
     const fl = groups.get('File00'), rfl = groups.get('FileRead00');
     if (!fl || Math.floor(docId / 32) >= fl.cnt) return null;
-    return { cat: 'story', getFl: fl, readFl: rfl, voiceFl: null, bit: docId, addN: null, boolN: null };
+    return { cat: 'story', getFl: fl, readFl: rfl, voiceFl: null, bit: docId, addN: null, storyRisk: false };
   }
   if (docId < 10000) {
     const bit = docId - 600;
     const fl = groups.get('AO_File00'), rfl = groups.get('AO_FileRead00');
     if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'story', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, boolN: null };
+    return { cat: 'story', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, storyRisk: false };
   }
   if (docId === 10001) {
-    // Comms Log: Hunnigan #1 is gated by FileManager.GameSaveData.IsEscapeHouseEventFlag (not RadioStart00 bit 1)
-    const fl = groups.get('RadioStart00'), rfl = groups.get('RadioEnd00'), vfl = groups.get('RadioInitialVoiceStart00');
-    if (!escapeFlagN && (!fl || fl.cnt < 1)) return null;
-    return { cat: 'radio', getFl: fl, readFl: rfl, voiceFl: vfl, bit: 1, addN: null, boolN: escapeFlagN || null };
+    // Verified in-game: Comms Log: Hunnigan #1 ("Roost, this is Condor One") is gated strictly by
+    // EventTimelineEnd00 bit 155 (Hunter's Lodge upstairs cutscene), not RadioStart00 or IsEscapeHouseEventFlag.
+    const fl = groups.get('EventTimelineEnd00');
+    if (!fl || Math.floor(HUNNIGAN1_TIMELINE_BIT / 32) >= fl.cnt) return null;
+    return { cat: 'radio', getFl: fl, readFl: null, voiceFl: null, bit: HUNNIGAN1_TIMELINE_BIT, addN: null, storyRisk: true };
   }
   if (docId < 10100) {
     const bit = docId - 10000;
     const fl = groups.get('RadioStart00'), rfl = groups.get('RadioEnd00'), vfl = groups.get('RadioInitialVoiceStart00');
     if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'radio', getFl: fl, readFl: rfl, voiceFl: vfl, bit, addN: null, boolN: null };
+    return { cat: 'radio', getFl: fl, readFl: rfl, voiceFl: vfl, bit, addN: null, storyRisk: false };
   }
   if (docId < 20000) {
     const addN = addMap.get(docId) || null;
@@ -1367,19 +1378,19 @@ function fileEntrySpec(docId, groups, addMap, escapeFlagN) {
     const rfl = bit <= 17 ? groups.get('AO_RadioEnd00') : null;
     const vfl = bit <= 17 ? groups.get('AO_RadioInitialVoiceStart00') : null;
     if (!addN && (!fl || Math.floor(bit / 32) >= fl.cnt)) return null;
-    return { cat: 'radio', getFl: fl, readFl: rfl, voiceFl: vfl, bit, addN, boolN: null };
+    return { cat: 'radio', getFl: fl, readFl: rfl, voiceFl: vfl, bit, addN, storyRisk: false };
   }
   if (docId < 20100) {
     const bit = docId - 20000;
     const fl = groups.get('QuestFile00'), rfl = groups.get('QuestFileRead00');
     if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'quest', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, boolN: null };
+    return { cat: 'quest', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, storyRisk: false };
   }
   if (docId < 30000) {
     const bit = docId - 20100;
     const fl = groups.get('AO_QuestFile00'), rfl = groups.get('AO_QuestFileRead00');
     if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'quest', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, boolN: null };
+    return { cat: 'quest', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, storyRisk: false };
   }
   return null;
 }
@@ -1388,8 +1399,7 @@ function files(S) {
   const arr = fm && F(S, fm, 'FileStatusData');
   const groups = flagGroupsMap(S);
   if (!arr || !arr.items || !groups) return null;
-  const escapeFlagN = F(S, fm, 'IsEscapeHouseEventFlag');
-  const escEditable = escapeFlagN && isEditable(escapeFlagN) ? escapeFlagN : null;
+  const beforeHouse = isBeforeHuntersLodge(S, fm, groups);
   const addMap = additionalFilesMap(S);
   const items = [];
   const counts = { story: { total: 0, unlocked: 0 }, radio: { total: 0, unlocked: 0 }, quest: { total: 0, unlocked: 0 } };
@@ -1400,27 +1410,26 @@ function files(S) {
     if (!idN) continue;
     const docId = Number(readValue(S.buf, idN));
     if (seen.has(docId)) continue;
-    const spec = fileEntrySpec(docId, groups, addMap, escEditable);
+    const spec = fileEntrySpec(docId, groups, addMap);
     if (!spec) continue;
     seen.add(docId);
-    const unlocked = spec.boolN
-      ? Number(readValue(S.buf, spec.boolN)) > 0
-      : ((spec.getFl ? getFlagBit(S.buf, spec.getFl, spec.bit) : false) || (spec.addN ? Number(readValue(S.buf, spec.addN)) > 0 : false));
+    const unlocked = (spec.getFl ? getFlagBit(S.buf, spec.getFl, spec.bit) : false) || (spec.addN ? Number(readValue(S.buf, spec.addN)) > 0 : false);
     const read = spec.readFl ? getFlagBit(S.buf, spec.readFl, spec.bit) : unlocked;
+    const storyRisk = !!(spec.storyRisk && beforeHouse);
     counts[spec.cat].total++;
     if (unlocked) counts[spec.cat].unlocked++;
-    items.push({ id: docId, cat: spec.cat, unlocked, read });
+    items.push({ id: docId, cat: spec.cat, unlocked, read, storyRisk });
   }
   const unlocked = items.filter((x) => x.unlocked).length;
-  return { total: items.length, unlocked, locked: items.length - unlocked, counts, items };
+  const storyRiskLocked = items.filter((x) => x.storyRisk && !x.unlocked).length;
+  const safeLocked = items.filter((x) => !x.unlocked && !x.storyRisk).length;
+  return { total: items.length, unlocked, locked: items.length - unlocked, safeLocked, storyRiskLocked, counts, items };
 }
 function setFiles(S, action, target) {
   const fm = sections(S).find((o) => o.c.endsWith('FileManager.GameSaveData'));
   const arr = fm && F(S, fm, 'FileStatusData');
   const groups = flagGroupsMap(S);
   if (!arr || !arr.items || !groups) throw new Error('This file has no files & documents data');
-  const escapeFlagN = F(S, fm, 'IsEscapeHouseEventFlag');
-  const escEditable = escapeFlagN && isEditable(escapeFlagN) ? escapeFlagN : null;
   const addMap = additionalFilesMap(S);
   const statusById = new Map();
   for (const nid of arr.items) {
@@ -1429,13 +1438,9 @@ function setFiles(S, action, target) {
     if (idN) statusById.set(Number(readValue(S.buf, idN)), o);
   }
   const applyOne = (docId, on) => {
-    const spec = fileEntrySpec(docId, groups, addMap, escEditable);
+    const spec = fileEntrySpec(docId, groups, addMap);
     if (!spec) return false;
     let ch = false;
-    if (spec.boolN) {
-      const cur = Number(readValue(S.buf, spec.boolN)) > 0;
-      if (cur !== on) { writeValue(S.buf, spec.boolN, on ? '1' : '0'); ch = true; }
-    }
     if (spec.getFl && setFlagBit(S.buf, spec.getFl, spec.bit, on)) ch = true;
     if (spec.readFl && setFlagBit(S.buf, spec.readFl, spec.bit, on)) ch = true;
     if (spec.voiceFl && setFlagBit(S.buf, spec.voiceFl, spec.bit, on)) ch = true;
@@ -1451,12 +1456,15 @@ function setFiles(S, action, target) {
   };
 
   const list = files(S);
-  let changed = 0;
+  let changed = 0, skippedStoryRisk = 0;
   if (action === 'unlock-story' || action === 'unlock-all') {
     const wantCat = action === 'unlock-story' ? 'story' : (['story', 'radio', 'quest'].includes(target) ? target : null);
     for (const it of list.items) {
       if (wantCat && it.cat !== wantCat) continue;
-      if (!it.unlocked && applyOne(it.id, true)) changed++;
+      if (!it.unlocked) {
+        if (it.storyRisk) { skippedStoryRisk++; continue; }
+        if (applyOne(it.id, true)) changed++;
+      }
     }
   } else if (action === 'reset-all') {
     const wantCat = ['story', 'radio', 'quest'].includes(target) ? target : null;
@@ -1473,7 +1481,7 @@ function setFiles(S, action, target) {
     throw new Error('Unknown files action');
   }
   const after = files(S);
-  return { ok: true, changed, unlocked: after.unlocked, total: after.total };
+  return { ok: true, changed, skippedStoryRisk, unlocked: after.unlocked, total: after.total };
 }
 
 // ---- tutorials (TutorialManager) -------------------------------------------

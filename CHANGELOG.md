@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.3
+- **True fix for Comms Log: Hunnigan #1 (`#10001`) + Chapter 1 safety guard**: verified in-game that `#10001` (*"Roost, this is Condor One"*) is actually controlled by `EventTimelineEnd00` bit `155` (Hunter's Lodge upstairs cutscene), not `IsEscapeHouseEventFlag`. Removed the incorrect `IsEscapeHouseEventFlag` write and added an automatic Chapter 1 guard: on early Chapter 1 saves before leaving the Hunter's Lodge, **Unlock all** skips `#10001` so it won't skip the basement enemy or jump your objective to the lake — while still letting you unlock `#10001` manually with a clear warning if you want it early.
+- **Clearer service-file labels**: renamed `data00-1.bin` to **Profile & settings** and `data000.bin` to **Autosave (service)** in the slot selector (EN / RU).
+
+### Details
+- **Files & documents** (`app/inventory.js`, `app/public/app.js`, `app/public/i18n.js`, `app/public/icons.js`):
+  - Re-bound `DocumentID 10001` (*Comms Log: Hunnigan #1*) from `FileManager.GameSaveData.IsEscapeHouseEventFlag` to `ScenarioFlagManager.SaveData` → `EventTimelineEnd00` bit `155` (`Flags[4]` mask `0x08000000`), verified live in-game on both Chapter 9 and Chapter 1 saves.
+  - Added `isBeforeHuntersLodge()` safety detection (`System00` bit 2 = `0` and `IsEscapeHouseEventFlag` = `0`): on pre-Hunter's-Lodge Chapter 1 saves, **Unlock all** skips `#10001` with a clear banner and toast, while the `#10001` row displays a `Story cutscene` badge and a confirmation warning modal if clicked manually.
+  - Localized the `data00-1.bin` (**Profile & settings**) and `data000.bin` (**Autosave (service)**) labels in `slotTitle()`.
+  - Added automated test coverage in `tests/run.js` verifying the Chapter 1 pre-Hunter's-Lodge safety guard (`skippedStoryRisk === 1` on `unlock-all`, manual `toggle` unlocks `#10001`).
+
 ## 1.2.2
 - **Fixed Comms Log: Hunnigan #1 (`#10001`)**: mapped `#10001` to `FileManager.GameSaveData.IsEscapeHouseEventFlag` (where RE4 Remake actually stores it) and added `RadioInitialVoiceStart00` / `AO_RadioInitialVoiceStart00` when unlocking radio logs so all 15 Main Story comms (Hunnigan 1–10, Luis 1–2, Ada 1–3) unlock reliably even on early Chapter 1 saves.
 - **Improved Files tab UX**: made **Unlock all files, radio & notes** the primary one-click button (unlocking Village/Castle/Island files, all radio comms, and all Merchant request notes together), kept **Unlock story files only** alongside it, and added a note explaining that the game reveals the Castle tab from Chapter 7 and Island tab from Chapter 13.

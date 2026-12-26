@@ -226,7 +226,7 @@ async function online() {
       check('slot QoL: save-count edit, chapter trim, diff and undo',
         !sr.error && Number(sr.overview.saveCount.value) === 5 && sr.stats.saves <= 5 && sdf.changes.some((c) => /Save count/i.test(c.text)) && Number(su.overview.saveCount.value) === oldSav,
         sr.error);
-      // files & documents: unlock story files, unlock all (including Hunnigan #1 / IsEscapeHouseEventFlag), diff, toggle, undo/redo
+      // files & documents: unlock story files, unlock all (Hunnigan #1 -> EventTimelineEnd00 bit 155), diff, toggle, undo/redo
       if (o.files) {
         const beforeF = o.files.unlocked;
         const h1 = o.files.items.find((x) => x.id === 10001);
@@ -237,12 +237,49 @@ async function online() {
         const ft = await api('files', { name: main, action: 'toggle', target: 10001 });
         const fu = await api('undo', { name: main });
         check('files & documents: unlock all, Hunnigan #1 (10001) toggle, diff and undo',
-          !f2.error && h1 && h1.unlocked === true && f2.files.unlocked === f2.files.total &&
+          !f2.error && h1 && h1.unlocked === true && h1.storyRisk === false && f2.files.unlocked === f2.files.total &&
           (beforeF === f2.files.total || fdf.changes.some((c) => /Files & documents/i.test(c.text))) &&
           ft.files.items.find((x) => x.id === 10001).unlocked === false &&
           fu.files.items.find((x) => x.id === 10001).unlocked === true,
           f2.error || ft.error);
         await api('revert', { name: main });
+      }
+      // Verify Chapter 1 pre-Hunter's-Lodge safety guard for #10001 using an in-memory copy of data000.bin if present
+      if (fs.existsSync(path.join(dir, 'data000.bin'))) {
+        const LIME = require('../app/lime');
+        const { parse } = require('../app/parser');
+        const INV = require('../app/inventory');
+        const acc = Number(path.basename(path.resolve(dir, '..', '..', '..')));
+        const raw0 = fs.readFileSync(path.join(dir, 'data000.bin'));
+        const b0 = LIME.unpack(raw0, acc);
+        const S0 = { buf: Buffer.from(b0), parsed: parse(Buffer.from(b0)) };
+        // Ensure clean pre-house state on the temp copy regardless of user test state
+        const fm0 = INV.sections(S0).find((x) => x.c.endsWith('FileManager.GameSaveData'));
+        const sf0 = INV.sections(S0).find((x) => x.c.endsWith('ScenarioFlagManager.SaveData'));
+        const datas0 = S0.parsed.nodes[sf0.f.find((x) => x[0] === 'Datas')[1]].items.map((i) => S0.parsed.nodes[i]);
+        const getFl0 = (name) => {
+          const d = datas0.find((x) => require('../app/parser').readValue(S0.buf, S0.parsed.nodes[x.f.find((y) => y[0] === 'GroupName')[1]]) === name);
+          return d ? S0.parsed.nodes[d.f.find((y) => y[0] === 'Flags')[1]] : null;
+        };
+        const sys0 = getFl0('System00'), ete0 = getFl0('EventTimelineEnd00');
+        const isPreHouse = sys0 && ((S0.buf.readUInt32LE(sys0.off) >>> 2) & 1) === 0;
+        if (isPreHouse && ete0) {
+          // Force bit 155 = 0 on the in-memory copy to test pre-house behavior deterministically
+          S0.buf.writeUInt32LE((S0.buf.readUInt32LE(ete0.off + 16) & ~0x08000000) >>> 0, ete0.off + 16);
+          const before0 = INV.files(S0);
+          const h10 = before0.items.find((x) => x.id === 10001);
+          const rAll0 = INV.setFiles(S0, 'unlock-all');
+          const afterAll0 = INV.files(S0);
+          const rMan0 = INV.setFiles(S0, 'toggle', 10001);
+          const afterMan0 = INV.files(S0);
+          check('Chapter 1 pre-Hunter\'s-Lodge safety guard skips #10001 on unlock-all and allows manual unlock',
+            h10 && h10.storyRisk === true && h10.unlocked === false &&
+            rAll0.skippedStoryRisk === 1 && afterAll0.unlocked === afterAll0.total - 1 &&
+            afterAll0.items.find((x) => x.id === 10001).unlocked === false &&
+            rMan0.changed === 1 && afterMan0.unlocked === afterMan0.total &&
+            afterMan0.items.find((x) => x.id === 10001).unlocked === true,
+            JSON.stringify({ skipped: rAll0.skippedStoryRisk, afterAll: afterAll0.unlocked, afterMan: afterMan0.unlocked }));
+        }
       }
     }
     // Separate Ways files & documents check (AO_File00 + shared File00 + AdditionalFileManager)

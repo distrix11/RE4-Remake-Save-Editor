@@ -15,7 +15,7 @@ It runs on your own computer, opens in your browser or its own window and never 
 > [!NOTE]
 > Version 1.0: every feature was checked in the game (see `docs/TESTING.md`). Please report what you find.
 
-**New in 1.2.2:** **Unlock all files & documents** (fixed **Comms Log: Hunnigan #1** via `IsEscapeHouseEventFlag`, full radio flags, and one-click **Unlock all files, radio & notes** for Main Story & Separate Ways), building on 1.2.0's **Profile & Extra Content (`data00-1.bin`)** editor (**CP points**, **Unlock all tutorial lessons**), **Repair body armor**, **Difficulty switcher**, inline **Play time & Save count** editors, and full **EN/RU** localization. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.2.2)
+**New in 1.2.3:** **Unlock all files & documents** with the verified true flag for **Comms Log: Hunnigan #1 (`#10001`)** (`EventTimelineEnd00` bit 155) + automatic Chapter 1 Hunter's Lodge safety guard, full radio & request notes support for Main Story & Separate Ways, and clearer Profile/Autosave labels — building on 1.2.0's **Profile & Extra Content (`data00-1.bin`)** editor (**CP points**, **Unlock all tutorial lessons**), **Repair body armor**, **Difficulty switcher**, inline **Play time & Save count** editors, and full **EN/RU** localization. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.2.3)
 
 ## Features
 
