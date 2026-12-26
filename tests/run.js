@@ -66,6 +66,41 @@ function offline() {
   // the "What's new" text: the top section of the changelog has entries
   const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8'); const top = log.split(/\r?\n## /)[1] || '';
   check('changelog: the newest section has entries', /\n- /.test(top));
+  // self-update safety checks: refuses git dev repo, refuses non-allinone, refuses non-GitHub URL, preserves config/backups/user icons/runtime
+  const SELF_UPD = require('../app/self-update');
+  check('self-update disabled in git dev repo', SELF_UPD.canInstall(ROOT) === false);
+  const suTmp = fs.mkdtempSync(path.join(os.tmpdir(), 're4upd-'));
+  try {
+    const srcPkg = path.join(suTmp, 'src', 'RE4-Save-Editor');
+    const dstDir = path.join(suTmp, 'dst');
+    fs.mkdirSync(path.join(srcPkg, 'app'), { recursive: true });
+    fs.mkdirSync(path.join(dstDir, 'app'), { recursive: true });
+    fs.mkdirSync(path.join(dstDir, 'runtime'), { recursive: true });
+    fs.mkdirSync(path.join(dstDir, 'backup'), { recursive: true });
+    fs.mkdirSync(path.join(dstDir, 'icons', 'user'), { recursive: true });
+    fs.writeFileSync(path.join(srcPkg, 'package.json'), JSON.stringify({ version: '9.9.9' }));
+    fs.writeFileSync(path.join(srcPkg, 'app', 'server.js'), '// updated server');
+    fs.writeFileSync(path.join(srcPkg, 'app', 'names.json'), '{}');
+    fs.writeFileSync(path.join(srcPkg, 'app', 'config.json'), '{"bad":true}');
+    fs.writeFileSync(path.join(dstDir, 'app', 'config.json'), '{"keep":"mine"}');
+    fs.writeFileSync(path.join(dstDir, 'runtime', 'node.exe'), 'keep-node');
+    fs.writeFileSync(path.join(dstDir, 'backup', 'keep.bin'), 'keep-bk');
+    fs.writeFileSync(path.join(dstDir, 'icons', 'user', 'custom.png'), 'keep-icon');
+    check('self-update enabled only when runtime/node.exe exists and no .git', SELF_UPD.canInstall(dstDir) === true);
+    const zPath = path.join(suTmp, 'rel.zip');
+    const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    execFileSync(fs.existsSync(tar) ? tar : 'tar', ['-a', '-cf', zPath, '-C', path.join(suTmp, 'src'), 'RE4-Save-Editor'], { stdio: 'pipe', windowsHide: true });
+    const applied = SELF_UPD.applyFromZip(zPath, dstDir, '9.9.9', suTmp);
+    check('self-update applies archive while preserving config.json, runtime, backup, and user icons',
+      applied.ok && applied.version === '9.9.9' &&
+      fs.readFileSync(path.join(dstDir, 'app', 'server.js'), 'utf8') === '// updated server' &&
+      fs.readFileSync(path.join(dstDir, 'app', 'config.json'), 'utf8') === '{"keep":"mine"}' &&
+      fs.readFileSync(path.join(dstDir, 'runtime', 'node.exe'), 'utf8') === 'keep-node' &&
+      fs.readFileSync(path.join(dstDir, 'backup', 'keep.bin'), 'utf8') === 'keep-bk' &&
+      fs.readFileSync(path.join(dstDir, 'icons', 'user', 'custom.png'), 'utf8') === 'keep-icon');
+  } finally {
+    try { fs.rmSync(suTmp, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
   // no personal data in the repository: no save files, no Steam ids, no local paths
   const files = execFileSync('git', ['ls-files'], { cwd: ROOT }).toString().split('\n').filter(Boolean);
   check('no save files in the repository', !files.some((f) => /data\d{3}Slot\.bin$|data00-1\.bin$|data000\.bin$/.test(f)));

@@ -370,6 +370,12 @@ const I18N = (() => {
       resignWorking: 'Decrypting, verifying, and re-signing…',
       toastResignDownloaded: 'Re-signed save downloaded: {name}',
       toastResignInstalled: 'Save re-signed and installed into {name}',
+      updInstallNow: 'Update now',
+      updDownloading: 'Updating…',
+      updDownloadingBanner: 'Downloading and installing v{v} from GitHub…',
+      updUnsavedConfirm: 'You have unsaved edits in the editor. Installing the update will restart the editor and discard unsaved edits. Update anyway?',
+      updRestarting: 'Updated to v{v} — restarting editor…',
+      updRestartingShort: 'Restarting…',
 
       // Settings & modals
       settingsHeader: 'Settings',
@@ -876,6 +882,12 @@ const I18N = (() => {
       resignWorking: 'Расшифровка, проверка и переподпись…',
       toastResignDownloaded: 'Переподписанный сейв скачан: {name}',
       toastResignInstalled: 'Сейв переподписан и установлен в {name}',
+      updInstallNow: 'Обновить сейчас',
+      updDownloading: 'Обновление…',
+      updDownloadingBanner: 'Скачиваю и устанавливаю v{v} с GitHub…',
+      updUnsavedConfirm: 'В редакторе есть несохранённые изменения. Установка обновления перезапустит редактор и сбросит их. Всё равно обновить?',
+      updRestarting: 'Обновлено до v{v} — перезапускаю редактор…',
+      updRestartingShort: 'Перезапуск…',
 
       // Settings & modals
       settingsHeader: 'Настройки',

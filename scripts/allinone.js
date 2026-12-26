@@ -26,7 +26,7 @@ module.exports = async function allInOne(c) {
   const nodeDir = path.join(nx, `node-${NODE_VER}-win-x64`);
 
   const stage = path.join(TMP, 'allinone'); const root = path.join(stage, FOLDER);
-  stageSnapshot(root, false);
+  stageSnapshot(root, false, true);
   fs.mkdirSync(path.join(root, 'runtime'), { recursive: true });
   fs.copyFileSync(path.join(nodeDir, 'node.exe'), path.join(root, 'runtime', 'node.exe'));
   fs.copyFileSync(path.join(nodeDir, 'LICENSE'), path.join(root, 'runtime', 'LICENSE-Node.txt'));

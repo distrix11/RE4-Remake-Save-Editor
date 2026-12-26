@@ -16,6 +16,7 @@ const { buildHints } = require('./achievements');
 const QUEST_INFO = JSON.parse(fs.readFileSync(path.join(__dirname, 'quests.json'), 'utf8'));
 const readJsonSafe = (p, dflt) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return dflt; } };
 const UPD = require('./updater');
+const SELF_UPD = (() => { try { return require('./self-update'); } catch { return null; } })();
 const KNOWN = readJsonSafe(path.join(__dirname, 'known-format.json'), {}); // class name -> { hashes: [...] } of the supported save layouts
 const VERSION = (readJsonSafe(path.join(__dirname, '..', 'package.json'), {}).version) || '0.0.0';
 
@@ -526,7 +527,10 @@ const routes = {
     finally { rmrf(tmp); }
   },
   // update check (once a day, can be turned off in About)
-  'GET /api/update': async () => ({ enabled: cfg.updateCheck !== false, repo: UPD.REPO, ...UPD.cached(VERSION) }),
+  'GET /api/update': async () => {
+    const r = UPD.cached(VERSION);
+    return { enabled: cfg.updateCheck !== false, repo: UPD.REPO, canInstall: !!(SELF_UPD && SELF_UPD.canInstall(ROOT) && r.assetUrl), ...r };
+  },
   'POST /api/update': async (b) => {
     if (typeof b.enabled === 'boolean') {
       cfg.updateCheck = b.enabled; const conf = readJsonSafe(CFG_PATH, {}); conf.updateCheck = b.enabled; fs.writeFileSync(CFG_PATH, JSON.stringify(conf, null, 2));
@@ -534,7 +538,18 @@ const routes = {
     const enabled = cfg.updateCheck !== false;
     // a manual check works even when the daily check is off
     const r = b.check ? await UPD.check(VERSION, true) : (enabled ? await UPD.check(VERSION, false) : UPD.cached(VERSION));
-    return { enabled, repo: UPD.REPO, ...r };
+    return { enabled, repo: UPD.REPO, canInstall: !!(SELF_UPD && SELF_UPD.canInstall(ROOT) && r.assetUrl), ...r };
+  },
+  'POST /api/update-install': async (b) => {
+    if (!SELF_UPD || !SELF_UPD.canInstall(ROOT)) {
+      throw new Error('In-app auto-update is only available in the GitHub all-in-one build (not Nexus script-only or git dev folders).');
+    }
+    if (!b.force && [...sessions.values()].some((s) => s.dirty)) return { dirty: true };
+    const u = await UPD.check(VERSION, true);
+    if (!u.available || !u.assetUrl) throw new Error('No newer GitHub release archive is available');
+    const applied = await SELF_UPD.downloadAndApply(u.assetUrl, u.latest, ROOT, WORK);
+    setTimeout(() => restartSelf(), 350);
+    return { ok: true, version: applied.version, restarting: true };
   },
   // "What's new": the notes of this version from CHANGELOG.md, offered once (the version seen is kept in config.json)
   'GET /api/whatsnew': async () => ({ version: VERSION, items: releaseNotes(VERSION), seen: cfg.seenVersion === VERSION }),
@@ -807,7 +822,7 @@ async function withUndo(key, body) {
   if (!S.buf.equals(before.buf)) { S.undo.push(before); if (S.undo.length > UNDO_STEPS) S.undo.shift(); S.redo = []; }
   return { ...result, undo: S.undo.length, redo: (S.redo || []).length };
 }
-const NO_SAVE_OK = new Set(['POST /api/shortcut', 'POST /api/advanced-accept', 'GET /api/whatsnew', 'POST /api/whatsnew-seen', 'GET /api/update', 'POST /api/update', 'POST /api/update-dismiss', 'GET /api/config', 'GET /api/status', 'GET /api/settings', 'POST /api/settings', 'POST /api/browse', 'GET /api/diagnostics', 'POST /api/resign']);
+const NO_SAVE_OK = new Set(['POST /api/shortcut', 'POST /api/advanced-accept', 'GET /api/whatsnew', 'POST /api/whatsnew-seen', 'GET /api/update', 'POST /api/update', 'POST /api/update-install', 'POST /api/update-dismiss', 'GET /api/config', 'GET /api/status', 'GET /api/settings', 'POST /api/settings', 'POST /api/browse', 'GET /api/diagnostics', 'POST /api/resign']);
 const MIME = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 // Every open window of the editor holds one connection to /api/live. Started by a launcher (EXIT_WITH_WINDOW), the server stops by itself a few
 // seconds after the last window is gone (or when none ever appears). The launcher cannot tell reliably: Edge may hand a new window to an old
@@ -824,6 +839,28 @@ function holdWindow(req, res) {
   res.write('retry: 1000\n\n');
   windows.add(res); clearTimeout(exitTimer);
   res.on('close', () => { windows.delete(res); if (!windows.size) stopWithoutWindows(8000); });
+}
+function restartSelf() {
+  clearTimeout(exitTimer);
+  for (const w of [...windows]) { try { w.end(); } catch { /* ignore */ } }
+  windows.clear();
+  let launched = false;
+  const go = () => {
+    if (launched) return;
+    launched = true;
+    const child = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
+      cwd: ROOT,
+      env: { ...process.env, NO_BROWSER: '1', PORT: String(cfg.port) },
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.unref();
+    process.exit(0);
+  };
+  server.close(go);
+  if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  setTimeout(go, 1500).unref();
 }
 const server = http.createServer(async (req, res) => {
   try {

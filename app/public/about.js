@@ -3,17 +3,69 @@
 const REPO_URL = 'https://github.com/distrix11/RE4-Remake-Save-Editor';
 const NEXUS_URL = 'https://www.nexusmods.com/residentevil42023/mods/8173?tab=files';
 
+let updBusy = false;
+async function installUpdate(u, btn) {
+  if (updBusy) return;
+  updBusy = true;
+  const origText = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = t('updDownloading'); }
+  toast(t('updDownloadingBanner', { v: u.latest }), '');
+  try {
+    let r = await api('update-install', {});
+    if (r.dirty) {
+      if (!(await sure(t('unsavedTitleDlg'), t('updUnsavedConfirm'), t('updInstallNow'), { danger: true }))) {
+        updBusy = false;
+        if (btn) { btn.disabled = false; btn.textContent = origText; }
+        return;
+      }
+      r = await api('update-install', { force: true });
+    }
+    toast(t('updRestarting', { v: r.version || u.latest }), 'ok');
+    if (btn) btn.textContent = t('updRestartingShort');
+    // Wait for the updated server to come back on the same port, then reload cleanly
+    await new Promise((res) => setTimeout(res, 1100));
+    for (let i = 0; i < 60; i++) {
+      try {
+        const c = await fetch('/api/config', { cache: 'no-store' }).then((x) => x.json());
+        if (c && c.version) { location.reload(); return; }
+      } catch { /* still restarting */ }
+      await new Promise((res) => setTimeout(res, 450));
+    }
+    location.reload();
+  } catch (e) {
+    updBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = origText; }
+    toast(e.message, 'err');
+  }
+}
+
 function showUpdate(u) {
   const el = $('#updBanner');
   if (!u || !u.enabled || !u.available || u.dismissed) { el.hidden = true; return; }
   el.innerHTML = '<span>' + ic('export') + esc(t('updBannerText', { v: u.latest + (u.prerelease ? ' (pre-release)' : ''), cur: u.current })) + '</span><span class="sp"></span>';
-  const yes = document.createElement('button'); yes.className = 'pri sm'; yes.textContent = 'GitHub';
+  if (u.canInstall) {
+    const inst = document.createElement('button'); inst.className = 'pri sm'; inst.textContent = t('updInstallNow');
+    inst.onclick = () => installUpdate(u, inst);
+    el.append(inst);
+  }
+  const yes = document.createElement('button'); yes.className = (u.canInstall ? 'sm' : 'pri sm'); yes.textContent = 'GitHub';
   yes.onclick = () => { window.open(u.url || REPO_URL + '/releases', '_blank', 'noopener'); };
   const nx = document.createElement('button'); nx.className = 'sm'; nx.textContent = 'Nexus Mods';
   nx.onclick = () => { window.open(NEXUS_URL, '_blank', 'noopener'); };
   const no = document.createElement('button'); no.className = 'sm'; no.textContent = t('notNow');
   no.onclick = async () => { el.hidden = true; try { await api('update-dismiss', { version: u.latest }); } catch { /* ignore */ } };
   el.append(yes, nx, no); el.hidden = false;
+}
+function renderAboutUpdateStatus(u) {
+  const st = $('#abStatus');
+  st.textContent = u.error ? u.error : u.available ? t('newVersionAvail', { v: u.latest }) : (u.latest ? t('upToDate') : t('noReleaseInfo'));
+  const oldBtn = $('#abInstallNow'); if (oldBtn) oldBtn.remove();
+  if (u.available && u.canInstall) {
+    const b = document.createElement('button'); b.id = 'abInstallNow'; b.className = 'pri sm'; b.style.marginLeft = '8px';
+    b.textContent = t('updInstallNow');
+    b.onclick = () => installUpdate(u, b);
+    st.insertAdjacentElement('afterend', b);
+  }
 }
 async function loadUpdate() { try { showUpdate(await api('update', {})); } catch { /* offline or private repo: stay silent */ } }
 
@@ -23,21 +75,21 @@ async function openAbout() {
   try {
     const u = await api('update', {});
     $('#abUpd').checked = u.enabled;
-    $('#abStatus').textContent = u.available ? t('newVersionAvail', { v: u.latest }) : (u.latest ? t('upToDate') : t('noReleaseInfo'));
+    renderAboutUpdateStatus(u);
   } catch (e) { $('#abStatus').textContent = ''; }
 }
 $('#bAbout').onclick = openAbout;
 $('#aboutClose').onclick = () => $('#aboutModal').classList.remove('on');
 $('#aboutModal').onclick = (e) => { if (e.target.id === 'aboutModal') $('#aboutModal').classList.remove('on'); };
 $('#abUpd').onchange = async () => {
-  try { const u = await api('update', { enabled: $('#abUpd').checked }); showUpdate(u); toast(u.enabled ? t('updCheckOn') : t('updCheckOff'), 'ok'); }
+  try { const u = await api('update', { enabled: $('#abUpd').checked }); showUpdate(u); renderAboutUpdateStatus(u); toast(u.enabled ? t('updCheckOn') : t('updCheckOff'), 'ok'); }
   catch (e) { toast(e.message, 'err'); }
 };
 $('#abCheck').onclick = async () => {
   $('#abStatus').textContent = t('checking');
   try {
     const u = await api('update', { check: true });
-    $('#abStatus').textContent = u.error ? u.error : u.available ? t('newVersionAvail', { v: u.latest }) : (u.latest ? t('upToDate') : t('noReleaseInfo'));
+    renderAboutUpdateStatus(u);
     showUpdate(u);
   } catch (e) { $('#abStatus').textContent = e.message; }
 };

@@ -27,11 +27,12 @@ const run = (cmd, a, opts = {}) => execFileSync(cmd, a, Object.assign({ stdio: '
 const walk = (d, out = []) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); e.isDirectory() ? walk(p, out) : out.push(p); } return out; };
 
 // the committed files of the repository, without the development-only ones
-function stageSnapshot(dir, withBat) {
+function stageSnapshot(dir, withBat, withSelfUpdate = false) {
   const files = run('git', ['ls-files', '-z'], { cwd: ROOT }).toString('utf8').split('\0').filter(Boolean);
   for (const f of files) {
     if (f.startsWith('scripts/') || f.startsWith('.github/') || f.startsWith('docs/') || f.startsWith('tests/') || f === 'build.bat') continue;
     if (f === 'start.bat' && !withBat) continue;
+    if (f === 'app/self-update.js' && !withSelfUpdate) continue;
     const dest = path.join(dir, f); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), dest);
   }
 }
