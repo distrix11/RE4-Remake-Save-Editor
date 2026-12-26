@@ -264,21 +264,29 @@ async function online() {
         const sys0 = getFl0('System00'), ete0 = getFl0('EventTimelineEnd00');
         const isPreHouse = sys0 && ((S0.buf.readUInt32LE(sys0.off) >>> 2) & 1) === 0;
         if (isPreHouse && ete0) {
-          // Force bit 155 = 0 on the in-memory copy to test pre-house behavior deterministically
+          // Simulate leftover IsEscapeHouseEventFlag = 1 from v1.2.2 on a pre-house Chapter 1 save
+          const esc0 = S0.parsed.nodes[fm0.f.find((x) => x[0] === 'IsEscapeHouseEventFlag')[1]];
+          require('../app/parser').writeValue(S0.buf, esc0, '1');
           S0.buf.writeUInt32LE((S0.buf.readUInt32LE(ete0.off + 16) & ~0x08000000) >>> 0, ete0.off + 16);
           const before0 = INV.files(S0);
           const h10 = before0.items.find((x) => x.id === 10001);
           const rAll0 = INV.setFiles(S0, 'unlock-all');
           const afterAll0 = INV.files(S0);
-          const rMan0 = INV.setFiles(S0, 'toggle', 10001);
-          const afterMan0 = INV.files(S0);
-          check('Chapter 1 pre-Hunter\'s-Lodge safety guard skips #10001 on unlock-all and allows manual unlock',
+          let blockedErr = null;
+          try { INV.setFiles(S0, 'toggle', 10001); } catch (e) { blockedErr = e.message; }
+          // Simulate a v1.2.3-bugged Chapter 1 save (bit 155 = 1, IsEscapeHouseEventFlag = 1) and verify 1-click repair
+          S0.buf.writeUInt32LE((S0.buf.readUInt32LE(ete0.off + 16) | 0x08000000) >>> 0, ete0.off + 16);
+          const bugged0 = INV.files(S0);
+          const rFix0 = INV.setFiles(S0, 'toggle', 10001);
+          const fixed0 = INV.files(S0);
+          const escAfter = Number(require('../app/parser').readValue(S0.buf, esc0));
+          check('Chapter 1 pre-Hunter\'s-Lodge guard blocks #10001 (even with leftover IsEscapeHouseEventFlag=1) and repairs bugged saves',
             h10 && h10.storyRisk === true && h10.unlocked === false &&
             rAll0.skippedStoryRisk === 1 && afterAll0.unlocked === afterAll0.total - 1 &&
-            afterAll0.items.find((x) => x.id === 10001).unlocked === false &&
-            rMan0.changed === 1 && afterMan0.unlocked === afterMan0.total &&
-            afterMan0.items.find((x) => x.id === 10001).unlocked === true,
-            JSON.stringify({ skipped: rAll0.skippedStoryRisk, afterAll: afterAll0.unlocked, afterMan: afterMan0.unlocked }));
+            !!blockedErr &&
+            bugged0.storyRiskUnlocked === 1 && rFix0.changed === 1 &&
+            fixed0.storyRiskUnlocked === 0 && fixed0.items.find((x) => x.id === 10001).unlocked === false && escAfter === 0,
+            JSON.stringify({ skipped: rAll0.skippedStoryRisk, blocked: !!blockedErr, bugged: bugged0.storyRiskUnlocked, escAfter }));
         }
       }
     }

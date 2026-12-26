@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.4
+- **Fixed Chapter 1 forest/house bug & added 1-click Chapter 1 repair**: fixed a flaw in `v1.2.3`'s Chapter 1 guard where a leftover `IsEscapeHouseEventFlag = 1` from `v1.2.2` bypassed the safety check and flipped `EventTimelineEnd00` bit `155` early. The guard now checks only genuine game flags (`System00` bit 2 and `EventTimelineStart00` bit 155), blocks unlocking `#10001` before leaving the Hunter's Lodge, and offers a **Fix Ch. 1 (Lock)** button if `#10001` was already unlocked early on a Chapter 1 save (clearing both `EventTimelineEnd00` bit 155 and any leftover `IsEscapeHouseEventFlag`).
+
+### Details
+- **Files & documents** (`app/inventory.js`, `app/public/app.js`, `app/public/i18n.js`):
+  - `isBeforeHuntersLodge()` now ignores `FileManager.GameSaveData.IsEscapeHouseEventFlag` (which `v1.2.2` wrote on Chapter 1 saves) and checks only `System00` bit `2` (Chapter 2+) and `EventTimelineStart00` bit `155` (Hunter's Lodge cutscene genuinely started in-game).
+  - Blocked unlocking `#10001` (`Comms Log: Hunnigan #1`) on pre-Hunter's-Lodge Chapter 1 saves completely so the beginning of Chapter 1 (forest & Hunter's Lodge) can never be bugged.
+  - Added automatic detection (`storyRiskUnlocked`) and a prominent **Fix Ch. 1 (Lock)** repair banner/button for Chapter 1 saves that were already affected by `v1.2.3`, clearing both `EventTimelineEnd00` bit `155` and any leftover `IsEscapeHouseEventFlag`.
+  - Updated `tests/run.js` to test leftover `IsEscapeHouseEventFlag = 1` from `v1.2.2`, blocked early `#10001` unlock, and 1-click repair of bugged Chapter 1 saves.
+
 ## 1.2.3
 - **True fix for Comms Log: Hunnigan #1 (`#10001`) + Chapter 1 safety guard**: verified in-game that `#10001` (*"Roost, this is Condor One"*) is actually controlled by `EventTimelineEnd00` bit `155` (Hunter's Lodge upstairs cutscene), not `IsEscapeHouseEventFlag`. Removed the incorrect `IsEscapeHouseEventFlag` write and added an automatic Chapter 1 guard: on early Chapter 1 saves before leaving the Hunter's Lodge, **Unlock all** skips `#10001` so it won't skip the basement enemy or jump your objective to the lake — while still letting you unlock `#10001` manually with a clear warning if you want it early.
 - **Clearer service-file labels**: renamed `data00-1.bin` to **Profile & settings** and `data000.bin` to **Autosave (service)** in the slot selector (EN / RU).

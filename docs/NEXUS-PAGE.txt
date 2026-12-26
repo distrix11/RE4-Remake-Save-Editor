@@ -11,7 +11,7 @@ TAGS (suggestions)
 save editor, utility, inventory, attache case, money, pesetas, weapon upgrades, backup, tool
 
 VERSION
-1.2.3
+1.2.4
 
 SHORT SUMMARY (max ~350 characters)
 Unofficial local save editor for Resident Evil 4 (2023) on Steam: Profile editor (CP points & Unlock all tutorial lessons), Unlock all files & documents, 3D Case view (drag/swap/merge/rotate), weapons & upgrades, Difficulty/Time/Saves & S+ tracker, Body Armor repair, gem calculator, EN/RU.
@@ -20,7 +20,7 @@ REQUIREMENTS FIELD
 Windows 10/11, Steam version of Resident Evil 4 (2023), Node.js 20 or newer (LTS). No .NET needed.
 
 FILE
-RE4SaveEditor-1.2.3-nexus.zip  (main file)
+RE4SaveEditor-1.2.4-nexus.zip  (main file)
 File description: Script-only package. Install Node.js LTS once, extract the zip, double-click Start RE4 Save Editor.js.
 
 ==========================================================================================
@@ -98,8 +98,8 @@ This package needs [url=https://nodejs.org]Node.js[/url] 20 or newer, installed 
 [size=2][i]Unofficial fan tool, not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. The package contains no game assets.[/i][/size]
 
 ==========================================================================================
-CHANGELOG ENTRY FOR THE FILE (version 1.2.3)
+CHANGELOG ENTRY FOR THE FILE (version 1.2.4)
 ==========================================================================================
-- True fix for Comms Log: Hunnigan #1 (#10001): verified in-game that this call is actually controlled by EventTimelineEnd00 bit 155 (Hunter's Lodge upstairs cutscene), not IsEscapeHouseEventFlag.
-- Added an automatic Chapter 1 safety guard: on early Chapter 1 saves before leaving the Hunter's Lodge, "Unlock all" skips #10001 so it will not skip the basement enemy or jump your objective to the lake — while still letting you unlock #10001 manually with a clear warning if you want it early (or just play ~2 min past the house to unlock it naturally).
-- Renamed data00-1.bin to "Profile & settings" and data000.bin to "Autosave (service)" in the slot selector (EN/RU).
+- Fixed Chapter 1 forest/house bug: v1.2.3's Chapter 1 guard checked IsEscapeHouseEventFlag, which v1.2.2 had previously set on Chapter 1 saves, causing #10001 (EventTimelineEnd00 bit 155) to flip early in the forest. The guard now checks only genuine game flags (System00 bit 2 and EventTimelineStart00 bit 155).
+- Locked #10001 (Comms Log: Hunnigan #1) on early Chapter 1 saves before the Hunter's Lodge so the Chapter 1 forest and house can never be bugged (it unlocks automatically ~2 minutes into Chapter 1 when you finish the Hunter's Lodge).
+- Added a 1-click "Fix Ch. 1 (Lock)" repair banner on the Files tab if #10001 was already flipped early on a Chapter 1 save, resetting both EventTimelineEnd00 bit 155 and any leftover IsEscapeHouseEventFlag back to 0.

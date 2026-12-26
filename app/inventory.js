@@ -1336,13 +1336,14 @@ function setFlagBit(buf, fl, bit, on) {
   buf.writeUInt32LE(next, off);
   return true;
 }
-function isBeforeHuntersLodge(S, fm, groups) {
-  // Chapter 2+ saves have System00 bit 2 set; Chapter 1 saves past the Hunter's Lodge have IsEscapeHouseEventFlag = 1.
-  // Only on a Chapter 1 save before leaving the Hunter's Lodge does setting EventTimelineEnd00 bit 155 skip the house encounter.
+function isBeforeHuntersLodge(S, groups) {
+  // Chapter 2+ saves have System00 bit 2 set; Chapter 1 saves that genuinely started the
+  // Hunter's Lodge upstairs cutscene have EventTimelineStart00 bit 155 set.
+  // Never trust FileManager.IsEscapeHouseEventFlag because v1.2.2 wrote 1 to it on Chapter 1 saves.
   const sys = groups.get('System00');
   if (sys && getFlagBit(S.buf, sys, 2)) return false;
-  const escN = fm && F(S, fm, 'IsEscapeHouseEventFlag');
-  if (escN && Number(readValue(S.buf, escN)) > 0) return false;
+  const ets = groups.get('EventTimelineStart00');
+  if (ets && getFlagBit(S.buf, ets, HUNNIGAN1_TIMELINE_BIT)) return false;
   return true;
 }
 function fileEntrySpec(docId, groups, addMap) {
@@ -1399,7 +1400,7 @@ function files(S) {
   const arr = fm && F(S, fm, 'FileStatusData');
   const groups = flagGroupsMap(S);
   if (!arr || !arr.items || !groups) return null;
-  const beforeHouse = isBeforeHuntersLodge(S, fm, groups);
+  const beforeHouse = isBeforeHuntersLodge(S, groups);
   const addMap = additionalFilesMap(S);
   const items = [];
   const counts = { story: { total: 0, unlocked: 0 }, radio: { total: 0, unlocked: 0 }, quest: { total: 0, unlocked: 0 } };
@@ -1422,14 +1423,16 @@ function files(S) {
   }
   const unlocked = items.filter((x) => x.unlocked).length;
   const storyRiskLocked = items.filter((x) => x.storyRisk && !x.unlocked).length;
+  const storyRiskUnlocked = items.filter((x) => x.storyRisk && x.unlocked).length;
   const safeLocked = items.filter((x) => !x.unlocked && !x.storyRisk).length;
-  return { total: items.length, unlocked, locked: items.length - unlocked, safeLocked, storyRiskLocked, counts, items };
+  return { total: items.length, unlocked, locked: items.length - unlocked, safeLocked, storyRiskLocked, storyRiskUnlocked, counts, items };
 }
 function setFiles(S, action, target) {
   const fm = sections(S).find((o) => o.c.endsWith('FileManager.GameSaveData'));
   const arr = fm && F(S, fm, 'FileStatusData');
   const groups = flagGroupsMap(S);
   if (!arr || !arr.items || !groups) throw new Error('This file has no files & documents data');
+  const beforeHouse = isBeforeHuntersLodge(S, groups);
   const addMap = additionalFilesMap(S);
   const statusById = new Map();
   for (const nid of arr.items) {
@@ -1437,6 +1440,14 @@ function setFiles(S, action, target) {
     const idN = F(S, o, '_ID');
     if (idN) statusById.set(Number(readValue(S.buf, idN)), o);
   }
+  const clearLeftoverEscapeFlag = () => {
+    const escN = fm && F(S, fm, 'IsEscapeHouseEventFlag');
+    if (beforeHouse && escN && isEditable(escN) && Number(readValue(S.buf, escN)) !== 0) {
+      writeValue(S.buf, escN, '0');
+      return true;
+    }
+    return false;
+  };
   const applyOne = (docId, on) => {
     const spec = fileEntrySpec(docId, groups, addMap);
     if (!spec) return false;
@@ -1448,6 +1459,7 @@ function setFiles(S, action, target) {
       const cur = Number(readValue(S.buf, spec.addN)) > 0;
       if (cur !== on) { writeValue(S.buf, spec.addN, on ? '1' : '0'); ch = true; }
     }
+    if (docId === 10001 && !on && clearLeftoverEscapeFlag()) ch = true;
     // Clear _IsNew when unlocking/locking so the Files menu does not spam NEW badges
     const stObj = statusById.get(docId);
     const newN = stObj && F(S, stObj, '_IsNew');
@@ -1476,6 +1488,9 @@ function setFiles(S, action, target) {
     const docId = Number(target);
     const it = list.items.find((x) => x.id === docId);
     if (!it) throw new Error('No such document');
+    if (it.storyRisk && !it.unlocked) {
+      throw new Error('Comms Log: Hunnigan #1 (#10001) cannot be unlocked before leaving the Chapter 1 Hunter\'s Lodge because its cutscene flag breaks the start of Chapter 1. Play past the Hunter\'s Lodge (~2 min) to unlock it naturally.');
+    }
     if (applyOne(it.id, !it.unlocked)) changed = 1;
   } else {
     throw new Error('Unknown files action');
