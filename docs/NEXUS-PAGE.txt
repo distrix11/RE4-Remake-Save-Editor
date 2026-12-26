@@ -11,7 +11,7 @@ TAGS (suggestions)
 save editor, utility, inventory, attache case, money, pesetas, weapon upgrades, backup, tool
 
 VERSION
-1.2.4
+1.2.5
 
 SHORT SUMMARY (max ~350 characters)
 Unofficial local save editor for Resident Evil 4 (2023) on Steam: Profile editor (CP points & Unlock all tutorial lessons), Unlock all files & documents, 3D Case view (drag/swap/merge/rotate), weapons & upgrades, Difficulty/Time/Saves & S+ tracker, Body Armor repair, gem calculator, EN/RU.
@@ -20,7 +20,7 @@ REQUIREMENTS FIELD
 Windows 10/11, Steam version of Resident Evil 4 (2023), Node.js 20 or newer (LTS). No .NET needed.
 
 FILE
-RE4SaveEditor-1.2.4-nexus.zip  (main file)
+RE4SaveEditor-1.2.5-nexus.zip  (main file)
 File description: Script-only package. Install Node.js LTS once, extract the zip, double-click Start RE4 Save Editor.js.
 
 ==========================================================================================
@@ -98,8 +98,8 @@ This package needs [url=https://nodejs.org]Node.js[/url] 20 or newer, installed 
 [size=2][i]Unofficial fan tool, not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. The package contains no game assets.[/i][/size]
 
 ==========================================================================================
-CHANGELOG ENTRY FOR THE FILE (version 1.2.4)
+CHANGELOG ENTRY FOR THE FILE (version 1.2.5)
 ==========================================================================================
-- Fixed Chapter 1 forest/house bug: v1.2.3's Chapter 1 guard checked IsEscapeHouseEventFlag, which v1.2.2 had previously set on Chapter 1 saves, causing #10001 (EventTimelineEnd00 bit 155) to flip early in the forest. The guard now checks only genuine game flags (System00 bit 2 and EventTimelineStart00 bit 155).
-- Locked #10001 (Comms Log: Hunnigan #1) on early Chapter 1 saves before the Hunter's Lodge so the Chapter 1 forest and house can never be bugged (it unlocks automatically ~2 minutes into Chapter 1 when you finish the Hunter's Lodge).
-- Added a 1-click "Fix Ch. 1 (Lock)" repair banner on the Files tab if #10001 was already flipped early on a Chapter 1 save, resetting both EventTimelineEnd00 bit 155 and any leftover IsEscapeHouseEventFlag back to 0.
+- Fixed the "Head for the Lake" objective bug at the start of Chapter 1: verified in-game that Comms Log: Hunnigan #2 (#10002, RadioEnd00 bit 2) also immediately changes Chapter 1's objective to "Head for the Lake" even when #10001 is locked.
+- Protected both Chapter 1 story comms (#10001 and #10002) on Chapter 1 saves while unlocking all other 105 files cleanly (all 73 story files, 19 request notes, and #10003-#10015 radio logs verified safe in-game on Chapter 1).
+- Cleaner radio unlocking (writes only RadioEnd00 for Main Story comms) and upgraded the 1-click "Fix Ch. 1" repair button to reset both #10001 and #10002 (plus leftover RadioStart00 / RadioInitialVoiceStart00 / IsEscapeHouseEventFlag) back to 0.

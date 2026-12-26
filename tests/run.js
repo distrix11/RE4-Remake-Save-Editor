@@ -237,8 +237,9 @@ async function online() {
         const ft = await api('files', { name: main, action: 'toggle', target: 10001 });
         const fu = await api('undo', { name: main });
         check('files & documents: unlock all, Hunnigan #1 (10001) toggle, diff and undo',
-          !f2.error && h1 && h1.unlocked === true && h1.storyRisk === false && f2.files.unlocked === f2.files.total &&
-          (beforeF === f2.files.total || fdf.changes.some((c) => /Files & documents/i.test(c.text))) &&
+          !f2.error && h1 && h1.unlocked === true && h1.storyRisk === false &&
+          f2.files.unlocked === f2.files.total - f2.files.storyRiskLocked &&
+          (beforeF === f2.files.unlocked || fdf.changes.some((c) => /Files & documents/i.test(c.text))) &&
           ft.files.items.find((x) => x.id === 10001).unlocked === false &&
           fu.files.items.find((x) => x.id === 10001).unlocked === true,
           f2.error || ft.error);
@@ -261,32 +262,42 @@ async function online() {
           const d = datas0.find((x) => require('../app/parser').readValue(S0.buf, S0.parsed.nodes[x.f.find((y) => y[0] === 'GroupName')[1]]) === name);
           return d ? S0.parsed.nodes[d.f.find((y) => y[0] === 'Flags')[1]] : null;
         };
-        const sys0 = getFl0('System00'), ete0 = getFl0('EventTimelineEnd00');
+        const sys0 = getFl0('System00'), ete0 = getFl0('EventTimelineEnd00'), rs0 = getFl0('RadioStart00'), re0 = getFl0('RadioEnd00');
         const isPreHouse = sys0 && ((S0.buf.readUInt32LE(sys0.off) >>> 2) & 1) === 0;
-        if (isPreHouse && ete0) {
+        if (isPreHouse && ete0 && rs0 && re0) {
           // Simulate leftover IsEscapeHouseEventFlag = 1 from v1.2.2 on a pre-house Chapter 1 save
           const esc0 = S0.parsed.nodes[fm0.f.find((x) => x[0] === 'IsEscapeHouseEventFlag')[1]];
           require('../app/parser').writeValue(S0.buf, esc0, '1');
           S0.buf.writeUInt32LE((S0.buf.readUInt32LE(ete0.off + 16) & ~0x08000000) >>> 0, ete0.off + 16);
+          S0.buf.writeUInt32LE(0, rs0.off);
+          S0.buf.writeUInt32LE(0, re0.off);
           const before0 = INV.files(S0);
           const h10 = before0.items.find((x) => x.id === 10001);
+          const h20 = before0.items.find((x) => x.id === 10002);
           const rAll0 = INV.setFiles(S0, 'unlock-all');
           const afterAll0 = INV.files(S0);
-          let blockedErr = null;
-          try { INV.setFiles(S0, 'toggle', 10001); } catch (e) { blockedErr = e.message; }
-          // Simulate a v1.2.3-bugged Chapter 1 save (bit 155 = 1, IsEscapeHouseEventFlag = 1) and verify 1-click repair
+          let blocked1 = null, blocked2 = null;
+          try { INV.setFiles(S0, 'toggle', 10001); } catch (e) { blocked1 = e.message; }
+          try { INV.setFiles(S0, 'toggle', 10002); } catch (e) { blocked2 = e.message; }
+          // Simulate a v1.2.3/v1.2.4-bugged Chapter 1 save (#10001 + #10002 + IsEscapeHouseEventFlag = 1) and verify 1-click repair-ch1
           S0.buf.writeUInt32LE((S0.buf.readUInt32LE(ete0.off + 16) | 0x08000000) >>> 0, ete0.off + 16);
+          S0.buf.writeUInt32LE((S0.buf.readUInt32LE(rs0.off) | 0x4) >>> 0, rs0.off);
+          S0.buf.writeUInt32LE((S0.buf.readUInt32LE(re0.off) | 0x4) >>> 0, re0.off);
           const bugged0 = INV.files(S0);
-          const rFix0 = INV.setFiles(S0, 'toggle', 10001);
+          const rFix0 = INV.setFiles(S0, 'repair-ch1');
           const fixed0 = INV.files(S0);
           const escAfter = Number(require('../app/parser').readValue(S0.buf, esc0));
-          check('Chapter 1 pre-Hunter\'s-Lodge guard blocks #10001 (even with leftover IsEscapeHouseEventFlag=1) and repairs bugged saves',
-            h10 && h10.storyRisk === true && h10.unlocked === false &&
-            rAll0.skippedStoryRisk === 1 && afterAll0.unlocked === afterAll0.total - 1 &&
-            !!blockedErr &&
-            bugged0.storyRiskUnlocked === 1 && rFix0.changed === 1 &&
-            fixed0.storyRiskUnlocked === 0 && fixed0.items.find((x) => x.id === 10001).unlocked === false && escAfter === 0,
-            JSON.stringify({ skipped: rAll0.skippedStoryRisk, blocked: !!blockedErr, bugged: bugged0.storyRiskUnlocked, escAfter }));
+          const rsBit2After = (S0.buf.readUInt32LE(rs0.off) >>> 2) & 1;
+          check('Chapter 1 guard protects #10001 and #10002 (even with leftover IsEscapeHouseEventFlag=1) and repair-ch1 cleans both',
+            h10 && h10.storyRisk === true && h20 && h20.storyRisk === true &&
+            rAll0.skippedStoryRisk === 2 && afterAll0.unlocked === afterAll0.total - 2 &&
+            !!blocked1 && !!blocked2 &&
+            bugged0.storyRiskUnlocked === 2 && rFix0.changed === 2 &&
+            fixed0.storyRiskUnlocked === 0 &&
+            fixed0.items.find((x) => x.id === 10001).unlocked === false &&
+            fixed0.items.find((x) => x.id === 10002).unlocked === false &&
+            escAfter === 0 && rsBit2After === 0,
+            JSON.stringify({ skipped: rAll0.skippedStoryRisk, blocked1: !!blocked1, blocked2: !!blocked2, bugged: bugged0.storyRiskUnlocked, escAfter, rsBit2After }));
         }
       }
     }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.5
+- **Fixed `"Head for the Lake"` objective bug at the start of Chapter 1 (`#10002` / Hunnigan #2)**: verified in-game on a fresh Chapter 1 save that **`#10002` (`Comms Log: Hunnigan #2`, `RadioEnd00` bit `2`)** also immediately advances Chapter 1's objective to **"Head for the Lake"** even when `#10001` is locked — while all other 105 files (all 73 story files, 19 request notes, and `#10003..#10015` Hunnigan #3–10 / Luis / Ada) keep Chapter 1's objective and Hunter's Lodge completely intact.
+- **Cleaner radio unlocking & complete 1-click Chapter 1 repair**: Main Story radio logs (`#10002..#10015`) now write only `RadioEnd00` (verified in-game as sufficient to display them without touching `RadioStart00` / `RadioInitialVoiceStart00`), both `#10001` and `#10002` are protected on Chapter 1 saves, and the **Fix Ch. 1** button now resets both `#10001` and `#10002` (plus leftover `RadioStart00` / `RadioInitialVoiceStart00` / `IsEscapeHouseEventFlag`) in one click.
+
+### Details
+- **Files & documents** (`app/inventory.js`, `app/public/app.js`, `app/public/i18n.js`):
+  - Verified live in-game on Chapter 1 (`00:00:34`) that `RadioEnd00` alone displays Main Story radio logs (`#10003..#10015`) in **Documents → Comms**, and that `RadioEnd00` bit `2` (`#10002`, *Comms Log: Hunnigan #2*) is the exact bit that switches Chapter 1's objective to *"Head for the Lake"*.
+  - Protected both `#10001` (before Hunter's Lodge) and `#10002` (on Chapter 1) from being unlocked early; added dedicated `repair-ch1` action wired to the **Fix Ch. 1** button to reset both flags (and clean up `RadioStart00`, `RadioInitialVoiceStart00`, and leftover `IsEscapeHouseEventFlag`) in one click.
+  - Updated `tests/run.js` to verify `#10001` + `#10002` Chapter 1 protection and `repair-ch1`.
+
 ## 1.2.4
 - **Fixed Chapter 1 forest/house bug & added 1-click Chapter 1 repair**: fixed a flaw in `v1.2.3`'s Chapter 1 guard where a leftover `IsEscapeHouseEventFlag = 1` from `v1.2.2` bypassed the safety check and flipped `EventTimelineEnd00` bit `155` early. The guard now checks only genuine game flags (`System00` bit 2 and `EventTimelineStart00` bit 155), blocks unlocking `#10001` before leaving the Hunter's Lodge, and offers a **Fix Ch. 1 (Lock)** button if `#10001` was already unlocked early on a Chapter 1 save (clearing both `EventTimelineEnd00` bit 155 and any leftover `IsEscapeHouseEventFlag`).
 

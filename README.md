@@ -15,7 +15,7 @@ It runs on your own computer, opens in your browser or its own window and never 
 > [!NOTE]
 > Version 1.0: every feature was checked in the game (see `docs/TESTING.md`). Please report what you find.
 
-**New in 1.2.4:** **Unlock all files & documents** with bulletproof Chapter 1 Hunter's Lodge protection for **Comms Log: Hunnigan #1 (`#10001`)** + built-in 1-click Chapter 1 repair, full radio & request notes support for Main Story & Separate Ways, and clearer Profile/Autosave labels — building on 1.2.0's **Profile & Extra Content (`data00-1.bin`)** editor (**CP points**, **Unlock all tutorial lessons**), **Repair body armor**, **Difficulty switcher**, inline **Play time & Save count** editors, and full **EN/RU** localization. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.2.4)
+**New in 1.2.5:** **Unlock all files & documents** with full Chapter 1 protection for both **Hunnigan #1 (`#10001`)** and **Hunnigan #2 (`#10002`)** (fixing the *"Head for the Lake"* objective bug on Chapter 1), cleaner `RadioEnd00`-only radio unlocking, 1-click **Fix Ch. 1** repair, and clearer Profile/Autosave labels — building on 1.2.0's **Profile & Extra Content (`data00-1.bin`)** editor (**CP points**, **Unlock all tutorial lessons**), **Repair body armor**, **Difficulty switcher**, inline **Play time & Save count** editors, and full **EN/RU** localization. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.2.5)
 
 ## Features
 

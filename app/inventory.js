@@ -1288,7 +1288,8 @@ function describeChanges(S, origBuf, questName) {
 // Each slot lists its valid campaign DocumentIDs in FileManager.GameSaveData.FileStatusData:
 //   Story files: 1..98 (File00 / FileRead00) and 601..627 in Separate Ways (AO_File00 / AO_FileRead00)
 //   Radio logs:  10001 (Comms Log: Hunnigan #1 -> EventTimelineEnd00 bit 155, Hunter's Lodge cutscene),
-//                10002..10015 (RadioStart00 / RadioInitialVoiceStart00 / RadioEnd00),
+//                10002 (Comms Log: Hunnigan #2 -> RadioEnd00 bit 2; advances Ch. 1 objective to "Head for the Lake"),
+//                10003..10015 (RadioEnd00 bits 3..15; verified in-game that RadioEnd00 alone unlocks them cleanly),
 //                10101..10117 (AO_RadioStart00 / AO_RadioEnd00),
 //                and 10118..10125 in AdditionalFileManager.SaveData.FileSaveDatas
 //   Quest notes: 20001..20019 (QuestFile00 / QuestFileRead00), 20101..20107 (AO_QuestFile00 / AO_QuestFileRead00)
@@ -1336,41 +1337,44 @@ function setFlagBit(buf, fl, bit, on) {
   buf.writeUInt32LE(next, off);
   return true;
 }
-function isBeforeHuntersLodge(S, groups) {
-  // Chapter 2+ saves have System00 bit 2 set; Chapter 1 saves that genuinely started the
-  // Hunter's Lodge upstairs cutscene have EventTimelineStart00 bit 155 set.
-  // Never trust FileManager.IsEscapeHouseEventFlag because v1.2.2 wrote 1 to it on Chapter 1 saves.
+function chapter1Flags(S, groups) {
+  // System00 bit 2 = Chapter 2+ (never modified by the editor).
+  // EventTimelineStart00 bit 155 = Hunter's Lodge upstairs cutscene genuinely started in-game.
+  // Never trust IsEscapeHouseEventFlag (v1.2.2 set it to 1) or RadioStart00 (v1.2.1-1.2.4 set it to 1).
   const sys = groups.get('System00');
-  if (sys && getFlagBit(S.buf, sys, 2)) return false;
+  const inChapter1 = !(sys && getFlagBit(S.buf, sys, 2));
   const ets = groups.get('EventTimelineStart00');
-  if (ets && getFlagBit(S.buf, ets, HUNNIGAN1_TIMELINE_BIT)) return false;
-  return true;
+  const beforeHouse = inChapter1 && !(ets && getFlagBit(S.buf, ets, HUNNIGAN1_TIMELINE_BIT));
+  return { inChapter1, beforeHouse };
 }
 function fileEntrySpec(docId, groups, addMap) {
   if (docId <= 0 || docId === 10000 || docId === 20000 || SKIP_FILE_IDS.has(docId)) return null;
   if (docId < 600) {
     const fl = groups.get('File00'), rfl = groups.get('FileRead00');
     if (!fl || Math.floor(docId / 32) >= fl.cnt) return null;
-    return { cat: 'story', getFl: fl, readFl: rfl, voiceFl: null, bit: docId, addN: null, storyRisk: false };
+    return { cat: 'story', getFl: fl, readFl: rfl, clearFl: null, voiceFl: null, bit: docId, addN: null, riskKind: null };
   }
   if (docId < 10000) {
     const bit = docId - 600;
     const fl = groups.get('AO_File00'), rfl = groups.get('AO_FileRead00');
     if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'story', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, storyRisk: false };
+    return { cat: 'story', getFl: fl, readFl: rfl, clearFl: null, voiceFl: null, bit, addN: null, riskKind: null };
   }
   if (docId === 10001) {
     // Verified in-game: Comms Log: Hunnigan #1 ("Roost, this is Condor One") is gated strictly by
     // EventTimelineEnd00 bit 155 (Hunter's Lodge upstairs cutscene), not RadioStart00 or IsEscapeHouseEventFlag.
     const fl = groups.get('EventTimelineEnd00');
     if (!fl || Math.floor(HUNNIGAN1_TIMELINE_BIT / 32) >= fl.cnt) return null;
-    return { cat: 'radio', getFl: fl, readFl: null, voiceFl: null, bit: HUNNIGAN1_TIMELINE_BIT, addN: null, storyRisk: true };
+    return { cat: 'radio', getFl: fl, readFl: null, clearFl: null, voiceFl: null, bit: HUNNIGAN1_TIMELINE_BIT, addN: null, riskKind: 'ch1-house' };
   }
   if (docId < 10100) {
     const bit = docId - 10000;
-    const fl = groups.get('RadioStart00'), rfl = groups.get('RadioEnd00'), vfl = groups.get('RadioInitialVoiceStart00');
-    if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'radio', getFl: fl, readFl: rfl, voiceFl: vfl, bit, addN: null, storyRisk: false };
+    // Verified in-game on Chapter 1: RadioEnd00 alone unlocks radio logs 10002..10015 in Documents -> Comms.
+    // Leaving RadioStart00 / RadioInitialVoiceStart00 untouched avoids side effects; clear them only when locking.
+    // #10002 (Hunnigan #2, RadioEnd00 bit 2) advances Chapter 1's objective straight to "Head for the Lake".
+    const efl = groups.get('RadioEnd00'), sfl = groups.get('RadioStart00'), vfl = groups.get('RadioInitialVoiceStart00');
+    if (!efl || Math.floor(bit / 32) >= efl.cnt) return null;
+    return { cat: 'radio', getFl: efl, readFl: null, clearFl: sfl, voiceFl: vfl, bit, addN: null, riskKind: docId === 10002 ? 'ch1-radio2' : null };
   }
   if (docId < 20000) {
     const addN = addMap.get(docId) || null;
@@ -1379,19 +1383,19 @@ function fileEntrySpec(docId, groups, addMap) {
     const rfl = bit <= 17 ? groups.get('AO_RadioEnd00') : null;
     const vfl = bit <= 17 ? groups.get('AO_RadioInitialVoiceStart00') : null;
     if (!addN && (!fl || Math.floor(bit / 32) >= fl.cnt)) return null;
-    return { cat: 'radio', getFl: fl, readFl: rfl, voiceFl: vfl, bit, addN, storyRisk: false };
+    return { cat: 'radio', getFl: fl, readFl: rfl, clearFl: null, voiceFl: vfl, bit, addN, riskKind: null };
   }
   if (docId < 20100) {
     const bit = docId - 20000;
     const fl = groups.get('QuestFile00'), rfl = groups.get('QuestFileRead00');
     if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'quest', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, storyRisk: false };
+    return { cat: 'quest', getFl: fl, readFl: rfl, clearFl: null, voiceFl: null, bit, addN: null, riskKind: null };
   }
   if (docId < 30000) {
     const bit = docId - 20100;
     const fl = groups.get('AO_QuestFile00'), rfl = groups.get('AO_QuestFileRead00');
     if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'quest', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, storyRisk: false };
+    return { cat: 'quest', getFl: fl, readFl: rfl, clearFl: null, voiceFl: null, bit, addN: null, riskKind: null };
   }
   return null;
 }
@@ -1400,7 +1404,7 @@ function files(S) {
   const arr = fm && F(S, fm, 'FileStatusData');
   const groups = flagGroupsMap(S);
   if (!arr || !arr.items || !groups) return null;
-  const beforeHouse = isBeforeHuntersLodge(S, groups);
+  const { inChapter1, beforeHouse } = chapter1Flags(S, groups);
   const addMap = additionalFilesMap(S);
   const items = [];
   const counts = { story: { total: 0, unlocked: 0 }, radio: { total: 0, unlocked: 0 }, quest: { total: 0, unlocked: 0 } };
@@ -1416,14 +1420,15 @@ function files(S) {
     seen.add(docId);
     const unlocked = (spec.getFl ? getFlagBit(S.buf, spec.getFl, spec.bit) : false) || (spec.addN ? Number(readValue(S.buf, spec.addN)) > 0 : false);
     const read = spec.readFl ? getFlagBit(S.buf, spec.readFl, spec.bit) : unlocked;
-    const storyRisk = !!(spec.storyRisk && beforeHouse);
+    const storyRisk = (spec.riskKind === 'ch1-house' && beforeHouse) || (spec.riskKind === 'ch1-radio2' && inChapter1);
+    const needsRepair = unlocked && ((spec.riskKind === 'ch1-house' && beforeHouse) || (spec.riskKind === 'ch1-radio2' && beforeHouse));
     counts[spec.cat].total++;
     if (unlocked) counts[spec.cat].unlocked++;
-    items.push({ id: docId, cat: spec.cat, unlocked, read, storyRisk });
+    items.push({ id: docId, cat: spec.cat, unlocked, read, storyRisk, needsRepair });
   }
   const unlocked = items.filter((x) => x.unlocked).length;
   const storyRiskLocked = items.filter((x) => x.storyRisk && !x.unlocked).length;
-  const storyRiskUnlocked = items.filter((x) => x.storyRisk && x.unlocked).length;
+  const storyRiskUnlocked = items.filter((x) => x.needsRepair).length;
   const safeLocked = items.filter((x) => !x.unlocked && !x.storyRisk).length;
   return { total: items.length, unlocked, locked: items.length - unlocked, safeLocked, storyRiskLocked, storyRiskUnlocked, counts, items };
 }
@@ -1432,7 +1437,7 @@ function setFiles(S, action, target) {
   const arr = fm && F(S, fm, 'FileStatusData');
   const groups = flagGroupsMap(S);
   if (!arr || !arr.items || !groups) throw new Error('This file has no files & documents data');
-  const beforeHouse = isBeforeHuntersLodge(S, groups);
+  const { beforeHouse } = chapter1Flags(S, groups);
   const addMap = additionalFilesMap(S);
   const statusById = new Map();
   for (const nid of arr.items) {
@@ -1454,12 +1459,13 @@ function setFiles(S, action, target) {
     let ch = false;
     if (spec.getFl && setFlagBit(S.buf, spec.getFl, spec.bit, on)) ch = true;
     if (spec.readFl && setFlagBit(S.buf, spec.readFl, spec.bit, on)) ch = true;
-    if (spec.voiceFl && setFlagBit(S.buf, spec.voiceFl, spec.bit, on)) ch = true;
+    if (!on && spec.clearFl && setFlagBit(S.buf, spec.clearFl, spec.bit, false)) ch = true;
+    if (spec.voiceFl && (!on || !spec.clearFl) && setFlagBit(S.buf, spec.voiceFl, spec.bit, on)) ch = true;
     if (spec.addN) {
       const cur = Number(readValue(S.buf, spec.addN)) > 0;
       if (cur !== on) { writeValue(S.buf, spec.addN, on ? '1' : '0'); ch = true; }
     }
-    if (docId === 10001 && !on && clearLeftoverEscapeFlag()) ch = true;
+    if ((docId === 10001 || docId === 10002) && !on && clearLeftoverEscapeFlag()) ch = true;
     // Clear _IsNew when unlocking/locking so the Files menu does not spam NEW badges
     const stObj = statusById.get(docId);
     const newN = stObj && F(S, stObj, '_IsNew');
@@ -1478,6 +1484,11 @@ function setFiles(S, action, target) {
         if (applyOne(it.id, true)) changed++;
       }
     }
+  } else if (action === 'repair-ch1') {
+    for (const it of list.items) {
+      if (it.needsRepair && applyOne(it.id, false)) changed++;
+    }
+    if (clearLeftoverEscapeFlag() && !changed) changed = 1;
   } else if (action === 'reset-all') {
     const wantCat = ['story', 'radio', 'quest'].includes(target) ? target : null;
     for (const it of list.items) {
@@ -1489,7 +1500,7 @@ function setFiles(S, action, target) {
     const it = list.items.find((x) => x.id === docId);
     if (!it) throw new Error('No such document');
     if (it.storyRisk && !it.unlocked) {
-      throw new Error('Comms Log: Hunnigan #1 (#10001) cannot be unlocked before leaving the Chapter 1 Hunter\'s Lodge because its cutscene flag breaks the start of Chapter 1. Play past the Hunter\'s Lodge (~2 min) to unlock it naturally.');
+      throw new Error('This Chapter 1 radio log (#' + docId + ') is tied to Chapter 1 progression/objectives and cannot be unlocked early on Chapter 1. Play through Chapter 1 to unlock it naturally.');
     }
     if (applyOne(it.id, !it.unlocked)) changed = 1;
   } else {

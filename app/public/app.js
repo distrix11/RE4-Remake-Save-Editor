@@ -652,7 +652,7 @@ function renderFiles(root) {
     rep.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;padding:8px 10px;border:1px solid var(--warn,#e5a93c);border-radius:6px;background:rgba(229,169,60,.08)';
     rep.innerHTML = '<span class="note" style="color:var(--warn,#e5a93c);margin:0;flex:1;min-width:220px">' + ic('warn') + esc(t('filesStoryRiskRepairBanner')) + '</span>';
     const bRep = document.createElement('button'); bRep.className = 'sm pri'; bRep.textContent = t('fileFixCh1Btn');
-    bRep.onclick = () => fileDo('toggle', 10001);
+    bRep.onclick = () => fileDo('repair-ch1');
     rep.append(bRep);
     head.append(rep);
   } else if (fl.storyRiskLocked > 0) {
@@ -685,7 +685,8 @@ function renderFiles(root) {
   tEl.innerHTML = '<tr><th style="width:56px">#</th><th>' + esc(t('filesColId')) + '</th><th style="width:170px">' + esc(t('filesColCat')) + '</th><th style="width:130px">' + esc(t('tutorialColStatus')) + '</th><th style="width:150px"></th></tr>';
   filtered.forEach((it, idx) => {
     const tr = document.createElement('tr');
-    const idLabel = '#' + it.id + (it.id === 10001 ? ' · ' + t('fileHunnigan1Name') : '');
+    const specialName = it.id === 10001 ? t('fileHunnigan1Name') : (it.id === 10002 ? t('fileHunnigan2Name') : '');
+    const idLabel = '#' + it.id + (specialName ? ' · ' + specialName : '');
     const riskTag = it.storyRisk ? ' <span class="tag" style="color:var(--warn,#e5a93c)" title="' + esc(t('filesStoryRiskBanner')) + '">' + esc(t('fileStoryRiskTag')) + '</span>' : '';
     tr.innerHTML = '<td class="mono dim">' + (idx + 1) + '</td><td class="mono">' + esc(idLabel) + riskTag + '</td>' +
       '<td><span class="tag">' + esc(catLbl[it.cat] || it.cat) + '</span></td>' +
@@ -698,8 +699,8 @@ function renderFiles(root) {
       td.append(b);
     } else {
       const b = document.createElement('button');
-      b.className = 'sm' + (it.storyRisk && it.unlocked ? ' pri' : (it.unlocked ? ' ghost' : ''));
-      b.textContent = it.storyRisk && it.unlocked ? t('fileFixCh1Btn') : (it.unlocked ? t('tutorialBtnLock') : t('tutorialBtnUnlock'));
+      b.className = 'sm' + (it.needsRepair ? ' pri' : (it.unlocked ? ' ghost' : ''));
+      b.textContent = it.needsRepair ? t('fileFixCh1Btn') : (it.unlocked ? t('tutorialBtnLock') : t('tutorialBtnUnlock'));
       b.onclick = () => fileDo('toggle', it.id);
       td.append(b);
     }
@@ -718,7 +719,8 @@ async function fileDo(action, target) {
       } else {
         toast(r.changed ? t('toastFilesUnlocked', { changed: r.changed, unlocked: r.unlocked, total: r.total }) : t('toastFilesAlready'), r.changed ? 'ok' : '');
       }
-    } else if (action === 'reset-all') toast(r.changed ? t('toastFilesReset', { changed: r.changed }) : t('toastFilesNoneReset'), r.changed ? 'ok' : '');
+    } else if (action === 'repair-ch1') toast(t('toastFilesRepairedCh1', { unlocked: r.unlocked, total: r.total }), 'ok');
+    else if (action === 'reset-all') toast(r.changed ? t('toastFilesReset', { changed: r.changed }) : t('toastFilesNoneReset'), r.changed ? 'ok' : '');
     else toast(t('toastFileToggled', { unlocked: r.unlocked, total: r.total }), 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }
