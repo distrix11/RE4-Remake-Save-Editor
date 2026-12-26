@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.2
+- **Fixed Comms Log: Hunnigan #1 (`#10001`)**: mapped `#10001` to `FileManager.GameSaveData.IsEscapeHouseEventFlag` (where RE4 Remake actually stores it) and added `RadioInitialVoiceStart00` / `AO_RadioInitialVoiceStart00` when unlocking radio logs so all 15 Main Story comms (Hunnigan 1–10, Luis 1–2, Ada 1–3) unlock reliably even on early Chapter 1 saves.
+- **Improved Files tab UX**: made **Unlock all files, radio & notes** the primary one-click button (unlocking Village/Castle/Island files, all radio comms, and all Merchant request notes together), kept **Unlock story files only** alongside it, and added a note explaining that the game reveals the Castle tab from Chapter 7 and Island tab from Chapter 13.
+
+### Details
+- **Files & documents** (`app/inventory.js`, `app/public/app.js`, `app/public/i18n.js`):
+  - Bound `DocumentID 10001` (*Comms Log: Hunnigan #1*) to `FileManager.GameSaveData.IsEscapeHouseEventFlag` so unlocking or toggling `#10001` works on any save (including Chapter 1 saves prior to escaping the Hunter's Lodge) and reports accurate counts (`15 / 15` instead of `14 / 15`).
+  - Radio unlock/lock now also updates `RadioInitialVoiceStart00` / `AO_RadioInitialVoiceStart00` alongside `RadioStart00` and `RadioEnd00`.
+  - Promoted **Unlock all files, radio & notes** to the primary button on the **Files** tab; clarified region-tab chapter visibility in both EN and RU.
+  - Updated `tests/run.js` to explicitly verify `#10001` (`IsEscapeHouseEventFlag`) read, toggle, diff, and Undo.
+
 ## 1.2.1
 - **Unlock all files & documents**: new **Files** tab on every save slot (Main Story and Separate Ways) to view and unlock **Story files** (Village / Castle / Island), **Radio logs**, and **Merchant request notes** — with one-click **Unlock all story files**, **Unlock all (+ radio & notes)**, **Reset all**, category/status filters, and individual toggles.
 - **Safe in-place bitfield patching**: reads each slot's exact campaign `DocumentID` list from `FileManager.GameSaveData.FileStatusData` and updates the slot's scenario bitfields (`File00` / `AO_File00`, `RadioStart00` / `AO_RadioStart00`, `QuestFile00` / `AO_QuestFile00`, plus `AdditionalFileManager`) in place with full **Undo / Redo**, pre-save diff, and cleared `_IsNew` badges.

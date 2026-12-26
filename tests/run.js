@@ -226,18 +226,21 @@ async function online() {
       check('slot QoL: save-count edit, chapter trim, diff and undo',
         !sr.error && Number(sr.overview.saveCount.value) === 5 && sr.stats.saves <= 5 && sdf.changes.some((c) => /Save count/i.test(c.text)) && Number(su.overview.saveCount.value) === oldSav,
         sr.error);
-      // files & documents: unlock story files, unlock all, diff, toggle, undo/redo
+      // files & documents: unlock story files, unlock all (including Hunnigan #1 / IsEscapeHouseEventFlag), diff, toggle, undo/redo
       if (o.files) {
         const beforeF = o.files.unlocked;
+        const h1 = o.files.items.find((x) => x.id === 10001);
         const f1 = await api('files', { name: main, action: 'unlock-story' });
         check('files & documents: unlock all story files', !f1.error && f1.files && f1.files.counts.story.unlocked === f1.files.counts.story.total, f1.error);
         const f2 = await api('files', { name: main, action: 'unlock-all' });
         const fdf = await api('diff', { name: main });
-        const ft = await api('files', { name: main, action: 'toggle', target: f2.files.items[0].id });
+        const ft = await api('files', { name: main, action: 'toggle', target: 10001 });
         const fu = await api('undo', { name: main });
-        check('files & documents: unlock all, diff, toggle and undo',
-          !f2.error && f2.files.unlocked === f2.files.total && (beforeF === f2.files.total || fdf.changes.some((c) => /Files & documents/i.test(c.text))) &&
-          ft.files.unlocked === f2.files.total - 1 && fu.files.unlocked === f2.files.total,
+        check('files & documents: unlock all, Hunnigan #1 (10001) toggle, diff and undo',
+          !f2.error && h1 && h1.unlocked === true && f2.files.unlocked === f2.files.total &&
+          (beforeF === f2.files.total || fdf.changes.some((c) => /Files & documents/i.test(c.text))) &&
+          ft.files.items.find((x) => x.id === 10001).unlocked === false &&
+          fu.files.items.find((x) => x.id === 10001).unlocked === true,
           f2.error || ft.error);
         await api('revert', { name: main });
       }

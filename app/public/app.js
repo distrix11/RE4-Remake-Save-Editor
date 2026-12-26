@@ -626,18 +626,18 @@ function renderFiles(root) {
     '</div>' +
     '<div class="bar" style="margin-bottom:12px"><i style="width:' + pct + '%"></i></div>';
   const actBar = document.createElement('div'); actBar.className = 'toolbar'; actBar.style.margin = '0 0 6px';
-  const bStory = document.createElement('button'); bStory.className = 'pri'; bStory.innerHTML = ic('check') + esc(t('unlockStoryFiles'));
-  bStory.disabled = c.story.unlocked >= c.story.total;
-  bStory.onclick = () => fileDo('unlock-story');
-  const bAll = document.createElement('button'); bAll.innerHTML = ic('file') + esc(t('unlockAllFiles'));
+  const bAll = document.createElement('button'); bAll.className = 'pri'; bAll.innerHTML = ic('check') + esc(t('unlockAllFiles'));
   bAll.disabled = fl.locked === 0;
   bAll.onclick = () => fileDo('unlock-all');
+  const bStory = document.createElement('button'); bStory.innerHTML = ic('file') + esc(t('unlockStoryFiles'));
+  bStory.disabled = c.story.unlocked >= c.story.total;
+  bStory.onclick = () => fileDo('unlock-story');
   const bReset = document.createElement('button'); bReset.className = 'ghost'; bReset.innerHTML = ic('restore') + esc(t('resetAllFiles'));
   bReset.disabled = fl.unlocked === 0;
   bReset.onclick = async () => {
     if (await sure(t('resetFilesConfirmTitle'), t('resetFilesConfirmText'), t('resetAllFiles'), { danger: true })) fileDo('reset-all');
   };
-  actBar.append(bStory, bAll, bReset);
+  actBar.append(bAll, bStory, bReset);
   head.append(actBar);
   head.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('filesNote')) + '</p>');
   root.append(head);

@@ -11,7 +11,7 @@ TAGS (suggestions)
 save editor, utility, inventory, attache case, money, pesetas, weapon upgrades, backup, tool
 
 VERSION
-1.2.1
+1.2.2
 
 SHORT SUMMARY (max ~350 characters)
 Unofficial local save editor for Resident Evil 4 (2023) on Steam: Profile editor (CP points & Unlock all tutorial lessons), Unlock all files & documents, 3D Case view (drag/swap/merge/rotate), weapons & upgrades, Difficulty/Time/Saves & S+ tracker, Body Armor repair, gem calculator, EN/RU.
@@ -20,7 +20,7 @@ REQUIREMENTS FIELD
 Windows 10/11, Steam version of Resident Evil 4 (2023), Node.js 20 or newer (LTS). No .NET needed.
 
 FILE
-RE4SaveEditor-1.2.1-nexus.zip  (main file)
+RE4SaveEditor-1.2.2-nexus.zip  (main file)
 File description: Script-only package. Install Node.js LTS once, extract the zip, double-click Start RE4 Save Editor.js.
 
 ==========================================================================================
@@ -98,7 +98,7 @@ This package needs [url=https://nodejs.org]Node.js[/url] 20 or newer, installed 
 [size=2][i]Unofficial fan tool, not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. The package contains no game assets.[/i][/size]
 
 ==========================================================================================
-CHANGELOG ENTRY FOR THE FILE (version 1.2.1)
+CHANGELOG ENTRY FOR THE FILE (version 1.2.2)
 ==========================================================================================
-- Unlock all files & documents: new Files tab on every save slot (Main Story & Separate Ways) to unlock all Story files (Village / Castle / Island), Radio logs, and Merchant request notes — with one-click Unlock all story files, Unlock all (+ radio & notes), Reset all, category/status filters, and individual toggles.
-- Safe in-place bitfield patching with full Undo/Redo, pre-save diff summary, and cleared NEW badges so unlocked documents display cleanly in-game.
+- Fixed Comms Log: Hunnigan #1 (#10001): mapped to FileManager.GameSaveData.IsEscapeHouseEventFlag (where RE4 Remake stores it) and added RadioInitialVoiceStart00 so all 15 Main Story radio comms (Hunnigan 1-10, Luis 1-2, Ada 1-3) unlock reliably on any save, including early Chapter 1 saves.
+- Promoted "Unlock all files, radio & notes" to the primary one-click button on the Files tab (keeping "Unlock story files only" next to it) and added a clear note that the game displays the Castle tab from Chapter 7 and Island tab from Chapter 13 (their files are already unlocked inside when reached).

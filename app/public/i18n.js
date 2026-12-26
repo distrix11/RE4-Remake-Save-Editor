@@ -254,12 +254,12 @@ const I18N = (() => {
 
       // Files & Documents
       filesTitle: 'Files & documents',
-      filesNote: 'In-game notes, letters, dossiers, radio logs, and Merchant request notes tracked in this save slot. Unlocking updates the slot\'s scenario flags in place without changing file structure.',
+      filesNote: 'In-game notes, letters, dossiers, radio comms (including Hunnigan #1), and Merchant request notes stored in this save slot. Note: the game shows the Castle tab from Chapter 7 and the Island tab from Chapter 13 — their files are already unlocked inside as soon as you reach those regions.',
       filesStory: 'Story files',
       filesRadio: 'Radio logs',
       filesQuest: 'Request notes',
-      unlockStoryFiles: 'Unlock all story files',
-      unlockAllFiles: 'Unlock all (+ radio & notes)',
+      unlockStoryFiles: 'Unlock story files only',
+      unlockAllFiles: 'Unlock all files, radio & notes',
       resetAllFiles: 'Reset all',
       resetFilesConfirmTitle: 'Reset files & documents?',
       resetFilesConfirmText: 'Lock all files and documents in this slot back to unobtained? You can undo this before saving.',
@@ -660,12 +660,12 @@ const I18N = (() => {
 
       // Files & Documents
       filesTitle: 'Файлы и документы',
-      filesNote: 'Игровые записки, письма, досье, радиопереговоры и заметки Торговца в этом слоте сохранения. Разблокировка меняет битовые флаги на месте без изменения структуры файла.',
+      filesNote: 'Игровые записки, письма, досье, радиопереговоры (включая «Запись: Ханниган» №1) и заметки Торговца в этом слоте. Примечание: игра показывает вкладку «Замок» с 7-й главы, а «Остров» с 13-й — их файлы уже будут открыты внутри, как только вы дойдёте до этих регионов.',
       filesStory: 'Сюжетные файлы',
       filesRadio: 'Радиопереговоры',
       filesQuest: 'Записки поручений',
-      unlockStoryFiles: 'Разблокировать все сюжетные файлы',
-      unlockAllFiles: 'Разблокировать всё (+ радио и записки)',
+      unlockStoryFiles: 'Только сюжетные файлы',
+      unlockAllFiles: 'Разблокировать все файлы, радио и записки',
       resetAllFiles: 'Сбросить все',
       resetFilesConfirmTitle: 'Сбросить файлы и документы?',
       resetFilesConfirmText: 'Сбросить все файлы и документы в этом слоте в неполученные? Это можно отменить до сохранения.',

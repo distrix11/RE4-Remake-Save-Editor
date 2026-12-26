@@ -1287,7 +1287,9 @@ function describeChanges(S, origBuf, questName) {
 // ---- files & documents (FileManager + ScenarioFlagManager) -----------------
 // Each slot lists its valid campaign DocumentIDs in FileManager.GameSaveData.FileStatusData:
 //   Story files: 1..98 (File00 / FileRead00) and 601..627 in Separate Ways (AO_File00 / AO_FileRead00)
-//   Radio logs:  10001..10015 (RadioStart00 / RadioEnd00), 10101..10117 (AO_RadioStart00 / AO_RadioEnd00),
+//   Radio logs:  10001 (Comms Log: Hunnigan #1 -> FileManager.GameSaveData.IsEscapeHouseEventFlag),
+//                10002..10015 (RadioStart00 / RadioInitialVoiceStart00 / RadioEnd00),
+//                10101..10117 (AO_RadioStart00 / AO_RadioEnd00),
 //                and 10118..10125 in AdditionalFileManager.SaveData.FileSaveDatas
 //   Quest notes: 20001..20019 (QuestFile00 / QuestFileRead00), 20101..20107 (AO_QuestFile00 / AO_QuestFileRead00)
 const SKIP_FILE_IDS = new Set([]);
@@ -1333,44 +1335,51 @@ function setFlagBit(buf, fl, bit, on) {
   buf.writeUInt32LE(next, off);
   return true;
 }
-function fileEntrySpec(docId, groups, addMap) {
+function fileEntrySpec(docId, groups, addMap, escapeFlagN) {
   if (docId <= 0 || docId === 10000 || docId === 20000 || SKIP_FILE_IDS.has(docId)) return null;
   if (docId < 600) {
     const fl = groups.get('File00'), rfl = groups.get('FileRead00');
     if (!fl || Math.floor(docId / 32) >= fl.cnt) return null;
-    return { cat: 'story', getFl: fl, readFl: rfl, bit: docId, addN: null };
+    return { cat: 'story', getFl: fl, readFl: rfl, voiceFl: null, bit: docId, addN: null, boolN: null };
   }
   if (docId < 10000) {
     const bit = docId - 600;
     const fl = groups.get('AO_File00'), rfl = groups.get('AO_FileRead00');
     if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'story', getFl: fl, readFl: rfl, bit, addN: null };
+    return { cat: 'story', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, boolN: null };
+  }
+  if (docId === 10001) {
+    // Comms Log: Hunnigan #1 is gated by FileManager.GameSaveData.IsEscapeHouseEventFlag (not RadioStart00 bit 1)
+    const fl = groups.get('RadioStart00'), rfl = groups.get('RadioEnd00'), vfl = groups.get('RadioInitialVoiceStart00');
+    if (!escapeFlagN && (!fl || fl.cnt < 1)) return null;
+    return { cat: 'radio', getFl: fl, readFl: rfl, voiceFl: vfl, bit: 1, addN: null, boolN: escapeFlagN || null };
   }
   if (docId < 10100) {
     const bit = docId - 10000;
-    const fl = groups.get('RadioStart00'), rfl = groups.get('RadioEnd00');
+    const fl = groups.get('RadioStart00'), rfl = groups.get('RadioEnd00'), vfl = groups.get('RadioInitialVoiceStart00');
     if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'radio', getFl: fl, readFl: rfl, bit, addN: null };
+    return { cat: 'radio', getFl: fl, readFl: rfl, voiceFl: vfl, bit, addN: null, boolN: null };
   }
   if (docId < 20000) {
     const addN = addMap.get(docId) || null;
     const bit = docId - 10100;
     const fl = bit <= 17 ? groups.get('AO_RadioStart00') : null;
     const rfl = bit <= 17 ? groups.get('AO_RadioEnd00') : null;
+    const vfl = bit <= 17 ? groups.get('AO_RadioInitialVoiceStart00') : null;
     if (!addN && (!fl || Math.floor(bit / 32) >= fl.cnt)) return null;
-    return { cat: 'radio', getFl: fl, readFl: rfl, bit, addN };
+    return { cat: 'radio', getFl: fl, readFl: rfl, voiceFl: vfl, bit, addN, boolN: null };
   }
   if (docId < 20100) {
     const bit = docId - 20000;
     const fl = groups.get('QuestFile00'), rfl = groups.get('QuestFileRead00');
     if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'quest', getFl: fl, readFl: rfl, bit, addN: null };
+    return { cat: 'quest', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, boolN: null };
   }
   if (docId < 30000) {
     const bit = docId - 20100;
     const fl = groups.get('AO_QuestFile00'), rfl = groups.get('AO_QuestFileRead00');
     if (!fl || Math.floor(bit / 32) >= fl.cnt) return null;
-    return { cat: 'quest', getFl: fl, readFl: rfl, bit, addN: null };
+    return { cat: 'quest', getFl: fl, readFl: rfl, voiceFl: null, bit, addN: null, boolN: null };
   }
   return null;
 }
@@ -1379,6 +1388,8 @@ function files(S) {
   const arr = fm && F(S, fm, 'FileStatusData');
   const groups = flagGroupsMap(S);
   if (!arr || !arr.items || !groups) return null;
+  const escapeFlagN = F(S, fm, 'IsEscapeHouseEventFlag');
+  const escEditable = escapeFlagN && isEditable(escapeFlagN) ? escapeFlagN : null;
   const addMap = additionalFilesMap(S);
   const items = [];
   const counts = { story: { total: 0, unlocked: 0 }, radio: { total: 0, unlocked: 0 }, quest: { total: 0, unlocked: 0 } };
@@ -1389,10 +1400,12 @@ function files(S) {
     if (!idN) continue;
     const docId = Number(readValue(S.buf, idN));
     if (seen.has(docId)) continue;
-    const spec = fileEntrySpec(docId, groups, addMap);
+    const spec = fileEntrySpec(docId, groups, addMap, escEditable);
     if (!spec) continue;
     seen.add(docId);
-    const unlocked = (spec.getFl ? getFlagBit(S.buf, spec.getFl, spec.bit) : false) || (spec.addN ? Number(readValue(S.buf, spec.addN)) > 0 : false);
+    const unlocked = spec.boolN
+      ? Number(readValue(S.buf, spec.boolN)) > 0
+      : ((spec.getFl ? getFlagBit(S.buf, spec.getFl, spec.bit) : false) || (spec.addN ? Number(readValue(S.buf, spec.addN)) > 0 : false));
     const read = spec.readFl ? getFlagBit(S.buf, spec.readFl, spec.bit) : unlocked;
     counts[spec.cat].total++;
     if (unlocked) counts[spec.cat].unlocked++;
@@ -1406,6 +1419,8 @@ function setFiles(S, action, target) {
   const arr = fm && F(S, fm, 'FileStatusData');
   const groups = flagGroupsMap(S);
   if (!arr || !arr.items || !groups) throw new Error('This file has no files & documents data');
+  const escapeFlagN = F(S, fm, 'IsEscapeHouseEventFlag');
+  const escEditable = escapeFlagN && isEditable(escapeFlagN) ? escapeFlagN : null;
   const addMap = additionalFilesMap(S);
   const statusById = new Map();
   for (const nid of arr.items) {
@@ -1414,11 +1429,16 @@ function setFiles(S, action, target) {
     if (idN) statusById.set(Number(readValue(S.buf, idN)), o);
   }
   const applyOne = (docId, on) => {
-    const spec = fileEntrySpec(docId, groups, addMap);
+    const spec = fileEntrySpec(docId, groups, addMap, escEditable);
     if (!spec) return false;
     let ch = false;
+    if (spec.boolN) {
+      const cur = Number(readValue(S.buf, spec.boolN)) > 0;
+      if (cur !== on) { writeValue(S.buf, spec.boolN, on ? '1' : '0'); ch = true; }
+    }
     if (spec.getFl && setFlagBit(S.buf, spec.getFl, spec.bit, on)) ch = true;
     if (spec.readFl && setFlagBit(S.buf, spec.readFl, spec.bit, on)) ch = true;
+    if (spec.voiceFl && setFlagBit(S.buf, spec.voiceFl, spec.bit, on)) ch = true;
     if (spec.addN) {
       const cur = Number(readValue(S.buf, spec.addN)) > 0;
       if (cur !== on) { writeValue(S.buf, spec.addN, on ? '1' : '0'); ch = true; }
