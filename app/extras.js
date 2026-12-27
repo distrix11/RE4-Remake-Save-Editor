@@ -860,6 +860,18 @@ const MERC_RANK_PRESETS = {
   5: { score: 1050000, combo: 150 },
 };
 
+const MERC_DEFAULT_CHARAS = [0, 5]; // Leon & Ada are unlocked by default
+const MERC_UNLOCKABLE_CHARAS = [2, 3, 4, 7, 1, 6]; // Luis, Krauser, HUNK, Wesker, Leon Pinstripe, Ada Dress
+const MERC_DEFAULT_STAGES = [0]; // Village is unlocked by default
+const MERC_UNLOCKABLE_STAGES = [1, 2, 3]; // Castle, Island, The Docks
+const MERC_FIGURE_BONUS_IDS = [426, 427, 428, 429, 430]; // CP12_Figure000..004
+
+function mercenariesInfoNode(S) {
+  const am = sec(S, 'AdditionalManager.SystemSaveData');
+  const sd = am && F(S, am, 'SaveData');
+  return sd ? F(S, sd, 'InfoSaveData') : null;
+}
+
 function mercenariesHighScoresNode(S) {
   const am = sec(S, 'AdditionalManager.SystemSaveData');
   const sd = am && F(S, am, 'SaveData');
@@ -869,23 +881,137 @@ function mercenariesHighScoresNode(S) {
   return hs;
 }
 
+function readInt32Array(S, arrN) {
+  if (!arrN || arrN.k !== 'a' || arrN.blob || arrN.esz !== 4 || !arrN.cnt) return [];
+  const out = [];
+  for (let i = 0; i < arrN.cnt; i++) out.push(S.buf.readInt32LE(arrN.off + i * 4));
+  return out;
+}
+
+function writeInfoInt32Arrays(S, updates) {
+  const info = mercenariesInfoNode(S);
+  if (!info) return false;
+  let dirty = false;
+  for (const [field, vals] of Object.entries(updates)) {
+    const arrN = F(S, info, field);
+    if (!arrN || arrN.k !== 'a' || arrN.blob || arrN.esz !== 4) continue;
+    const cur = readInt32Array(S, arrN);
+    if (cur.length === vals.length && cur.every((v, i) => v === vals[i])) continue;
+    const buf = Buffer.alloc(vals.length * 4);
+    vals.forEach((v, i) => buf.writeInt32LE(v, i * 4));
+    arrN.cnt = vals.length;
+    arrN.data = buf;
+    dirty = true;
+  }
+  if (!dirty) return false;
+  const out = serialize(S.parsed, S.buf);
+  const parsed = parse(out.buf);
+  if (parsed.trailer !== S.parsed.trailer) throw new Error('Internal error: the file tail changed');
+  S.buf = out.buf;
+  S.parsed = parsed;
+  return true;
+}
+
+function mercenariesRewardsStatus(S) {
+  const gr = sec(S, 'GameRecordManager.SaveData');
+  const exArr = gr && F(S, gr, 'SaveRecordExShopList');
+  const gc = sec(S, 'GuiCostumeManager.SystemSaveData');
+  const exById = new Map();
+  if (exArr && exArr.items) {
+    for (const nid of exArr.items) {
+      const el = F(S, S.parsed.nodes[nid], 'ElementData');
+      const bidN = el && F(S, el, '_BonusID');
+      if (bidN) exById.set(Number(readValue(S.buf, bidN)), el);
+    }
+  }
+  const isBought = (bid) => {
+    const el = exById.get(bid);
+    if (!el) return false;
+    const uN = F(S, el, '_IsUnlock'), bN = F(S, el, '_IsBuy');
+    return !!(uN && Number(readValue(S.buf, uN)) > 0 && bN && Number(readValue(S.buf, bN)) > 0);
+  };
+  let rpdGui = true;
+  if (gc) {
+    const cArr = F(S, gc, 'saveCostumeDatas');
+    if (cArr && cArr.items) {
+      for (const nid of cArr.items) {
+        const o = S.parsed.nodes[nid];
+        const idN = F(S, o, '_ID'), uN = F(S, o, '_IsUnlock');
+        if (idN && Number(readValue(S.buf, idN)) === 300) { rpdGui = !!(uN && Number(readValue(S.buf, uN)) > 0); break; }
+      }
+    }
+  }
+  const handcannon = isBought(7);
+  const rpd = isBought(424) && rpdGui;
+  const figuresOwned = MERC_FIGURE_BONUS_IDS.filter((id) => isBought(id)).length;
+  const figuresTotal = MERC_FIGURE_BONUS_IDS.length;
+  return { handcannon, rpd, figuresOwned, figuresTotal, allOwned: handcannon && rpd && figuresOwned === figuresTotal };
+}
+
+function unlockMercenariesRewardsInPlace(S, which) {
+  const gr = sec(S, 'GameRecordManager.SaveData');
+  const exArr = gr && F(S, gr, 'SaveRecordExShopList');
+  const gc = sec(S, 'GuiCostumeManager.SystemSaveData');
+  const setF = (o, k, v) => {
+    const n = o && F(S, o, k);
+    if (!n || !isEditable(n)) return false;
+    if (String(readValue(S.buf, n)) === String(v)) return false;
+    writeValue(S.buf, n, String(v));
+    return true;
+  };
+  const bonusIds = new Set();
+  if (which === 'all' || which === 'handcannon') bonusIds.add(7);
+  if (which === 'all' || which === 'rpd') bonusIds.add(424);
+  if (which === 'all') for (const id of MERC_FIGURE_BONUS_IDS) bonusIds.add(id);
+  let changed = 0;
+  if (exArr && exArr.items) {
+    for (const nid of exArr.items) {
+      const el = F(S, S.parsed.nodes[nid], 'ElementData');
+      const bidN = el && F(S, el, '_BonusID');
+      if (!bidN || !bonusIds.has(Number(readValue(S.buf, bidN)))) continue;
+      let ch = false;
+      if (setF(el, '_IsUnlock', 1)) ch = true;
+      if (setF(el, '_IsBuy', 1)) ch = true;
+      if (ch) { setF(el, '_IsNewMark', 0); changed++; }
+    }
+  }
+  if (gc && (which === 'all' || which === 'rpd')) {
+    const cArr = F(S, gc, 'saveCostumeDatas');
+    if (cArr && cArr.items) {
+      for (const nid of cArr.items) {
+        const o = S.parsed.nodes[nid];
+        const idN = F(S, o, '_ID');
+        const cid = idN ? Number(readValue(S.buf, idN)) : 0;
+        if (cid === 300 || cid === 301) {
+          if (setF(o, '_IsUnlock', 1)) { setF(o, '_IsNewMark', 0); changed++; }
+        }
+      }
+    }
+  }
+  return changed;
+}
+
 function mercenaries(S) {
   const hs = mercenariesHighScoresNode(S);
-  if (!hs) return null;
+  const info = mercenariesInfoNode(S);
+  if (!hs && !info) return null;
   const cells = [];
   let cleared = 0, sCount = 0, sPlusCount = 0, sPlusPlusCount = 0;
   const stagesWithS = new Set();
   for (let stage = 0; stage < MERC_STAGES.length; stage++) {
     for (let chara = 0; chara < MERC_CHARAS.length; chara++) {
       const idx = stage * MERC_CHARAS.length + chara;
-      const o = S.parsed.nodes[hs.items[idx]];
-      const g = (k) => { const n = F(S, o, k); return n ? Number(readValue(S.buf, n)) : -1; };
-      const rawRank = g('Rank');
-      const rawScore = g('Score');
-      const active = g('Stage') >= 0 && g('Character') >= 0 && rawRank >= 0;
-      const rank = active ? rawRank : -1;
-      const score = active && rawScore >= 0 && rawScore < 2000000000 ? rawScore : 0;
-      const maxCombo = active ? Math.max(0, g('MaxCombo')) : 0;
+      let active = false, rank = -1, score = 0, maxCombo = 0;
+      if (hs) {
+        const o = S.parsed.nodes[hs.items[idx]];
+        const g = (k) => { const n = F(S, o, k); return n ? Number(readValue(S.buf, n)) : -1; };
+        const rawRank = g('Rank');
+        const rawScore = g('Score');
+        active = g('Stage') >= 0 && g('Character') >= 0 && rawRank >= 0;
+        rank = active ? rawRank : -1;
+        score = active && rawScore >= 0 && rawScore < 2000000000 ? rawScore : 0;
+        maxCombo = active ? Math.max(0, g('MaxCombo')) : 0;
+      }
       if (active) cleared++;
       if (rank >= 3) { sCount++; stagesWithS.add(stage); }
       if (rank >= 4) sPlusCount++;
@@ -900,23 +1026,40 @@ function mercenaries(S) {
       });
     }
   }
+  const unlockedCharaSet = new Set(MERC_DEFAULT_CHARAS);
+  const unlockedStageSet = new Set(MERC_DEFAULT_STAGES);
+  if (info) {
+    for (const v of readInt32Array(S, F(S, info, 'UnlockCharaKinds'))) if (v >= 0 && v < MERC_CHARAS.length) unlockedCharaSet.add(v);
+    for (const v of readInt32Array(S, F(S, info, 'UnlockStageKinds'))) if (v >= 0 && v < MERC_STAGES.length) unlockedStageSet.add(v);
+  }
+  const unlockedCharas = [...unlockedCharaSet].sort((a, b) => a - b);
+  const unlockedStages = [...unlockedStageSet].sort((a, b) => a - b);
+  const rewards = mercenariesRewardsStatus(S);
   return {
+    hasHighScores: !!hs,
+    hasInfo: !!info,
     stages: MERC_STAGES,
     characters: MERC_CHARAS,
+    unlockedCharas,
+    unlockedStages,
+    allCharasUnlocked: unlockedCharas.length === MERC_CHARAS.length,
+    allStagesUnlocked: unlockedStages.length === MERC_STAGES.length,
+    rewards,
     total: cells.length,
     cleared,
     sCount,
     sPlusCount,
     sPlusPlusCount,
-    handcannonReady: stagesWithS.size >= 3,
-    rpdReady: sPlusCount === cells.length,
+    handcannonReady: stagesWithS.size >= 3 || rewards.handcannon,
+    rpdReady: sPlusCount === cells.length || rewards.rpd,
     cells,
   };
 }
 
 function setMercenaries(S, opts) {
-  const hs = mercenariesHighScoresNode(S);
-  if (!hs) throw new Error('The Mercenaries save section not found in this profile');
+  const info = mercenariesInfoNode(S);
+  const hs0 = mercenariesHighScoresNode(S);
+  if (!hs0 && !info) throw new Error('The Mercenaries save section not found in this profile');
   const setF = (o, k, v) => {
     const n = F(S, o, k);
     if (!n || !isEditable(n)) return false;
@@ -924,7 +1067,29 @@ function setMercenaries(S, opts) {
     writeValue(S.buf, n, String(v));
     return true;
   };
+  const unlockRoster = (stageIds, charaIds) => {
+    const curInfo = mercenariesInfoNode(S);
+    if (!curInfo) return 0;
+    const curC = readInt32Array(S, F(S, curInfo, 'UnlockCharaKinds'));
+    const curS = readInt32Array(S, F(S, curInfo, 'UnlockStageKinds'));
+    const nextC = [...curC];
+    for (const id of charaIds) if (!MERC_DEFAULT_CHARAS.includes(id) && !nextC.includes(id)) nextC.push(id);
+    const nextS = [...curS];
+    for (const id of stageIds) if (!MERC_DEFAULT_STAGES.includes(id) && !nextS.includes(id)) nextS.push(id);
+    const dispC = [...new Set([...MERC_DEFAULT_CHARAS, ...nextC])];
+    const dispS = [...new Set([...MERC_DEFAULT_STAGES, ...nextS])];
+    const added = (nextC.length - curC.length) + (nextS.length - curS.length);
+    const rebuilt = writeInfoInt32Arrays(S, {
+      UnlockCharaKinds: nextC,
+      UnlockStageKinds: nextS,
+      DispNewCharaKinds: dispC,
+      DispNewStageKinds: dispS,
+    });
+    return rebuilt ? Math.max(1, added) : 0;
+  };
   const writeCell = (stage, chara, rank, scoreOverride, comboOverride, upgradeOnly) => {
+    const hs = mercenariesHighScoresNode(S);
+    if (!hs) throw new Error('HighScores table is not initialized yet — launch The Mercenaries once or use the Characters, Stages & Rewards unlockers above.');
     const idx = stage * MERC_CHARAS.length + chara;
     const o = S.parsed.nodes[hs.items[idx]];
     if (!o) throw new Error('Invalid Mercenaries cell');
@@ -967,33 +1132,71 @@ function setMercenaries(S, opts) {
 
   let changed = 0;
   const action = opts.action;
-  if (action === 'set-cell') {
+  if (action === 'unlock-roster') {
+    changed += unlockRoster(MERC_UNLOCKABLE_STAGES, MERC_UNLOCKABLE_CHARAS);
+  } else if (action === 'unlock-rewards') {
+    changed += unlockMercenariesRewardsInPlace(S, 'all');
+  } else if (action === 'unlock-everything') {
+    changed += unlockRoster(MERC_UNLOCKABLE_STAGES, MERC_UNLOCKABLE_CHARAS);
+    changed += unlockMercenariesRewardsInPlace(S, 'all');
+  } else if (action === 'toggle-chara') {
+    const cid = Number(opts.chara);
+    if (!MERC_UNLOCKABLE_CHARAS.includes(cid)) throw new Error('This character is unlocked by default');
+    const curInfo = mercenariesInfoNode(S);
+    if (!curInfo) throw new Error('Mercenaries InfoSaveData not found');
+    const curC = readInt32Array(S, F(S, curInfo, 'UnlockCharaKinds'));
+    const has = curC.includes(cid);
+    const nextC = has ? curC.filter((x) => x !== cid) : [...curC, cid];
+    const dispC = [...new Set([...MERC_DEFAULT_CHARAS, ...nextC])];
+    if (writeInfoInt32Arrays(S, { UnlockCharaKinds: nextC, DispNewCharaKinds: dispC })) changed = 1;
+  } else if (action === 'toggle-stage') {
+    const sid = Number(opts.stage);
+    if (!MERC_UNLOCKABLE_STAGES.includes(sid)) throw new Error('Village is unlocked by default');
+    const curInfo = mercenariesInfoNode(S);
+    if (!curInfo) throw new Error('Mercenaries InfoSaveData not found');
+    const curS = readInt32Array(S, F(S, curInfo, 'UnlockStageKinds'));
+    const has = curS.includes(sid);
+    const nextS = has ? curS.filter((x) => x !== sid) : [...curS, sid];
+    const dispS = [...new Set([...MERC_DEFAULT_STAGES, ...nextS])];
+    if (writeInfoInt32Arrays(S, { UnlockStageKinds: nextS, DispNewStageKinds: dispS })) changed = 1;
+  } else if (action === 'set-cell') {
     const stage = Number(opts.stage), chara = Number(opts.chara), rank = Number(opts.rank);
     if (!Number.isInteger(stage) || stage < 0 || stage >= MERC_STAGES.length) throw new Error('Invalid stage');
     if (!Number.isInteger(chara) || chara < 0 || chara >= MERC_CHARAS.length) throw new Error('Invalid character');
     if (!Number.isInteger(rank) || rank < -1 || rank > 5) throw new Error('Invalid rank (-1..5)');
-    if (writeCell(stage, chara, rank, opts.score, opts.maxCombo, false)) changed = 1;
+    if (rank >= 0) changed += unlockRoster([stage], [chara]);
+    if (writeCell(stage, chara, rank, opts.score, opts.maxCombo, false)) changed++;
   } else if (action === 'all-s' || action === 'all-s-plus' || action === 'all-s-plus-plus') {
     const targetRank = action === 'all-s' ? 3 : action === 'all-s-plus' ? 4 : 5;
-    for (let s = 0; s < MERC_STAGES.length; s++) {
-      for (let c = 0; c < MERC_CHARAS.length; c++) {
-        if (writeCell(s, c, targetRank, undefined, undefined, true)) changed++;
+    changed += unlockRoster(MERC_UNLOCKABLE_STAGES, MERC_UNLOCKABLE_CHARAS);
+    if (mercenariesHighScoresNode(S)) {
+      for (let s = 0; s < MERC_STAGES.length; s++) {
+        for (let c = 0; c < MERC_CHARAS.length; c++) {
+          if (writeCell(s, c, targetRank, undefined, undefined, true)) changed++;
+        }
       }
     }
+    changed += unlockMercenariesRewardsInPlace(S, targetRank >= 4 ? 'all' : 'handcannon');
   } else if (action === 'unlock-handcannon') {
-    for (const s of [0, 1, 2]) {
-      if (writeCell(s, 0, 3, undefined, undefined, true)) changed++;
+    changed += unlockRoster([1, 2], []);
+    if (mercenariesHighScoresNode(S)) {
+      for (const s of [0, 1, 2]) {
+        if (writeCell(s, 0, 3, undefined, undefined, true)) changed++;
+      }
     }
+    changed += unlockMercenariesRewardsInPlace(S, 'handcannon');
   } else if (action === 'reset-all') {
-    for (let s = 0; s < MERC_STAGES.length; s++) {
-      for (let c = 0; c < MERC_CHARAS.length; c++) {
-        if (writeCell(s, c, -1, undefined, undefined, false)) changed++;
+    if (mercenariesHighScoresNode(S)) {
+      for (let s = 0; s < MERC_STAGES.length; s++) {
+        for (let c = 0; c < MERC_CHARAS.length; c++) {
+          if (writeCell(s, c, -1, undefined, undefined, false)) changed++;
+        }
       }
     }
   } else {
     throw new Error('Unknown Mercenaries action');
   }
-  return { ok: true, changed, mercenaries: mercenaries(S) };
+  return { ok: true, changed, mercenaries: mercenaries(S), profileRewards: profileRewards(S), profileUnlocks: profileUnlocks(S) };
 }
 
 // ---- 12. New Game <-> New Game+ (Playthrough) Switcher ---------------------
@@ -1069,7 +1272,7 @@ const PROFILE_REWARDS = [
   // Key costumes & modes (Main Story)
   { bonusId: 29, guiCostumeId: 112, group: 'costumes', key: 'rw_ashleyArmor' },
   { bonusId: 19, guiCostumeId: 102, group: 'costumes', key: 'rw_leonPinstripe' },
-  { bonusId: 424, guiCostumeId: 300, group: 'costumes', key: 'rw_leonRpd' },
+  { bonusId: 424, guiCostumeIds: [300, 301], group: 'costumes', key: 'rw_leonRpd' },
   { bonusId: 0, group: 'costumes', key: 'rw_proMain' },
   { bonusId: 1, group: 'costumes', key: 'rw_proSw' },
   // Separate Ways rewards (Ada)
@@ -1116,8 +1319,9 @@ function profileRewards(S) {
     const unlocked = uN ? Number(readValue(S.buf, uN)) > 0 : false;
     const bought = bN ? Number(readValue(S.buf, bN)) > 0 : false;
     let guiUnlocked = null;
-    if (def.guiCostumeId && cosById.has(def.guiCostumeId)) {
-      const n = F(S, cosById.get(def.guiCostumeId), '_IsUnlock');
+    const wantCosIds = def.guiCostumeIds || (def.guiCostumeId ? [def.guiCostumeId] : null);
+    if (wantCosIds && cosById.has(wantCosIds[0])) {
+      const n = F(S, cosById.get(wantCosIds[0]), '_IsUnlock');
       guiUnlocked = n ? Number(readValue(S.buf, n)) > 0 : false;
     } else if (def.guiAccId && accById.has(def.guiAccId)) {
       const n = F(S, accById.get(def.guiAccId), '_IsUnlock');
@@ -1171,17 +1375,17 @@ function setProfileReward(S, bonusId, mode) {
     throw new Error('Unknown reward action');
   }
   // Sync linked GuiCostumeManager entry so RE4 keeps the costume/accessory active immediately
-  if (gc && (def.guiCostumeId || def.guiAccId) && (mode === 'buy' || mode === 'lock')) {
-    const field = def.guiCostumeId ? 'saveCostumeDatas' : 'saveAccessoryDatas';
-    const wantId = def.guiCostumeId || def.guiAccId;
+  const wantCosIds = def.guiCostumeIds || (def.guiCostumeId ? [def.guiCostumeId] : null);
+  if (gc && (wantCosIds || def.guiAccId) && (mode === 'buy' || mode === 'lock')) {
+    const field = wantCosIds ? 'saveCostumeDatas' : 'saveAccessoryDatas';
+    const wantSet = new Set(wantCosIds || [def.guiAccId]);
     const arr = F(S, gc, field);
     if (arr && arr.items) {
       for (const nid of arr.items) {
         const o = S.parsed.nodes[nid];
         const idN = F(S, o, '_ID');
-        if (idN && Number(readValue(S.buf, idN)) === wantId) {
+        if (idN && wantSet.has(Number(readValue(S.buf, idN)))) {
           if (setF(o, '_IsUnlock', mode === 'buy' ? 1 : 0)) { setF(o, '_IsNewMark', 0); changed++; }
-          break;
         }
       }
     }
@@ -1263,6 +1467,9 @@ function describeExtraChanges(S, O) {
   }
   const mcO = mercenaries(O), mcN = mercenaries(S);
   if (mcO && mcN) {
+    if (mcO.unlockedCharas.length !== mcN.unlockedCharas.length || mcO.unlockedStages.length !== mcN.unlockedStages.length) {
+      out.push({ icon: 'star', text: `The Mercenaries roster: ${mcO.unlockedCharas.length}→${mcN.unlockedCharas.length}/8 characters, ${mcO.unlockedStages.length}→${mcN.unlockedStages.length}/4 stages` });
+    }
     let diffCells = 0;
     for (let i = 0; i < mcN.cells.length; i++) {
       const a = mcO.cells[i], b = mcN.cells[i];

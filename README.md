@@ -15,7 +15,7 @@ It runs on your own computer, opens in your browser or its own window and never 
 > [!NOTE]
 > Version 1.0: every feature was checked in the game (see `docs/TESTING.md`). Please report what you find.
 
-**New in 1.4.0:** **Challenge Run Tracker & Fixer** (Frugalist, Minimalist, Silent Stranger, Professional Agent + Separate Ways) & **Run Stats Editor**, **New Game ↔ New Game+ switcher** inside the S+ Rank Tracker, **The Mercenaries Editor** (`data00-1.bin` 4×8 matrix for Handcannon & R.P.D. Leon), **Selective Profile Rewards Unlocker** (pick Cat Ears, Ashley Armor, Chicken Hat, etc. individually), **Command Palette (`Ctrl+K`)**, **Custom Slot Notes**, **"Merchant Flame"** purple theme, and **1-click GitHub Auto-Updater** (all-in-one build). [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.4.0)
+**New in 1.4.1:** **Unlock All Mercenaries Characters, Stages & Rewards** even before playing the mode (direct `InfoSaveData` roster unlocks + Handcannon, R.P.D. Leon & figures, with per-character/stage toggles) — building on **1.4.0**'s **Challenge Run Tracker & Fixer**, **NG+ ↔ New Game switcher**, **Mercenaries 4×8 matrix**, **Selective Profile Rewards**, **Command Palette (`Ctrl+K`)**, **Slot Notes**, **"Merchant Flame"** theme, and **1-click GitHub Auto-Updater**. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.4.1)
 
 ## Features
 

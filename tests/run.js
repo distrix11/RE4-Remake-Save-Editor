@@ -499,6 +499,24 @@ async function online() {
           pu1.error || pu2.error || pu3.error || pu4.error);
       }
       if (o.mercenaries) {
+        // v1.4.1: toggle character/stage lock -> unlock-everything (roster + rewards) -> diff -> undo -> save round-trip
+        const tC = await api('mercenaries', { name: 'data00-1.bin', action: 'toggle-chara', chara: 7 }); // toggle Wesker
+        const tS = await api('mercenaries', { name: 'data00-1.bin', action: 'toggle-stage', stage: 3 }); // toggle Docks
+        const mAll = await api('mercenaries', { name: 'data00-1.bin', action: 'unlock-everything' });
+        const mAllDiff = await api('diff', { name: 'data00-1.bin' });
+        const mAllUndo = await api('undo', { name: 'data00-1.bin' });
+        await api('revert', { name: 'data00-1.bin' });
+        check('v1.4.1 data00-1.bin: Mercenaries toggle character/stage & unlock-everything (roster + rewards), diff and undo',
+          !tC.error && !tS.error && !mAll.error &&
+          !tC.mercenaries.unlockedCharas.includes(7) &&
+          !tS.mercenaries.unlockedStages.includes(3) &&
+          mAll.mercenaries.allCharasUnlocked === true &&
+          mAll.mercenaries.allStagesUnlocked === true &&
+          mAll.mercenaries.rewards && mAll.mercenaries.rewards.allOwned === true &&
+          mAllDiff.changes.some((c) => /Extra Content Shop|Mercenaries/i.test(c.text)) &&
+          !mAllUndo.mercenaries.unlockedCharas.includes(7),
+          tC.error || tS.error || mAll.error);
+
         const m1 = await api('mercenaries', { name: 'data00-1.bin', action: 'all-s-plus' });
         const m2 = await api('mercenaries', { name: 'data00-1.bin', action: 'set-cell', stage: 1, chara: 2, rank: 5, score: 1234567, maxCombo: 150 });
         const mDiff = await api('diff', { name: 'data00-1.bin' });

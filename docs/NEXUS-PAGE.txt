@@ -11,7 +11,7 @@ TAGS (suggestions)
 save editor, utility, inventory, attache case, money, pesetas, weapon upgrades, backup, tool
 
 VERSION
-1.4.0
+1.4.1
 
 SHORT SUMMARY (max ~350 characters)
 Unofficial local save editor for Resident Evil 4 (2023, Steam): Challenge Run Fixer, NG+ to New Game (S+), The Mercenaries Editor, Selective & Full Profile Unlocker, SteamID Re-signer, Charms & Gallery, Health & DA, Castellans, Files, 3D Case, Ctrl+K Palette, Merchant Flame theme, EN/RU.
@@ -20,7 +20,7 @@ REQUIREMENTS FIELD
 Windows 10/11, Steam version of Resident Evil 4 (2023), Node.js 20 or newer (LTS). No .NET needed.
 
 FILE
-RE4SaveEditor-1.4.0-nexus.zip  (main file)
+RE4SaveEditor-1.4.1-nexus.zip  (main file)
 File description: Script-only package. Install Node.js LTS once, extract the zip, double-click Start RE4 Save Editor.js.
 
 ==========================================================================================
@@ -99,10 +99,9 @@ This package needs [url=https://nodejs.org]Node.js[/url] 20 or newer, installed 
 [size=2][i]Unofficial fan tool, not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. The package contains no game assets.[/i][/size]
 
 ==========================================================================================
-CHANGELOG ENTRY FOR THE FILE (version 1.4.0)
+CHANGELOG ENTRY FOR THE FILE (version 1.4.1)
 ==========================================================================================
-Challenge Run Tracker & Fixer + Run Stats Editor: view and reset failed challenge flags (Frugalist, Minimalist, Silent Stranger, Professional Agent + Separate Ways equivalents) in 1 click, and edit Deaths, Damage Taken, Kills, and Accuracy % (with 0 Deaths / 0 Damage / 100% Accuracy presets).
-New Game <-> New Game+ Switcher: convert any New Game+ slot into New Game (Playthrough #1) right inside the S+ Rank Tracker so your run stays eligible for S+ rank rewards (Cat Ears, Chicken Hat, etc.).
-The Mercenaries Editor (data00-1.bin): dedicated Mercenaries tab with an interactive 4 stages x 8 characters grid, per-cell Rank / High Score / Max Combo editing, and 1-click All S+ (R.P.D. Leon), All S++, and Handcannon (3x S) buttons (preserves higher scores and keeps SendRanking = 0).
-Selective Profile Rewards Unlocker (data00-1.bin): individually unlock & purchase (or lock) 20 key rewards — Cat Ears, Chicken Hat, Gas Mask, Deer Antlers, Wolf Tail, Ashley Armor, Chicago Sweeper, Handcannon, Primal Knife, R.P.D. Leon, and Separate Ways rewards — without unlocking the entire shop.
-Command Palette (Ctrl+K), Custom Slot Notes & Merchant Flame Theme: instant fuzzy search across tabs, slots, items, quick actions, and themes; add custom labels to start-screen save cards; plus the new purple-and-gold Merchant Flame theme.
+Unlock All Mercenaries Characters, Stages & Rewards (works before even playing the mode!):
+- Added 1-click "Unlock All Characters, Stages & Rewards" on the Mercenaries tab (data00-1.bin) — directly unlocks all 8 characters (Leon, Leon Pinstripe, Luis, Krauser, HUNK, Ada, Ada Dress, Wesker), all 4 stages (Village, Castle, Island, The Docks), Handcannon, Leon R.P.D. Uniform, and all 5 Mercenaries figures without needing to play a match first or fake high scores.
+- Added individual character & stage unlock toggle chips (edits InfoSaveData UnlockCharaKinds & UnlockStageKinds with full Undo/Redo and pre-save diff).
+- Works even on fresh profiles where the HighScores table has not been initialized yet; bulk rank buttons (All S+ / All S++ / Handcannon) now also automatically unlock the roster and rewards (including both Main Story and Mercenaries R.P.D. Leon costume entries).

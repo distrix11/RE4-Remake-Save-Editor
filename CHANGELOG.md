@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.1
+- **Unlock All Mercenaries Characters, Stages & Rewards (Before Even Playing!)**: upgraded the **Mercenaries** tab in `data00-1.bin` to directly edit `InfoSaveData` (`UnlockCharaKinds`, `UnlockStageKinds`, `DispNewCharaKinds`, `DispNewStageKinds`), Extra Content Shop, and `GuiCostumeManager`:
+  - One-click **Unlock All Characters, Stages & Rewards** (unlocks all 8 characters — Leon, Leon Pinstripe, Luis, Krauser, HUNK, Ada, Ada Dress, Wesker — all 4 stages — Village, Castle, Island, The Docks — plus **Handcannon**, **Leon R.P.D. Uniform**, and all 5 **Mercenaries Figures**).
+  - Separate **Unlock All Characters (8/8) & Stages (4/4)** and **Unlock All Mercenaries Rewards** buttons, plus **individual character & stage toggle chips** (works without faking high scores if you want to play Mercenaries legitimately with the full roster unlocked!).
+  - Works even on brand-new profiles where the `HighScores` table has not been created by the game yet.
+  - Bulk rank presets (**All 32 → S+**, **All 32 → S++**, **Unlock Handcannon**) now also automatically unlock the corresponding characters, stages, and Extra Content rewards (syncing both `GuiCostume` `300` and `301` for Leon's R.P.D. Uniform).
+
+### Details
+- **Mercenaries roster & rewards** (`app/extras.js`, `app/public/extras.js`, `app/public/i18n.js`, `tests/run.js`):
+  - Resizes `AdditionalManager.SystemSaveData.SaveData.InfoSaveData.UnlockCharaKinds`, `UnlockStageKinds`, `DispNewCharaKinds`, and `DispNewStageKinds` cleanly via `serialize()` (0 physics blobs in `data00-1.bin`, full Undo/Redo and pre-save diff support).
+  - Syncs `ExShopBonusID` `7` (Handcannon), `424` (`CP12_Costume00` — Leon R.P.D. Uniform + `GuiCostumeManager` `300` & `301`), and `426..430` (Mercenaries figures).
+  - Added automated test coverage in `tests/run.js` (**142 passed, 0 failed**).
+
 ## 1.4.0
 - **Challenge Run Tracker & Fixer + Run Stats Editor**: live tracker on every slot's Overview tab for **Frugalist** (no healing), **Minimalist** (pistols & knives only), **Silent Stranger** (no Merchant talk), and **Professional Agent** (no bonus weapons) — plus the 3 mirror **Separate Ways** challenges (*No Herbs, No Problem*, *Enough to Get the Job Done*, *No Time to Shop*) — with one-click reset of failed flags/counters and a **Run Stats Editor** for **Deaths**, **Damage Taken**, **Kills**, and **Accuracy %** (`0 Deaths`, `0 Damage`, `100% Accuracy`).
 - **New Game ↔ New Game+ (`Playthrough`) Switcher**: directly inside the **S+ Rank Tracker**, convert a **New Game+** slot into **New Game (Playthrough #1)** (clearing `CampaignManager._ClearedCampaignGuids` and updating the slot subtitle) so the playthrough becomes eligible for **S+ rank** (Cat Ears, Chicken Hat, etc.), or toggle back to NG+.

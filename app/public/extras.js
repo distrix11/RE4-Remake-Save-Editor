@@ -715,14 +715,90 @@ function renderMercenariesTab(root) {
   const mc = data.mercenaries;
   if (!mc) { root.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>'; return; }
 
+  // Card 1: Characters, Stages & Rewards Unlocker (works even before ever playing Mercenaries!)
+  const rosterCard = document.createElement('div'); rosterCard.className = 'card';
+  const rw = mc.rewards || { handcannon: false, rpd: false, figuresOwned: 0, figuresTotal: 5, allOwned: false };
+  const allDone = mc.allCharasUnlocked && mc.allStagesUnlocked && rw.allOwned;
+  rosterCard.innerHTML = '<h3>' + ic('star') + esc(t('mercRosterTitle')) + '</h3>' +
+    '<div class="metrics" style="margin-bottom:12px">' +
+      '<div class="metric"><b>' + mc.unlockedCharas.length + ' / ' + mc.characters.length + '</b><span>' + esc(t('mercCharasLabel', { done: mc.unlockedCharas.length, total: mc.characters.length })) + '</span></div>' +
+      '<div class="metric"><b>' + mc.unlockedStages.length + ' / ' + mc.stages.length + '</b><span>' + esc(t('mercStagesLabel', { done: mc.unlockedStages.length, total: mc.stages.length })) + '</span></div>' +
+      '<div class="metric"><b style="color:' + (rw.handcannon ? 'var(--ok)' : 'var(--dim)') + '">' + esc(rw.handcannon ? t('rewardsOwned') : t('rewardsLocked')) + '</b><span>' + esc(t('mercHandcannon')) + '</span></div>' +
+      '<div class="metric"><b style="color:' + (rw.rpd ? 'var(--ok)' : 'var(--dim)') + '">' + esc(rw.rpd ? t('rewardsOwned') : t('rewardsLocked')) + '</b><span>' + esc(t('mercRpd')) + '</span></div>' +
+    '</div>';
+
+  const rbar = document.createElement('div'); rbar.className = 'toolbar'; rbar.style.margin = '0 0 12px';
+  const mkRBtn = (label, action, cls, disabled) => {
+    const b = document.createElement('button'); b.className = cls || ''; b.innerHTML = ic('star') + esc(label); b.disabled = !!disabled;
+    b.onclick = () => mercenariesDo({ action });
+    return b;
+  };
+  rbar.append(
+    mkRBtn(t('mercBtnUnlockEverything'), 'unlock-everything', 'pri', allDone),
+    mkRBtn(t('mercBtnUnlockRoster'), 'unlock-roster', '', mc.allCharasUnlocked && mc.allStagesUnlocked),
+    mkRBtn(t('mercBtnUnlockRewards'), 'unlock-rewards', '', rw.allOwned),
+  );
+  rosterCard.append(rbar);
+
+  if (mc.hasInfo) {
+    const unlockedC = new Set(mc.unlockedCharas);
+    const unlockedS = new Set(mc.unlockedStages);
+    const cLabel = document.createElement('div'); cLabel.className = 'dim'; cLabel.style.cssText = 'font-size:12px;margin:0 0 6px';
+    cLabel.textContent = t('mercCharasLabel', { done: mc.unlockedCharas.length, total: mc.characters.length });
+    const cChips = document.createElement('div'); cChips.className = 'chips'; cChips.style.marginBottom = '10px';
+    for (const ch of mc.characters) {
+      const isDef = ch.id === 0 || ch.id === 5;
+      const on = unlockedC.has(ch.id);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (on ? ' on' : '');
+      b.disabled = isDef;
+      b.innerHTML = ic(on ? 'check' : 'circle') + esc(t('mercChara_' + ch.key)) + (isDef ? ' <span class="dim" style="font-size:10px;margin-left:4px">(' + esc(t('mercDefaultTag')) + ')</span>' : '');
+      if (!isDef) b.onclick = () => mercenariesDo({ action: 'toggle-chara', chara: ch.id });
+      cChips.append(b);
+    }
+
+    const sLabel = document.createElement('div'); sLabel.className = 'dim'; sLabel.style.cssText = 'font-size:12px;margin:0 0 6px';
+    sLabel.textContent = t('mercStagesLabel', { done: mc.unlockedStages.length, total: mc.stages.length });
+    const sChips = document.createElement('div'); sChips.className = 'chips'; sChips.style.marginBottom = '10px';
+    for (const st of mc.stages) {
+      const isDef = st.id === 0;
+      const on = unlockedS.has(st.id);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (on ? ' on' : '');
+      b.disabled = isDef;
+      b.innerHTML = ic(on ? 'check' : 'circle') + esc(t('mercStage_' + st.key)) + (isDef ? ' <span class="dim" style="font-size:10px;margin-left:4px">(' + esc(t('mercDefaultTag')) + ')</span>' : '');
+      if (!isDef) b.onclick = () => mercenariesDo({ action: 'toggle-stage', stage: st.id });
+      sChips.append(b);
+    }
+    rosterCard.append(cLabel, cChips, sLabel, sChips);
+  }
+  rosterCard.insertAdjacentHTML('beforeend',
+    '<div class="dim" style="font-size:12px;margin-top:4px">' + esc(t('mercRewardsSummary', {
+      hc: rw.handcannon ? t('rewardsOwned') : t('rewardsLocked'),
+      rpd: rw.rpd ? t('rewardsOwned') : t('rewardsLocked'),
+      fig: rw.figuresOwned,
+      figTot: rw.figuresTotal,
+    })) + '</div>' +
+    '<p class="note">' + esc(t('mercRosterNote')) + '</p>');
+  root.append(rosterCard);
+
+  // Card 2: High Scores & Ranks (4 x 8 grid)
   const card = document.createElement('div'); card.className = 'card';
-  card.innerHTML = '<h3>' + ic('trophy') + esc(t('mercTitle')) + '</h3>' +
+  card.innerHTML = '<h3>' + ic('trophy') + esc(t('mercTitle')) + '</h3>';
+  if (!mc.hasHighScores) {
+    card.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:0">' + esc(t('mercNoHighScoresYet')) + '</p>');
+    root.append(card);
+    return;
+  }
+  card.insertAdjacentHTML('beforeend',
     '<div class="metrics" style="margin-bottom:12px">' +
       '<div class="metric"><b>' + mc.cleared + ' / ' + mc.total + '</b><span>' + esc(t('mercCleared')) + '</span></div>' +
       '<div class="metric"><b>' + mc.sPlusCount + ' / ' + mc.total + '</b><span>' + esc(t('mercSPlus')) + '</span></div>' +
       '<div class="metric"><b style="color:' + (mc.handcannonReady ? 'var(--ok)' : 'var(--dim)') + '">' + esc(mc.handcannonReady ? t('mercReady') : t('mercNotYet')) + '</b><span>' + esc(t('mercHandcannon')) + '</span></div>' +
       '<div class="metric"><b style="color:' + (mc.rpdReady ? 'var(--ok)' : 'var(--dim)') + '">' + esc(mc.rpdReady ? t('mercReady') : t('mercNotYet')) + '</b><span>' + esc(t('mercRpd')) + '</span></div>' +
-    '</div>';
+    '</div>');
 
   const bar = document.createElement('div'); bar.className = 'toolbar'; bar.style.margin = '0 0 12px';
   const mkBtn = (label, action, cls, disabled) => {
@@ -731,8 +807,8 @@ function renderMercenariesTab(root) {
     return b;
   };
   bar.append(
-    mkBtn(t('mercBtnAllSPlus'), 'all-s-plus', 'pri', mc.rpdReady),
-    mkBtn(t('mercBtnAllSPlusPlus'), 'all-s-plus-plus', '', mc.sPlusPlusCount === mc.total),
+    mkBtn(t('mercBtnAllSPlus'), 'all-s-plus', 'pri', mc.sPlusCount === mc.total && allDone),
+    mkBtn(t('mercBtnAllSPlusPlus'), 'all-s-plus-plus', '', mc.sPlusPlusCount === mc.total && allDone),
     mkBtn(t('mercBtnHandcannon'), 'unlock-handcannon', '', mc.handcannonReady),
   );
   const bReset = document.createElement('button'); bReset.className = 'ghost'; bReset.innerHTML = ic('restore') + esc(t('resetAllFiles'));
@@ -916,8 +992,13 @@ function buildPaletteCommands() {
       add(t('cmdGrpActions'), 'file', t('loadoutImportBtn'), '', 'import json build loadout', () => importCaseLoadout());
       add(t('cmdGrpActions'), 'edit', t('slotNoteTitle'), getSlotNote(cur) || t('slotNoteAdd'), 'note label rename slot', () => editSlotNote(cur));
     }
-    if (!data.isSlot && data.mercenaries && !data.mercenaries.rpdReady) {
-      add(t('cmdGrpActions'), 'trophy', t('mercBtnAllSPlus'), '', 'mercenaries rpd leon s+', () => mercenariesDo({ action: 'all-s-plus' }));
+    if (!data.isSlot && data.mercenaries) {
+      if (!(data.mercenaries.allCharasUnlocked && data.mercenaries.allStagesUnlocked && data.mercenaries.rewards && data.mercenaries.rewards.allOwned)) {
+        add(t('cmdGrpActions'), 'star', t('mercBtnUnlockEverything'), '', 'mercenaries unlock characters stages rewards rpd handcannon', () => mercenariesDo({ action: 'unlock-everything' }));
+      }
+      if (data.mercenaries.hasHighScores && data.mercenaries.sPlusCount < data.mercenaries.total) {
+        add(t('cmdGrpActions'), 'trophy', t('mercBtnAllSPlus'), '', 'mercenaries rpd leon s+', () => mercenariesDo({ action: 'all-s-plus' }));
+      }
     }
     add(t('cmdGrpActions'), 'star', t('saveCheckpoint'), '', 'checkpoint snapshot backup', () => { const b = $('#bCheckpoint'); if (b) b.click(); });
   }
