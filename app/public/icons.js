@@ -42,12 +42,14 @@ const ICONS = {
   rotate: '<path d="M20 11a8 8 0 1 0-2.300 5.700"/><path d="M20 4v7h-7"/>',
   refresh: '<path d="M20 12a8 8 0 0 1-13.700 5.700"/><path d="M4 12a8 8 0 0 1 13.700-5.700"/><path d="M18 3v4h-4"/><path d="M6 21v-4h4"/>',
   warn: '<path d="M12 3 2.5 20h19L12 3z"/><path d="M12 9v5M12 17.5h.01"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
 };
 function ic(name, extra) {
   const p = ICONS[name] || ICONS.box;
   return '<svg class="ic' + (extra ? ' ' + extra : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + p + '</svg>';
 }
-const TAB_ICON = { money: 'coin', inv: 'case', quests: 'quest', treasures: 'treasure', files: 'file', extras: 'charm', achievements: 'trophy', profile: 'star', tutorials: 'book', tree: 'tools' };
+const TAB_ICON = { money: 'coin', inv: 'case', quests: 'quest', treasures: 'treasure', files: 'file', extras: 'charm', achievements: 'trophy', profile: 'star', mercenaries: 'trophy', tutorials: 'book', tree: 'tools' };
 const INV_ICON = ['case', 'special', 'key', 'treasure'];
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-ic]').forEach((el) => el.insertAdjacentHTML('afterbegin', ic(el.dataset.ic)));

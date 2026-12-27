@@ -235,6 +235,7 @@ function readJson(req) {
 }
 function fresh(S) {
   const isSlot = isEditableSlot(S.name);
+  const isSw = isSeparateWaysSlot(S.name);
   return {
     overview: isSlot ? INV.overview(S) : {},
     stats: isSlot ? INV.gameStats(S) : null,
@@ -249,9 +250,14 @@ function fresh(S) {
     gallery: isSlot ? EXT.gallery(S) : null,
     charms: isSlot ? EXT.charms(S) : null,
     merchantUpgrades: isSlot ? EXT.merchantUpgrades(S) : null,
+    challengeRun: isSlot ? EXT.challengeRun(S, isSw) : null,
+    runStats: isSlot ? EXT.runStats(S) : null,
+    playthrough: isSlot ? EXT.playthrough(S) : null,
     tutorials: INV.tutorials(S),
     profile: !isSlot ? INV.profile(S) : null,
     profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null,
+    profileRewards: !isSlot ? EXT.profileRewards(S) : null,
+    mercenaries: !isSlot ? EXT.mercenaries(S) : null,
     nodes: S.parsed.nodes.length, root: S.parsed.root, dirty: S.dirty,
     undo: (S.undo || []).length, redo: (S.redo || []).length,
   };
@@ -438,12 +444,14 @@ async function profileSummaryData() {
     if (!work) { const buf = await unpackCached('data00-1.bin'); work = { buf, parsed: parse(buf) }; }
     const t = INV.tutorials(work);
     const p = INV.profile(work);
+    const mc = EXT.mercenaries(work);
     return {
       cp: p && p.cp ? Number(p.cp.value) : null,
       challengesMain: p ? p.challengesMain : null,
       challengesSw: p ? p.challengesSw : null,
       exShop: p ? p.exShop : null,
       clears: p ? p.clears : null,
+      mercenaries: mc ? { cleared: mc.cleared, sPlusCount: mc.sPlusCount, total: mc.total } : null,
       tutorials: t ? { unlocked: t.unlocked, total: t.total, locked: t.locked, dirtyUnused: t.dirtyUnused || 0 } : null,
     };
   } catch { return null; }
@@ -628,6 +636,7 @@ const routes = {
     const parsed = readSave(buf, b.name);
     const S = { name: b.name, buf, orig: Buffer.from(buf), parsed, dirty: false, edits: {}, undo: [], redo: [], headerWord3: readHeaderWord3(b.name) };
     const isSlot = isEditableSlot(b.name);
+    const isSw = isSeparateWaysSlot(b.name);
     S.warnings = isSlot ? formatWarnings(S) : [];
     S.stamp = diskStamp(b.name);
     sessions.set(b.name, S);
@@ -635,7 +644,8 @@ const routes = {
     return { name: b.name, isSlot, isAutosave: b.name === 'data000.bin', warnings: S.warnings, size: buf.length, nodes: parsed.nodes.length, root: parsed.root, undo: 0, redo: 0,
       overview: isSlot ? INV.overview(S) : {}, stats: isSlot ? INV.gameStats(S) : null, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null, files: isSlot ? INV.files(S) : null,
       health: isSlot ? EXT.playerHealth(S) : null, gameRank: isSlot ? EXT.gameRank(S) : null, castellans: isSlot ? EXT.castellans(S) : null, gallery: isSlot ? EXT.gallery(S) : null, charms: isSlot ? EXT.charms(S) : null, merchantUpgrades: isSlot ? EXT.merchantUpgrades(S) : null,
-      tutorials: INV.tutorials(S), profile: !isSlot ? INV.profile(S) : null, profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
+      challengeRun: isSlot ? EXT.challengeRun(S, isSw) : null, runStats: isSlot ? EXT.runStats(S) : null, playthrough: isSlot ? EXT.playthrough(S) : null,
+      tutorials: INV.tutorials(S), profile: !isSlot ? INV.profile(S) : null, profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null, profileRewards: !isSlot ? EXT.profileRewards(S) : null, mercenaries: !isSlot ? EXT.mercenaries(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
   },
   'POST /api/node': async (b) => { const S = need(b.name); return describe(S, b.id); },
   // fields of the normal tabs: values the game itself uses (the Advanced tab only keeps to the type of the field)
@@ -741,6 +751,11 @@ const routes = {
   'POST /api/charms-add-all': async (b) => { const S = need(b.name); guard(S); const r = EXT.addAllMissingCharms(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/merchant-upgrades': async (b) => { const S = need(b.name); const r = EXT.unlockMerchantUpgrades(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/profile-unlocks': async (b) => { const S = need(b.name); const r = EXT.setProfileUnlocks(S, b.kind, b.action); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/challenge-fix': async (b) => { const S = need(b.name); const r = EXT.fixChallengeRun(S, b.key, isSeparateWaysSlot(b.name)); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/run-stats': async (b) => { const S = need(b.name); const r = EXT.setRunStats(S, b); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/mercenaries': async (b) => { const S = need(b.name); const r = EXT.setMercenaries(S, b); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/playthrough': async (b) => { const S = need(b.name); guard(S); const r = EXT.setPlaythrough(S, !!b.ngPlus); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/profile-reward': async (b) => { const S = need(b.name); const r = EXT.setProfileReward(S, b.bonusId, b.mode); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/loadout-export': async (b) => { const S = need(b.name); return { ok: true, loadout: EXT.exportLoadout(S, isSeparateWaysSlot(b.name)) }; },
   'POST /api/loadout-import': async (b) => { const S = need(b.name); guard(S); const r = EXT.importLoadout(S, b.loadout, isSeparateWaysSlot(b.name)); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/resign': async (b) => {
@@ -808,7 +823,7 @@ function placed(S, n, at) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {};
   return INV.placeNewAt(S, n, at) ? { placedAt: true } : { placedAt: false };
 }
-const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'tutorials', 'files', 'health', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'merchant-upgrades', 'profile-unlocks', 'loadout-import', 'repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
+const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'tutorials', 'files', 'health', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'merchant-upgrades', 'profile-unlocks', 'profile-reward', 'challenge-fix', 'run-stats', 'playthrough', 'mercenaries', 'loadout-import', 'repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
 const UNDO_STEPS = 30;
 async function withUndo(key, body) {
   const S = UNDOABLE.has(key) ? sessions.get(body.name) : null;

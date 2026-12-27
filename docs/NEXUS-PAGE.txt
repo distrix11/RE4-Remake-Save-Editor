@@ -11,16 +11,16 @@ TAGS (suggestions)
 save editor, utility, inventory, attache case, money, pesetas, weapon upgrades, backup, tool
 
 VERSION
-1.3.0
+1.4.0
 
 SHORT SUMMARY (max ~350 characters)
-Unofficial local save editor for Resident Evil 4 (2023, Steam): SteamID save re-signer, Profile Unlocker (CP, Extra Content Shop, Costumes, Accessories, Challenges, Tutorials), Charms & Shooting Gallery, Health & DA Rank, Clockwork Castellans, Files & Documents, 3D Case view, Loadout presets, S+ tracker, EN/RU.
+Unofficial local save editor for Resident Evil 4 (2023, Steam): Challenge Run Fixer, NG+ to New Game (S+), The Mercenaries Editor, Selective & Full Profile Unlocker, SteamID Re-signer, Charms & Gallery, Health & DA, Castellans, Files, 3D Case, Ctrl+K Palette, Merchant Flame theme, EN/RU.
 
 REQUIREMENTS FIELD
 Windows 10/11, Steam version of Resident Evil 4 (2023), Node.js 20 or newer (LTS). No .NET needed.
 
 FILE
-RE4SaveEditor-1.3.0-nexus.zip  (main file)
+RE4SaveEditor-1.4.0-nexus.zip  (main file)
 File description: Script-only package. Install Node.js LTS once, extract the zip, double-click Start RE4 Save Editor.js.
 
 ==========================================================================================
@@ -41,19 +41,18 @@ FULL DESCRIPTION (Nexus BBCode)
 [size=5][b]What it does[/b][/size]
 Edit your save in a clean local window: it runs on your PC and never sends your saves anywhere.
 [list]
+[*][b]Challenge Run Tracker & Fixer + Run Stats[/b]: live status and 1-click reset for [b]Frugalist[/b] (no healing), [b]Minimalist[/b] (pistols & knives only), [b]Silent Stranger[/b] (no Merchant), and [b]Professional Agent[/b] — plus the 3 mirror [b]Separate Ways[/b] challenges — alongside a [b]Run Stats Editor[/b] (Deaths, Damage Taken, Kills, Accuracy %).
+[*][b]New Game <-> New Game+ Switcher & S+ Tracker[/b]: convert a [b]New Game+[/b] save into [b]New Game (Playthrough #1)[/b] right inside the [b]S+ Rank Tracker[/b] so your run stays eligible for [b]S+ rank[/b] (Cat Ears, Chicken Hat), alongside inline [b]Play time[/b], [b]Save count[/b], and [b]Difficulty[/b] editors.
+[*][b]The Mercenaries Editor (data00-1.bin)[/b]: dedicated [b]Mercenaries[/b] tab with an interactive [b]4 stages x 8 characters[/b] high-score grid (Village, Castle, Island, The Docks x Leon, Leon Pinstripe, Luis, Krauser, HUNK, Ada, Ada Dress, Wesker), per-cell Rank/Score/Combo editing, and 1-click [b]All S+ (R.P.D. Leon)[/b], [b]All S++[/b], and [b]Handcannon (3x S)[/b] presets (with SendRanking kept off for online safety).
+[*][b]Selective & Full Profile Unlocker (data00-1.bin)[/b]: pick and unlock/buy [b]20 individual key rewards[/b] (Cat Ears, Chicken Hat, Gas Mask, Deer Antlers, Wolf Tail, Ashley Armor, Chicago Sweeper, Handcannon, Primal Knife, R.P.D. Leon, Separate Ways perk sets) — or bulk unlock/buy the entire [b]Extra Content Shop[/b], [b]Costumes & Accessories[/b], [b]Challenges[/b], [b]CP[/b], and [b]Tutorial lessons[/b].
 [*][b]SteamID Save Re-signer (Account Transfer)[/b]: import any [b].bin[/b] save file from another Steam account (e.g. downloaded from Nexus Mods) and re-sign it to your own Steam account — or re-sign your save for a friend (supports SteamID64 & Steam3 account IDs, download or direct slot install with auto-backup).
-[*][b]Profile Unlocker (data00-1.bin)[/b]: edit [b]Extra Content Shop Points (CP)[/b], [b]Unlock & buy all Extra Content Shop items[/b], [b]Costumes & Accessories[/b] (Cat Ears, Chicken Hat, Gas Mask, Armor Ashley…), [b]Challenges[/b], [b]Profile Shooting Gallery[/b], and [b]Unlock all tutorial lessons[/b] (automatically skipping unused dev placeholders so blank rows never appear in-game).
-[*][b]Overview, Health, DA Rank, Castellans & S+ Tracker[/b]: Pesetas and Spinel, [b]Player Health (HP / Max HP)[/b] for Leon/Ashley/Ada, hidden [b]Dynamic Difficulty (DA / GameRank)[/b] editor, [b]Clockwork Castellans (16/16)[/b] chapter tracker, [b]Merchant Lv. 5 upgrade caps[/b], [b]Difficulty switcher[/b], and an [b]S+ Rank Tracker[/b] with inline [b]Play time[/b] & [b]Save count[/b] editors.
+[*][b]Overview, Health, DA Rank & Castellans[/b]: Pesetas and Spinel, [b]Player Health (HP / Max HP)[/b] for Leon/Ashley/Ada, hidden [b]Dynamic Difficulty (DA / GameRank)[/b] editor, [b]Clockwork Castellans (16/16)[/b] chapter tracker, and [b]Merchant Lv. 5 upgrade caps[/b].
 [*][b]Charms & Shooting Gallery[/b]: view your 3 equipped charms and live [b]LotteryTable[/b] gacha seeds/pull counts, add [b]+10 Silver/Gold Tokens[/b] or [b]all missing charms[/b] (32-charm collection, skipping paid DLC automatically), and manage all [b]12 Shooting Gallery stages[/b] (1-A to 4-C: Unlock all, S-Rank + all bonus skulls).
 [*][b]Attaché case & Loadouts[/b]: add, copy and delete items (about 220 in the catalogue, grenades and eggs included), set gems in the sockets of treasures with live Merchant price & [b]Best value[/b] / [b]Best gems for all treasures[/b], change counts, ammo and durability, delete equipped weapons, [b]Export / Import case loadout (.json)[/b], the [b]case size[/b] and the [b]case look[/b] (Silver, Black, Leather, Gold, Classic), plus full editing for [b]Autosave (data000.bin)[/b].
 [*][b]Case view[/b]: your case lying down like in the game, with upgraded original 3D-rendered icons for every item and weapon. Drag items to move, [b]swap[/b], or [b]merge[/b] stacks, press [b]R[/b] while dragging to rotate, or press [b]Sort[/b] to tidy the case. Hover for a styled RE4 tooltip and linked attachment highlighting; see [b]EQ[/b], quick slots (1-8), loaded ammo, knife durability bars and exclusive stars right on the cells.
-[*][b]Add weapons[/b]: [b]Add weapon...[/b] puts a new weapon into your case (28 for the main campaign, 13 for Separate Ways), or copies one from another of your slots of the same campaign, and shows whether it fits. Every weapon of the list was checked in the game; the game deletes bonus or DLC weapons you have not unlocked.
-[*][b]Weapon upgrades[/b]: levels 0-4 set with steps like at the Merchant, [b]Full upgrade[/b], [b]Reset upgrades[/b] and [b]Upgrade all weapons[/b], and a switch for the exclusive upgrade. Every weapon gets its levels where the game keeps them.
-[*][b]Storage[/b]: move weapons (with the attachments fitted to them) and attachments between it and the case, upgrade weapons there, put a new weapon straight into it when the case is full.
-[*][b]Case tools[/b]: [b]Repair knives[/b], [b]Repair body armor[/b], [b]Upgrade all weapons[/b], [b]Fill ammo stacks[/b], and [b]Merge partial stacks[/b].
-[*][b]Files & Documents[/b]: dedicated [b]Files[/b] tab on every slot (Main Story & Separate Ways) to unlock all [b]Story files & documents[/b], [b]Radio logs[/b], and [b]Merchant request notes[/b] in place, with category/status filters and per-document toggles.
-[*][b]Also[/b]: merchant requests (filters, remaining Spinel, one-click Add item for hand-ins; blue medallions are left to the game), treasures (with 3D icons and total sell value), achievement hints (read-only), and an [i]Advanced[/i] raw view for experienced users.
-[*][b]Themes, Audio & Languages[/b]: dark [b]RE4 Remake[/b] theme, automatic [b]Winter[/b] theme (Dec-Feb, falling snowflakes and snow-capped buttons), [b]Classic Herb[/b] option, optional subtle UI sounds, and full [b]English / Russian[/b] UI localization in Settings.
+[*][b]Add weapons & Upgrades[/b]: [b]Add weapon...[/b] puts a new weapon into your case (28 Main Story, 13 Separate Ways) or copies one from another slot; upgrade levels 0-4, [b]Full upgrade[/b], [b]Reset upgrades[/b], [b]Upgrade all weapons[/b], exclusive switch, and full [b]Storage[/b] transfers (attachments kept intact).
+[*][b]Case tools & Files[/b]: [b]Repair knives[/b], [b]Repair body armor[/b], [b]Fill ammo stacks[/b], [b]Merge partial stacks[/b]; dedicated [b]Files[/b] tab (Main Story & Separate Ways) with readable titles, Chapter 1 safety guards, and 1-click [b]Fix Ch. 1[/b] repair.
+[*][b]Command Palette (Ctrl+K), Slot Notes & Themes[/b]: press [b]Ctrl+K[/b] to fuzzy-search tabs, slots, items, quick actions, themes, and languages; add custom [b]Slot Notes[/b] to your start-screen save cards; pick from 4 themes ([b]RE4 Remake Dark[/b], [b]Merchant Flame Purple[/b], auto [b]Winter Snow[/b], [b]Classic Herb[/b]), optional UI sounds, and full [b]English / Russian[/b] UI.
 [*][b]Undo / Redo & Safe by design[/b]: Undo ([b]Ctrl+Z[/b]) and Redo ([b]Ctrl+Y[/b]), [b]Ctrl+S[/b] save summary, named [b]Save checkpoint...[/b] snapshots, Backup Manager with slot filtering, drag-and-drop [b].bin[/b] restore, verified writes, and slot copy.
 [/list]
 
@@ -100,10 +99,10 @@ This package needs [url=https://nodejs.org]Node.js[/url] 20 or newer, installed 
 [size=2][i]Unofficial fan tool, not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. The package contains no game assets.[/i][/size]
 
 ==========================================================================================
-CHANGELOG ENTRY FOR THE FILE (version 1.3.0)
+CHANGELOG ENTRY FOR THE FILE (version 1.4.0)
 ==========================================================================================
-SteamID Save Re-signer (Account Transfer): re-sign any .bin RE4 Remake save from another Steam account (SteamID64 or Steam3) to your own account — download the re-signed file or install it straight into any slot with automatic backup.
-Profile Unlocker (data00-1.bin): unlock & purchase all Extra Content Shop items (433), Costumes (29), Accessories (48 — Cat Ears, Chicken Hat, Gas Mask, Armor Ashley, etc.), Main Story & Separate Ways Challenges, and Profile Shooting Gallery records.
-New Charms & Shooting Gallery tab: view equipped charms & live LotteryTable gacha seeds/pulls, add +10 Silver/Gold Tokens, add all missing charms (32-charm manager, skipping DLC automatically), and set S-Ranks + all skulls across all 12 Shooting Gallery stages (1-A to 4-C).
-Overview upgrades: edit Player Health (HP / Max HP for Leon, Ashley, Ada), tune hidden Dynamic Difficulty (DA / GameRank AP & IP, Rank 1-11), track/toggle all 16 Clockwork Castellans by chapter, and unlock Merchant Lv. 5 upgrade caps early.
-QoL improvements: readable EN/RU titles in the Files tab (all 15 radio logs, 19+7 request notes, and Village/Castle/Island regions), Case Loadout Export/Import (.json), and full slot editing support for Autosave (data000.bin).
+Challenge Run Tracker & Fixer + Run Stats Editor: view and reset failed challenge flags (Frugalist, Minimalist, Silent Stranger, Professional Agent + Separate Ways equivalents) in 1 click, and edit Deaths, Damage Taken, Kills, and Accuracy % (with 0 Deaths / 0 Damage / 100% Accuracy presets).
+New Game <-> New Game+ Switcher: convert any New Game+ slot into New Game (Playthrough #1) right inside the S+ Rank Tracker so your run stays eligible for S+ rank rewards (Cat Ears, Chicken Hat, etc.).
+The Mercenaries Editor (data00-1.bin): dedicated Mercenaries tab with an interactive 4 stages x 8 characters grid, per-cell Rank / High Score / Max Combo editing, and 1-click All S+ (R.P.D. Leon), All S++, and Handcannon (3x S) buttons (preserves higher scores and keeps SendRanking = 0).
+Selective Profile Rewards Unlocker (data00-1.bin): individually unlock & purchase (or lock) 20 key rewards — Cat Ears, Chicken Hat, Gas Mask, Deer Antlers, Wolf Tail, Ashley Armor, Chicago Sweeper, Handcannon, Primal Knife, R.P.D. Leon, and Separate Ways rewards — without unlocking the entire shop.
+Command Palette (Ctrl+K), Custom Slot Notes & Merchant Flame Theme: instant fuzzy search across tabs, slots, items, quick actions, and themes; add custom labels to start-screen save cards; plus the new purple-and-gold Merchant Flame theme.

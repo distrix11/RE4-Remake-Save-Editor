@@ -120,21 +120,24 @@ const animNote = () => { $('#setAnimNote').hidden = !(fx.mode() === 'auto' && fx
 $('#setAnim').value = fx.mode(); animNote();
 $('#setAnim').onchange = (e) => { fx.setMode(e.target.value); animNote(); };
 if ($('#setTheme')) {
+  const VALID_THEMES = ['re4', 'merchant', 'winter', 'herb'];
   const isWinter = () => { const m = new Date().getMonth(); return m === 11 || m === 0 || m === 1; };
-  const resolveTheme = (m) => (m === 'auto' ? (isWinter() ? 'winter' : 're4') : (['re4', 'winter', 'herb'].includes(m) ? m : 're4'));
+  const resolveTheme = (m) => (m === 'auto' ? (isWinter() ? 'winter' : 're4') : (VALID_THEMES.includes(m) ? m : 're4'));
   const applyTheme = (m) => {
     document.documentElement.dataset.theme = resolveTheme(m);
     if (typeof fx !== 'undefined' && fx.syncSnow) fx.syncSnow();
   };
+  window.setAppTheme = (mode) => {
+    const v = mode === 'auto' || VALID_THEMES.includes(mode) ? mode : 'auto';
+    try { localStorage.setItem('RE4_theme', v); } catch { /* ignore */ }
+    if ($('#setTheme')) $('#setTheme').value = v;
+    applyTheme(v);
+  };
   let curTheme = 'auto';
   try { curTheme = localStorage.getItem('RE4_theme') || 'auto'; } catch { /* ignore */ }
   applyTheme(curTheme);
-  $('#setTheme').value = ['auto', 're4', 'winter', 'herb'].includes(curTheme) ? curTheme : 'auto';
-  $('#setTheme').onchange = (e) => {
-    const v = ['auto', 're4', 'winter', 'herb'].includes(e.target.value) ? e.target.value : 'auto';
-    try { localStorage.setItem('RE4_theme', v); } catch { /* ignore */ }
-    applyTheme(v);
-  };
+  $('#setTheme').value = curTheme === 'auto' || VALID_THEMES.includes(curTheme) ? curTheme : 'auto';
+  $('#setTheme').onchange = (e) => window.setAppTheme(e.target.value);
 }
 if ($('#setLang')) {
   $('#setLang').value = I18N.mode();

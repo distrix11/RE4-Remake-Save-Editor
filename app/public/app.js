@@ -18,7 +18,7 @@ async function api(path, body) {
   const j = await r.json();
   if (j.error) throw new Error(j.error);
   if (DIRTY_ROUTES.has(path) && data) { data.dirty = true; updateDirty(); }
-  if (['repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'tutorials', 'files', 'health', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'merchant-upgrades', 'profile-unlocks', 'loadout-import'].includes(path) && j.changed && data) { data.dirty = true; updateDirty(); }
+  if (['repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'tutorials', 'files', 'health', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'merchant-upgrades', 'profile-unlocks', 'profile-reward', 'challenge-fix', 'run-stats', 'playthrough', 'mercenaries', 'loadout-import'].includes(path) && j.changed && data) { data.dirty = true; updateDirty(); }
   if (path === 'merge-stacks' && (j.merged || j.removed) && data) data.dirty = true;
   if (j.undo !== undefined && data) data.undo = j.undo;
   if (j.redo !== undefined && data) data.redo = j.redo;
@@ -128,7 +128,7 @@ async function refreshAll() {
   profileSum = null;
   try {
     await loadFiles();
-    if (cur && cfg.files.some((f) => f.name === cur)) { const keep = tab, inv = ui.inv; await openFile(cur); if (data && (data.isSlot || (keep === 'profile' && data.profile) || (keep === 'tutorials' && data.tutorials))) { tab = keep; ui.inv = inv; render(); } } else { cur = null; data = null; setButtons(); showStart(); }
+    if (cur && cfg.files.some((f) => f.name === cur)) { const keep = tab, inv = ui.inv; await openFile(cur); if (data && (data.isSlot || (keep === 'profile' && data.profile) || (keep === 'mercenaries' && data.mercenaries) || (keep === 'tutorials' && data.tutorials))) { tab = keep; ui.inv = inv; render(); } } else { cur = null; data = null; setButtons(); showStart(); }
     await loadSummaries(); if (!cur) showStart();
     toast(t('toastRefreshed'), 'ok');
   } catch (e) { toast(e.message, 'err'); }
@@ -157,10 +157,12 @@ async function loadFiles() {
 }
 function optLabel(f) {
   const s = summaries[f.name];
-  if (!s) return slotTitle(f.name);
+  const note = typeof getSlotNote === 'function' ? getSlotNote(f.name) : '';
+  const title = slotTitle(f.name) + (note ? ' [' + note + ']' : '');
+  if (!s) return title;
   const si = s.slotInfo, diff = s.difficultyName || (si && si.difficultyText);
   const saves = si && si.saves != null ? si.saves : s.saveCount;
-  return [slotTitle(f.name), diff, si && si.chapter ? 'Ch. ' + si.chapter : null, si && si.playthrough > 1 ? 'New Game+' : null, saves != null ? saves + ' saves' : null, hours(s.playTime), fmt(s.ptas) + ' PTAS'].filter(Boolean).join(' · ');
+  return [title, diff, si && si.chapter ? 'Ch. ' + si.chapter : null, si && si.playthrough > 1 ? 'New Game+' : null, saves != null ? saves + ' saves' : null, hours(s.playTime), fmt(s.ptas) + ' PTAS'].filter(Boolean).join(' · ');
 }
 // the start screen: a card for every save slot (look of the case, chapter, play time, money); a click opens it
 const SKIN_PIC = { 124176000: 'case_silver', 124177600: 'case_black', 124179200: 'case_leather', 124192000: 'case_gold', 124193600: 'case_classic' };
@@ -188,8 +190,11 @@ function showStart() {
     const line1 = s ? [s.difficultyName || (si && si.difficultyText), si && si.chapter ? t('chapterFull', { n: si.chapter }) : null, si && si.playthrough > 1 ? 'New Game+' : null].filter(Boolean).join(' · ') : t('reading');
     const line2 = s ? [hours(s.playTime), t('savesCount', { n: si && si.saves != null ? si.saves : s.saveCount }), t('savedOn', { date: new Date(f.mtime).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'short', year: 'numeric' }) })].join(' · ') : '';
     const badge = sw ? '<small>' + esc(t('separateWays')) + '</small>' : (isAuto ? '<small>' + esc(t('autosaveBadge')) + '</small>' : '');
-    return '<button class="slotcard" data-name="' + esc(f.name) + '">' + (s && s.case ? '<span class="mini" data-name="' + esc(f.name) + '"></span>' : '<img alt="" src="icons/items/' + (SKIN_PIC[s && s.caseSkin] || 'case_silver') + '.png">') + '<span><span class="t">' + esc(slotTitle(f.name)) + badge + '</span>' +
-      '<div class="l">' + esc(line1) + (si && si.zone ? '<br>' + esc(si.zone) : '') + '<br>' + esc(line2) + '</div>' + (s ? '<div class="m">' + fmt(s.ptas) + ' PTAS</div>' : '') + '</span></button>';
+    const note = typeof getSlotNote === 'function' ? getSlotNote(f.name) : '';
+    const noteHtml = note ? '<div><span class="slotnote">' + ic('edit') + esc(note) + '</span></div>' : '';
+    return '<div class="slotcard" role="button" tabindex="0" data-name="' + esc(f.name) + '">' + (s && s.case ? '<span class="mini" data-name="' + esc(f.name) + '"></span>' : '<img alt="" src="icons/items/' + (SKIN_PIC[s && s.caseSkin] || 'case_silver') + '.png">') + '<span style="min-width:0;flex:1"><span class="t">' + esc(slotTitle(f.name)) + badge + '</span>' +
+      '<div class="l">' + esc(line1) + (si && si.zone ? '<br>' + esc(si.zone) : '') + '<br>' + esc(line2) + '</div>' + noteHtml + (s ? '<div class="m">' + fmt(s.ptas) + ' PTAS</div>' : '') + '</span>' +
+      '<button type="button" class="slotnote-btn" data-note="' + esc(f.name) + '" title="' + esc(t('slotNoteBtnTitle')) + '">' + ic('edit') + '</button></div>';
   };
   const hasProfile = cfg.files.some((f) => f.name === 'data00-1.bin');
   const profHtml = (() => {
@@ -203,6 +208,7 @@ function showStart() {
           (p.tutorials ? '<span class="tag ' + (p.tutorials.locked === 0 ? 'st-done' : '') + '">' + ic('book') + esc(t('tabTutorials')) + ': ' + p.tutorials.unlocked + '/' + p.tutorials.total + '</span>' : '') +
           (chTotal ? '<span class="tag">' + ic('trophy') + chDone + '/' + chTotal + '</span>' : '') +
           (p.exShop && p.exShop.total ? '<span class="tag">' + ic('gem') + esc(t('exShopBought')) + ': ' + p.exShop.bought + '/' + p.exShop.total + '</span>' : '') +
+          (p.mercenaries ? '<span class="tag">' + ic('trophy') + esc(t('tabMercenaries')) + ': ' + p.mercenaries.sPlusCount + '/' + p.mercenaries.total + ' S+</span>' : '') +
         '</div>'
       : '<div class="l">' + esc(t('reading')) + '</div>';
     return '<button class="slotcard profcard" id="bStartProfile"><span class="picon">' + ic('star') + '</span><span style="flex:1;min-width:0"><span class="t">' + esc(t('profileCardTitle')) + '<small>data00-1.bin</small></span><div class="l">' + esc(t('profileCardDesc')) + '</div>' + tags + '</span></button>';
@@ -210,7 +216,13 @@ function showStart() {
   view.innerHTML = '<div class="starthead"><h2>' + esc(t('yourSaves')) + '</h2><span class="dim">' + esc(t('chooseSlotHint')) + '</span><span class="sp"></span><button class="sm" id="bStartResign">' + ic('key') + esc(t('resignBtn')) + '</button></div>' + profHtml + '<div class="slots">' + slots.map(card).join('') + '</div>';
   if ($('#bStartResign')) $('#bStartResign').onclick = () => openResignModal();
   if (hasProfile && $('#bStartProfile')) $('#bStartProfile').onclick = () => openFile('data00-1.bin');
-  view.querySelectorAll('.slotcard[data-name]').forEach((b) => (b.onclick = () => openFile(b.dataset.name)));
+  view.querySelectorAll('.slotcard[data-name]').forEach((b) => {
+    b.onclick = (e) => { if (e.target.closest('.slotnote-btn')) return; openFile(b.dataset.name); };
+    b.onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === b) { e.preventDefault(); openFile(b.dataset.name); } };
+  });
+  view.querySelectorAll('.slotnote-btn').forEach((b) => {
+    b.onclick = (e) => { e.stopPropagation(); if (typeof editSlotNote === 'function') editSlotNote(b.dataset.note); };
+  });
   view.querySelectorAll('.slotcard .mini').forEach((el) => drawMiniCase(el, summaries[el.dataset.name]));
 }
 async function loadSummaries() {
@@ -301,7 +313,7 @@ function render() {
   view.innerHTML = '';
   const list = data.isSlot
     ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ...(data.quests && data.quests.length ? [['quests', t('tabQuests')]] : []), ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ...(data.files ? [['files', t('tabFiles')]] : []), ...((data.charms || data.gallery) ? [['extras', t('tabExtras')]] : []), ['achievements', t('tabAchievements')], ['tree', t('tabAdvanced')]]
-    : [...(data.profile ? [['profile', t('tabProfile')]] : []), ...(data.tutorials ? [['tutorials', t('tabTutorials')]] : []), ['tree', t('tabFileData')]];
+    : [...(data.profile ? [['profile', t('tabProfile')]] : []), ...(data.mercenaries ? [['mercenaries', t('tabMercenaries')]] : []), ...(data.tutorials ? [['tutorials', t('tabTutorials')]] : []), ['tree', t('tabFileData')]];
   const tabs = document.createElement('div'); tabs.className = 'tabs';
   for (const [k, t] of list) {
     const b = document.createElement('button'); b.className = 'tab' + (tab === k ? ' on' : ''); b.innerHTML = ic(TAB_ICON[k]) + '<span>' + esc(t) + '</span>';
@@ -310,7 +322,7 @@ function render() {
   view.append(tabs);
   const body = document.createElement('div'); view.append(body);
   fx.view(body, [cur, tab, tab === 'inv' ? ui.inv + ui.view : ''].join('|'));
-  if (tab === 'money') renderMoney(body); else if (tab === 'inv') renderInventory(body); else if (tab === 'quests') renderQuests(body); else if (tab === 'treasures') renderTreasures(body); else if (tab === 'files') renderFiles(body); else if (tab === 'extras') renderExtrasTab(body); else if (tab === 'achievements') renderAchievements(body); else if (tab === 'profile') renderProfile(body); else if (tab === 'tutorials') renderTutorials(body); else if (!cfg.advancedAccepted) renderAdvancedGate(body); else renderTree(body);
+  if (tab === 'money') renderMoney(body); else if (tab === 'inv') renderInventory(body); else if (tab === 'quests') renderQuests(body); else if (tab === 'treasures') renderTreasures(body); else if (tab === 'files') renderFiles(body); else if (tab === 'extras') renderExtrasTab(body); else if (tab === 'achievements') renderAchievements(body); else if (tab === 'profile') renderProfile(body); else if (tab === 'mercenaries') renderMercenariesTab(body); else if (tab === 'tutorials') renderTutorials(body); else if (!cfg.advancedAccepted) renderAdvancedGate(body); else renderTree(body);
   view.style.minHeight = ''; window.scrollTo(0, y);
 }
 
@@ -364,8 +376,11 @@ function renderMoney(root) {
     metricsHtml += m(fmt(g.kills + g.ongoingKills), t('kills')) + m(g.deaths + g.ongoingDeaths, t('deaths')) + m(acc, t('accuracy')) + m(fmt(g.damage), t('damageTaken')) + m(g.chapters.length, t('chaptersRecorded'));
   }
   metricsHtml += '</div>';
-  info.innerHTML = `<h3>${ic('file')}${esc(t('aboutSave'))}${si && si.playthrough > 1 ? ' <span class="tag" style="margin-left:8px">New Game+</span>' : ''}</h3>` + metricsHtml +
+  const curNote = typeof getSlotNote === 'function' ? getSlotNote(data.name) : '';
+  info.innerHTML = `<h3>${ic('file')}${esc(t('aboutSave'))}${si && si.playthrough > 1 ? ' <span class="tag" style="margin-left:8px">New Game+</span>' : ''}<span class="sp"></span><button type="button" class="sm ghost" id="bEditSlotNote">${ic('edit')}${esc(curNote || t('slotNoteAdd'))}</button></h3>` + metricsHtml +
     (si && (si.zone || si.goal) ? `<div class="dim" style="margin-top:10px">${esc(t('asGameShows'))} ${esc([si.zone, si.goal].filter(Boolean).join(' · '))}</div>` : '');
+  const bNote = info.querySelector('#bEditSlotNote');
+  if (bNote) bNote.onclick = () => { if (typeof editSlotNote === 'function') editSlotNote(data.name); };
   if (o.difficulty && o.difficulty.editable) {
     const drow = document.createElement('div'); drow.className = 'inline-edit';
     drow.innerHTML = '<span class="dim" style="font-size:12px">' + ic('tools') + esc(t('difficultyLabel')) + ':</span>';
@@ -400,8 +415,10 @@ function renderMoney(root) {
     const saveBad = saveLimit !== null && savesNum > saveLimit;
     const savePct = saveLimit !== null ? Math.min(100, Math.round((savesNum / saveLimit) * 100)) : 0;
 
+    const isNgPlus = data.playthrough ? data.playthrough.isNgPlus : !!(si && si.playthrough > 1);
+    const ptNum = data.playthrough ? data.playthrough.playthrough : (si && si.playthrough ? si.playthrough : 1);
     const sp = document.createElement('div'); sp.className = 'card';
-    sp.innerHTML = '<h3>' + ic('clock') + esc(t('splusTitle')) + (si && si.playthrough > 1 ? ' <span class="tag st-part" style="margin-left:8px">NG+</span>' : '') + '</h3>';
+    sp.innerHTML = '<h3>' + ic('clock') + esc(t('splusTitle')) + (isNgPlus ? ' <span class="tag st-part" style="margin-left:8px">NG+</span>' : '') + '</h3>';
     const sg = document.createElement('div'); sg.className = 'splus-grid';
 
     // Time box
@@ -452,8 +469,26 @@ function renderMoney(root) {
       sBox.append(se);
     }
     sg.append(sBox);
+    if (data.playthrough) {
+      const pBox = document.createElement('div'); pBox.className = 'splus-box' + (isNgPlus ? ' bad' : '');
+      pBox.innerHTML = '<div class="rowtop"><span class="dim">' + esc(t('ptLabel')) + '</span><span class="tag ' + (isNgPlus ? 'st-part' : 'st-done') + '">' + esc(isNgPlus ? t('ptSplusBlocked') : t('ptSplusOk')) + '</span></div>' +
+        '<div class="rowtop"><span class="val" style="font-size:15px">' + esc(isNgPlus ? t('ptNgPlus', { n: ptNum }) : t('ptNg')) + '</span></div>';
+      const pe = document.createElement('div'); pe.className = 'inline-edit';
+      const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'sm' + (isNgPlus ? ' pri' : '');
+      pb.innerHTML = ic(isNgPlus ? 'star' : 'tools') + esc(isNgPlus ? t('ptToNgBtn') : t('ptToNgPlusBtn'));
+      pb.onclick = async () => {
+        try {
+          const r = await api('playthrough', { name: cur, ngPlus: !isNgPlus });
+          applyFresh(r); setButtons(); render();
+          if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+          toast(r.playthrough && r.playthrough.isNgPlus ? t('toastPtToNgPlus') : t('toastPtToNg'), r.changed ? 'ok' : '');
+        } catch (e) { toast(e.message, 'err'); }
+      };
+      pe.append(pb); pBox.append(pe);
+      sg.append(pBox);
+    }
     sp.append(sg);
-    sp.insertAdjacentHTML('beforeend', '<p class="note">' + esc(si && si.playthrough > 1 ? t('splusNgPlus') : t('splusNote')) + ' ' + esc(t('splusEditNote')) + '</p>');
+    sp.insertAdjacentHTML('beforeend', '<p class="note">' + esc(isNgPlus ? t('splusNgPlus') : t('splusNote')) + ' ' + esc(t('splusEditNote')) + (data.playthrough ? ' ' + esc(t('ptNote')) : '') + '</p>');
     root.append(sp);
   }
 
@@ -545,11 +580,18 @@ function renderProfile(root) {
     (p.clears ? m(p.clears.main, t('clearsMain')) : '') +
     (p.clears ? m(p.clears.sw, t('clearsSw')) : '') +
     '</div>';
-  if (tut) {
+  if (tut || data.mercenaries) {
     const bar = document.createElement('div'); bar.className = 'toolbar'; bar.style.margin = '12px 0 0';
-    const bt = document.createElement('button'); bt.className = 'pri sm'; bt.innerHTML = ic('book') + esc(t('openTutorialsTab'));
-    bt.onclick = () => { tab = 'tutorials'; render(); };
-    bar.append(bt);
+    if (tut) {
+      const bt = document.createElement('button'); bt.className = 'pri sm'; bt.innerHTML = ic('book') + esc(t('openTutorialsTab'));
+      bt.onclick = () => { tab = 'tutorials'; render(); };
+      bar.append(bt);
+    }
+    if (data.mercenaries) {
+      const bm = document.createElement('button'); bm.className = 'sm'; bm.innerHTML = ic('trophy') + esc(t('tabMercenaries')) + ' (' + data.mercenaries.sPlusCount + '/' + data.mercenaries.total + ' S+)';
+      bm.onclick = () => { tab = 'mercenaries'; render(); };
+      bar.append(bm);
+    }
     info.append(bar);
   }
   info.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('profileNote')) + '</p>');

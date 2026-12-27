@@ -8,7 +8,11 @@
 //   - Merchant upgrade-cap unlocker (InGameShopManager.GameSaveData -> InGameShopCustomUnlockSaveDatas)
 //   - Profile unlocker (data00-1.bin -> ExShop, Challenges, Costumes, Accessories, Profile Shooting Gallery)
 //   - Portable Case Loadout export / import (.json)
-const { readValue, writeValue, isEditable } = require('./parser');
+//   - Challenge Run Tracker & Fixer (GameRecordManager.GameSaveData -> GameSaveRecordList) + Run Stats editor
+//   - The Mercenaries Editor (data00-1.bin -> AdditionalManager.SystemSaveData -> ResultSaveData.HighScores)
+const crypto = require('crypto');
+const { parse, readValue, writeValue, isEditable } = require('./parser');
+const { serialize } = require('./serializer');
 const INV = require('./inventory');
 
 const F = (S, o, name) => {
@@ -677,7 +681,515 @@ function importLoadout(S, loadout, isSw) {
   return { ok: true, changed, weaponsAdded, weaponsUpgraded, itemsAdded, skipped };
 }
 
-// ---- 9. Pre-save diff descriptions for all new sections --------------------
+// ---- 9. Challenge Run Tracker & Fixer (GameRecordManager.GameSaveData) -----
+const MAIN_CHALLENGES = [
+  { key: 'frugalist', paramId: 8, recordId: 'Record_095' },       // No recovery items
+  { key: 'minimalist', paramId: 9, recordId: 'Record_096' },      // Handguns & knives only
+  { key: 'silentStranger', paramId: 10, recordId: 'Record_097' }, // Never talk to the Merchant
+  { key: 'proAgent', paramId: 11, recordId: 'Record_103' },       // Professional without bonus weapons
+];
+const SW_CHALLENGES = [
+  { key: 'swNoHeal', paramId: 20, recordId: 'Record_247' },       // No Herbs, No Problem
+  { key: 'swMinimalist', paramId: 21, recordId: 'Record_248' },   // Enough to Get the Job Done
+  { key: 'swNoMerchant', paramId: 22, recordId: 'Record_249' },   // No Time to Shop
+];
+
+function challengeRun(S, isSw) {
+  const gr = sec(S, 'GameRecordManager.GameSaveData');
+  const arr = gr && F(S, gr, 'GameSaveRecordList');
+  if (!arr || !arr.items || !arr.items.length) return null;
+  const byParam = new Map();
+  for (const nid of arr.items) {
+    const o = S.parsed.nodes[nid];
+    const idN = F(S, o, '_RecordParamID');
+    const unN = F(S, o, '_Unattainable');
+    const ctN = F(S, o, '_Count');
+    if (!idN || !unN || !ctN) continue;
+    byParam.set(Number(readValue(S.buf, idN)), { unN, ctN });
+  }
+  const gs = INV.gameStats(S);
+  const sw = isSw === true || (gs && gs.mode === 'separateWays');
+  const defs = sw ? SW_CHALLENGES : MAIN_CHALLENGES;
+  const items = [];
+  for (const def of defs) {
+    const entry = byParam.get(def.paramId);
+    if (!entry) continue;
+    const unattainable = Number(readValue(S.buf, entry.unN));
+    const count = Number(readValue(S.buf, entry.ctN));
+    items.push({
+      key: def.key,
+      paramId: def.paramId,
+      recordId: def.recordId,
+      violated: unattainable > 0 || count > 0,
+      unattainable,
+      count,
+    });
+  }
+  if (!items.length) return null;
+  const violatedCount = items.filter((x) => x.violated).length;
+  return { mode: sw ? 'separateWays' : 'main', total: items.length, intact: items.length - violatedCount, violated: violatedCount, items };
+}
+
+function fixChallengeRun(S, key, isSw) {
+  const gr = sec(S, 'GameRecordManager.GameSaveData');
+  const arr = gr && F(S, gr, 'GameSaveRecordList');
+  if (!arr || !arr.items) throw new Error('Challenge run tracking data not found in this save');
+  const gs = INV.gameStats(S);
+  const sw = isSw === true || (gs && gs.mode === 'separateWays');
+  const defs = sw ? SW_CHALLENGES : MAIN_CHALLENGES;
+  const wanted = key === 'all' ? defs : defs.filter((d) => d.key === key);
+  if (!wanted.length) throw new Error('Unknown challenge key: ' + key);
+  const paramIds = new Set(wanted.map((d) => d.paramId));
+  let changed = 0;
+  for (const nid of arr.items) {
+    const o = S.parsed.nodes[nid];
+    const idN = F(S, o, '_RecordParamID');
+    if (!idN || !paramIds.has(Number(readValue(S.buf, idN)))) continue;
+    const unN = F(S, o, '_Unattainable');
+    const ctN = F(S, o, '_Count');
+    let ch = false;
+    if (unN && isEditable(unN) && Number(readValue(S.buf, unN)) !== 0) { writeValue(S.buf, unN, '0'); ch = true; }
+    if (ctN && isEditable(ctN) && Number(readValue(S.buf, ctN)) !== 0) { writeValue(S.buf, ctN, '0'); ch = true; }
+    if (ch) changed++;
+  }
+  return { ok: true, changed, challengeRun: challengeRun(S, sw) };
+}
+
+// ---- 10. Run Stats Editor (GameStatsManager: Deaths, Damage, Kills, Accuracy)
+function runStats(S) {
+  const gs = sec(S, 'GameStatsManager.GameSaveData');
+  if (!gs) return null;
+  const og = F(S, gs, '_OngoingSave');
+  const hist = F(S, gs, '_CurrentChapterStatsHistorySave');
+  if (!og) return null;
+  const readN = (o, k) => { const n = o && F(S, o, k); return n ? Number(readValue(S.buf, n)) : 0; };
+  let deaths = readN(og, '_Death');
+  let damage = readN(og, '_DamageCount');
+  let kills = readN(og, '_KillCount');
+  let hitAttempt = readN(og, '_HitAttempt');
+  let hitSuccess = readN(og, '_HitSuccess');
+  const chapters = hist && hist.items ? hist.items.length : 0;
+  if (hist && hist.items) {
+    for (const nid of hist.items) {
+      const ch = S.parsed.nodes[nid];
+      deaths += readN(ch, '_Death');
+      damage += readN(ch, '_DamageCount');
+      kills += readN(ch, '_KillCount');
+      hitAttempt += readN(ch, '_HitAttempt');
+      hitSuccess += readN(ch, '_HitSuccess');
+    }
+  }
+  const accuracy = hitAttempt > 0 ? Math.min(100, Math.round((100 * hitSuccess) / hitAttempt)) : null;
+  return { deaths, damage, kills, hitSuccess, hitAttempt, accuracy, chapters };
+}
+
+function setRunStats(S, opts) {
+  const gs = sec(S, 'GameStatsManager.GameSaveData');
+  const og = gs && F(S, gs, '_OngoingSave');
+  const hist = gs && F(S, gs, '_CurrentChapterStatsHistorySave');
+  if (!og) throw new Error('Run statistics section not found in this save');
+  const chNodes = (hist && hist.items ? hist.items : []).map((nid) => S.parsed.nodes[nid]);
+  const setF = (o, k, v) => {
+    const n = o && F(S, o, k);
+    if (!n || !isEditable(n)) return false;
+    if (String(readValue(S.buf, n)) === String(v)) return false;
+    writeValue(S.buf, n, String(v));
+    return true;
+  };
+  let changed = 0;
+  const setAggregate = (field, rawVal, maxVal, label) => {
+    if (rawVal === undefined || rawVal === null || rawVal === '') return;
+    const v = Math.trunc(Number(rawVal));
+    if (!Number.isInteger(v) || v < 0 || v > maxVal) throw new Error(`${label} must be between 0 and ${maxVal}`);
+    for (const ch of chNodes) if (setF(ch, field, 0)) changed++;
+    if (setF(og, field, v)) changed++;
+  };
+  setAggregate('_Death', opts.deaths, 99999, 'Deaths');
+  setAggregate('_DamageCount', opts.damage, 999999, 'Damage taken');
+  setAggregate('_KillCount', opts.kills, 999999, 'Kills');
+
+  if (opts.accuracy !== undefined && opts.accuracy !== null && opts.accuracy !== '') {
+    const pct = Number(opts.accuracy);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw new Error('Accuracy must be between 0 and 100');
+    const allNodes = [...chNodes, og];
+    let totalAtt = 0;
+    for (const o of allNodes) {
+      const aN = F(S, o, '_HitAttempt');
+      if (aN) totalAtt += Number(readValue(S.buf, aN));
+    }
+    if (totalAtt === 0 && pct > 0) {
+      if (setF(og, '_HitAttempt', 100)) changed++;
+      if (setF(og, '_HitSuccess', Math.round(pct))) changed++;
+    } else {
+      for (const o of allNodes) {
+        const aN = F(S, o, '_HitAttempt');
+        if (!aN) continue;
+        const att = Number(readValue(S.buf, aN));
+        const want = Math.min(att, Math.max(0, Math.round((att * pct) / 100)));
+        if (setF(o, '_HitSuccess', want)) changed++;
+      }
+    }
+  }
+  return { ok: true, changed, runStats: runStats(S) };
+}
+
+// ---- 11. The Mercenaries Editor (data00-1.bin -> AdditionalManager) --------
+const MERC_STAGES = [
+  { id: 0, key: 'village', name: 'Village' },
+  { id: 1, key: 'castle', name: 'Castle' },
+  { id: 2, key: 'island', name: 'Island' },
+  { id: 3, key: 'docks', name: 'The Docks' },
+];
+const MERC_CHARAS = [
+  { id: 0, key: 'leon', name: 'Leon' },
+  { id: 1, key: 'leonPinstripe', name: 'Leon (Pinstripe)' },
+  { id: 2, key: 'luis', name: 'Luis' },
+  { id: 3, key: 'krauser', name: 'Krauser' },
+  { id: 4, key: 'hunk', name: 'HUNK' },
+  { id: 5, key: 'ada', name: 'Ada' },
+  { id: 6, key: 'adaDress', name: 'Ada (Dress)' },
+  { id: 7, key: 'wesker', name: 'Wesker' },
+];
+const MERC_RANK_LABELS = { '-1': '—', 0: 'C', 1: 'B', 2: 'A', 3: 'S', 4: 'S+', 5: 'S++' };
+const MERC_RANK_PRESETS = {
+  0: { score: 25000, combo: 15 },
+  1: { score: 60000, combo: 25 },
+  2: { score: 120000, combo: 40 },
+  3: { score: 250000, combo: 60 },
+  4: { score: 550000, combo: 110 },
+  5: { score: 1050000, combo: 150 },
+};
+
+function mercenariesHighScoresNode(S) {
+  const am = sec(S, 'AdditionalManager.SystemSaveData');
+  const sd = am && F(S, am, 'SaveData');
+  const rs = sd && F(S, sd, 'ResultSaveData');
+  const hs = rs && F(S, rs, 'HighScores');
+  if (!hs || !hs.items || hs.items.length < 32) return null;
+  return hs;
+}
+
+function mercenaries(S) {
+  const hs = mercenariesHighScoresNode(S);
+  if (!hs) return null;
+  const cells = [];
+  let cleared = 0, sCount = 0, sPlusCount = 0, sPlusPlusCount = 0;
+  const stagesWithS = new Set();
+  for (let stage = 0; stage < MERC_STAGES.length; stage++) {
+    for (let chara = 0; chara < MERC_CHARAS.length; chara++) {
+      const idx = stage * MERC_CHARAS.length + chara;
+      const o = S.parsed.nodes[hs.items[idx]];
+      const g = (k) => { const n = F(S, o, k); return n ? Number(readValue(S.buf, n)) : -1; };
+      const rawRank = g('Rank');
+      const rawScore = g('Score');
+      const active = g('Stage') >= 0 && g('Character') >= 0 && rawRank >= 0;
+      const rank = active ? rawRank : -1;
+      const score = active && rawScore >= 0 && rawScore < 2000000000 ? rawScore : 0;
+      const maxCombo = active ? Math.max(0, g('MaxCombo')) : 0;
+      if (active) cleared++;
+      if (rank >= 3) { sCount++; stagesWithS.add(stage); }
+      if (rank >= 4) sPlusCount++;
+      if (rank >= 5) sPlusPlusCount++;
+      cells.push({
+        idx, stage, chara,
+        cleared: active,
+        rank,
+        rankLabel: MERC_RANK_LABELS[String(rank)] || '—',
+        score,
+        maxCombo,
+      });
+    }
+  }
+  return {
+    stages: MERC_STAGES,
+    characters: MERC_CHARAS,
+    total: cells.length,
+    cleared,
+    sCount,
+    sPlusCount,
+    sPlusPlusCount,
+    handcannonReady: stagesWithS.size >= 3,
+    rpdReady: sPlusCount === cells.length,
+    cells,
+  };
+}
+
+function setMercenaries(S, opts) {
+  const hs = mercenariesHighScoresNode(S);
+  if (!hs) throw new Error('The Mercenaries save section not found in this profile');
+  const setF = (o, k, v) => {
+    const n = F(S, o, k);
+    if (!n || !isEditable(n)) return false;
+    if (String(readValue(S.buf, n)) === String(v)) return false;
+    writeValue(S.buf, n, String(v));
+    return true;
+  };
+  const writeCell = (stage, chara, rank, scoreOverride, comboOverride, upgradeOnly) => {
+    const idx = stage * MERC_CHARAS.length + chara;
+    const o = S.parsed.nodes[hs.items[idx]];
+    if (!o) throw new Error('Invalid Mercenaries cell');
+    const curRankN = F(S, o, 'Rank');
+    const curStageN = F(S, o, 'Stage');
+    const curScoreN = F(S, o, 'Score');
+    const curComboN = F(S, o, 'MaxCombo');
+    const curActive = curStageN && Number(readValue(S.buf, curStageN)) >= 0 && curRankN && Number(readValue(S.buf, curRankN)) >= 0;
+    const curRank = curActive ? Number(readValue(S.buf, curRankN)) : -1;
+    const curScore = curActive && curScoreN ? Number(readValue(S.buf, curScoreN)) : 0;
+    const curCombo = curActive && curComboN ? Number(readValue(S.buf, curComboN)) : 0;
+    let ch = false;
+    if (rank < 0) {
+      if (setF(o, 'Stage', -1)) ch = true;
+      if (setF(o, 'Character', -1)) ch = true;
+      if (setF(o, 'Score', -1)) ch = true;
+      if (setF(o, 'Rank', -1)) ch = true;
+      if (setF(o, 'MaxCombo', 0)) ch = true;
+      if (setF(o, 'SendRanking', 0)) ch = true;
+      return ch;
+    }
+    if (upgradeOnly && curRank >= rank) return false;
+    const preset = MERC_RANK_PRESETS[rank] || MERC_RANK_PRESETS[3];
+    const targetScore = scoreOverride !== undefined && scoreOverride !== null && scoreOverride !== ''
+      ? Math.max(0, Math.min(9999999, Math.trunc(Number(scoreOverride))))
+      : (upgradeOnly ? Math.max(curScore, preset.score) : preset.score);
+    const targetCombo = comboOverride !== undefined && comboOverride !== null && comboOverride !== ''
+      ? Math.max(0, Math.min(150, Math.trunc(Number(comboOverride))))
+      : (upgradeOnly ? Math.max(curCombo, preset.combo) : preset.combo);
+    if (!Number.isFinite(targetScore) || !Number.isFinite(targetCombo)) throw new Error('Invalid score or combo');
+    if (setF(o, 'Stage', stage)) ch = true;
+    if (setF(o, 'Character', chara)) ch = true;
+    if (setF(o, 'Rank', rank)) ch = true;
+    if (setF(o, 'Score', targetScore)) ch = true;
+    if (setF(o, 'MaxCombo', targetCombo)) ch = true;
+    // Never mark editor-written rows as uploaded to Capcom's online leaderboard
+    if (ch) setF(o, 'SendRanking', 0);
+    return ch;
+  };
+
+  let changed = 0;
+  const action = opts.action;
+  if (action === 'set-cell') {
+    const stage = Number(opts.stage), chara = Number(opts.chara), rank = Number(opts.rank);
+    if (!Number.isInteger(stage) || stage < 0 || stage >= MERC_STAGES.length) throw new Error('Invalid stage');
+    if (!Number.isInteger(chara) || chara < 0 || chara >= MERC_CHARAS.length) throw new Error('Invalid character');
+    if (!Number.isInteger(rank) || rank < -1 || rank > 5) throw new Error('Invalid rank (-1..5)');
+    if (writeCell(stage, chara, rank, opts.score, opts.maxCombo, false)) changed = 1;
+  } else if (action === 'all-s' || action === 'all-s-plus' || action === 'all-s-plus-plus') {
+    const targetRank = action === 'all-s' ? 3 : action === 'all-s-plus' ? 4 : 5;
+    for (let s = 0; s < MERC_STAGES.length; s++) {
+      for (let c = 0; c < MERC_CHARAS.length; c++) {
+        if (writeCell(s, c, targetRank, undefined, undefined, true)) changed++;
+      }
+    }
+  } else if (action === 'unlock-handcannon') {
+    for (const s of [0, 1, 2]) {
+      if (writeCell(s, 0, 3, undefined, undefined, true)) changed++;
+    }
+  } else if (action === 'reset-all') {
+    for (let s = 0; s < MERC_STAGES.length; s++) {
+      for (let c = 0; c < MERC_CHARAS.length; c++) {
+        if (writeCell(s, c, -1, undefined, undefined, false)) changed++;
+      }
+    }
+  } else {
+    throw new Error('Unknown Mercenaries action');
+  }
+  return { ok: true, changed, mercenaries: mercenaries(S) };
+}
+
+// ---- 12. New Game <-> New Game+ (Playthrough) Switcher ---------------------
+function clearedGuidsNode(S) {
+  const cm = sec(S, 'CampaignManager.GameData');
+  const mc = cm && F(S, cm, '_MainCampaignGameClearInfo');
+  const g = mc && F(S, mc, '_ClearedCampaignGuids');
+  return g && g.k === 'a' && g.et === 16 && g.esz === 16 ? g : null;
+}
+
+function playthrough(S) {
+  const g = clearedGuidsNode(S);
+  if (!g) return null;
+  const clears = g.cnt || 0;
+  return {
+    clears,
+    playthrough: clears + 1,
+    isNgPlus: clears > 0,
+  };
+}
+
+// Updates the single-digit playthrough number inside the UTF-16 trailer subtitle (fixed-length 1-char replacement, zero shift).
+function patchTrailerPlaythroughDigit(buf, parsedEnd, oldNum, newNum) {
+  if (oldNum === newNum || oldNum < 1 || oldNum > 9 || newNum < 1 || newNum > 9) return;
+  const tail = buf.subarray(parsedEnd);
+  const text = tail.toString('utf16le');
+  // Matches localized labels like "Playthrough: 2", "Прохождений: 2", "Durchlauf: 2", etc. right before the language line.
+  const re = new RegExp(`(:\\s*)${oldNum}(\\s*[\\r\\n\\u0000])`, 'g');
+  const matches = [...text.matchAll(re)];
+  // Only patch the last occurrence in the trailer (playthrough line sits at the end right before Language)
+  if (!matches.length) return;
+  const m = matches[matches.length - 1];
+  const charPos = m.index + m[1].length;
+  const byteOff = parsedEnd + charPos * 2;
+  if (byteOff + 2 <= buf.length && buf.readUInt16LE(byteOff) === 0x30 + oldNum) {
+    buf.writeUInt16LE(0x30 + newNum, byteOff);
+  }
+}
+
+function setPlaythrough(S, ngPlus) {
+  const g = clearedGuidsNode(S);
+  if (!g) throw new Error('Playthrough / NG+ data not found in this save');
+  const wantClears = ngPlus ? 1 : 0;
+  const oldClears = g.cnt || 0;
+  if ((wantClears === 0 && oldClears === 0) || (wantClears > 0 && oldClears > 0)) {
+    return { ok: true, changed: 0, playthrough: playthrough(S) };
+  }
+  const oldPt = oldClears + 1;
+  g.cnt = wantClears;
+  g.data = wantClears === 0 ? Buffer.alloc(0) : crypto.randomBytes(16 * wantClears);
+  const out = serialize(S.parsed, S.buf);
+  const parsed = parse(out.buf);
+  if (parsed.trailer !== S.parsed.trailer) throw new Error('Internal error: the file tail changed');
+  patchTrailerPlaythroughDigit(out.buf, parsed.end, oldPt, wantClears + 1);
+  S.buf = out.buf;
+  S.parsed = parsed;
+  return { ok: true, changed: 1, playthrough: playthrough(S) };
+}
+
+// ---- 13. Selective Profile Reward Unlocker (data00-1.bin) ------------------
+// Verified from RE4 Remake chainsaw.ExShopBonusID + GuiCostumeManager.SystemSaveData.
+const PROFILE_REWARDS = [
+  // Special perk accessories (Main Story - Leon)
+  { bonusId: 57, guiAccId: 1020, group: 'perks', key: 'rw_catEars' },
+  { bonusId: 54, guiAccId: 1017, group: 'perks', key: 'rw_chickenHat' },
+  { bonusId: 44, guiAccId: 1007, group: 'perks', key: 'rw_gasMask' },
+  { bonusId: 56, guiAccId: 1019, group: 'perks', key: 'rw_deerAntlers' },
+  { bonusId: 55, guiAccId: 1018, group: 'perks', key: 'rw_wolfTail' },
+  // Bonus weapons (Main Story)
+  { bonusId: 6, group: 'weapons', key: 'rw_chicagoSweeper' },
+  { bonusId: 7, group: 'weapons', key: 'rw_handcannon' },
+  { bonusId: 8, group: 'weapons', key: 'rw_primalKnife' },
+  // Key costumes & modes (Main Story)
+  { bonusId: 29, guiCostumeId: 112, group: 'costumes', key: 'rw_ashleyArmor' },
+  { bonusId: 19, guiCostumeId: 102, group: 'costumes', key: 'rw_leonPinstripe' },
+  { bonusId: 424, guiCostumeId: 300, group: 'costumes', key: 'rw_leonRpd' },
+  { bonusId: 0, group: 'costumes', key: 'rw_proMain' },
+  { bonusId: 1, group: 'costumes', key: 'rw_proSw' },
+  // Separate Ways rewards (Ada)
+  { bonusId: 358, group: 'sw', key: 'rw_swChicago' },
+  { bonusId: 359, group: 'sw', key: 'rw_swEliteKnife' },
+  { bonusId: 382, group: 'sw', key: 'rw_swCatSet' },
+  { bonusId: 381, group: 'sw', key: 'rw_swChickenHat' },
+  { bonusId: 380, group: 'sw', key: 'rw_swWolfSet' },
+  { bonusId: 383, group: 'sw', key: 'rw_swBearHat' },
+  { bonusId: 379, group: 'sw', key: 'rw_swCountessSet' },
+];
+
+function profileRewards(S) {
+  const gr = sec(S, 'GameRecordManager.SaveData');
+  const exArr = gr && F(S, gr, 'SaveRecordExShopList');
+  if (!exArr || !exArr.items) return null;
+  const gc = sec(S, 'GuiCostumeManager.SystemSaveData');
+  const exById = new Map();
+  for (const nid of exArr.items) {
+    const el = F(S, S.parsed.nodes[nid], 'ElementData');
+    if (!el) continue;
+    const bidN = F(S, el, '_BonusID');
+    if (!bidN) continue;
+    exById.set(Number(readValue(S.buf, bidN)), el);
+  }
+  const cosById = new Map(), accById = new Map();
+  if (gc) {
+    const cArr = F(S, gc, 'saveCostumeDatas');
+    if (cArr && cArr.items) for (const nid of cArr.items) {
+      const o = S.parsed.nodes[nid], idN = F(S, o, '_ID');
+      if (idN) cosById.set(Number(readValue(S.buf, idN)), o);
+    }
+    const aArr = F(S, gc, 'saveAccessoryDatas');
+    if (aArr && aArr.items) for (const nid of aArr.items) {
+      const o = S.parsed.nodes[nid], idN = F(S, o, '_ID');
+      if (idN) accById.set(Number(readValue(S.buf, idN)), o);
+    }
+  }
+  const items = [];
+  for (const def of PROFILE_REWARDS) {
+    const el = exById.get(def.bonusId);
+    if (!el) continue;
+    const uN = F(S, el, '_IsUnlock'), bN = F(S, el, '_IsBuy');
+    const unlocked = uN ? Number(readValue(S.buf, uN)) > 0 : false;
+    const bought = bN ? Number(readValue(S.buf, bN)) > 0 : false;
+    let guiUnlocked = null;
+    if (def.guiCostumeId && cosById.has(def.guiCostumeId)) {
+      const n = F(S, cosById.get(def.guiCostumeId), '_IsUnlock');
+      guiUnlocked = n ? Number(readValue(S.buf, n)) > 0 : false;
+    } else if (def.guiAccId && accById.has(def.guiAccId)) {
+      const n = F(S, accById.get(def.guiAccId), '_IsUnlock');
+      guiUnlocked = n ? Number(readValue(S.buf, n)) > 0 : false;
+    }
+    items.push({
+      bonusId: def.bonusId,
+      key: def.key,
+      group: def.group,
+      unlocked,
+      bought,
+      owned: def.group === 'costumes' && (def.bonusId === 0 || def.bonusId === 1) ? unlocked : (unlocked && bought && (guiUnlocked === null || guiUnlocked)),
+    });
+  }
+  return items.length ? { total: items.length, owned: items.filter((x) => x.owned).length, items } : null;
+}
+
+function setProfileReward(S, bonusId, mode) {
+  const bid = Number(bonusId);
+  const def = PROFILE_REWARDS.find((x) => x.bonusId === bid);
+  if (!def) throw new Error('Unknown profile reward ID: ' + bonusId);
+  const gr = sec(S, 'GameRecordManager.SaveData');
+  const exArr = gr && F(S, gr, 'SaveRecordExShopList');
+  if (!exArr || !exArr.items) throw new Error('Extra Content Shop data not found');
+  const gc = sec(S, 'GuiCostumeManager.SystemSaveData');
+  const setF = (o, k, v) => {
+    const n = o && F(S, o, k);
+    if (!n || !isEditable(n)) return false;
+    if (String(readValue(S.buf, n)) === String(v)) return false;
+    writeValue(S.buf, n, String(v));
+    return true;
+  };
+  let targetEl = null;
+  for (const nid of exArr.items) {
+    const el = F(S, S.parsed.nodes[nid], 'ElementData');
+    const bidN = el && F(S, el, '_BonusID');
+    if (bidN && Number(readValue(S.buf, bidN)) === bid) { targetEl = el; break; }
+  }
+  if (!targetEl) throw new Error('Reward entry not present in this profile');
+  let changed = 0;
+  const isModeOnly = bid === 0 || bid === 1;
+  if (mode === 'buy' || mode === 'unlock') {
+    if (setF(targetEl, '_IsUnlock', 1)) changed++;
+    if (mode === 'buy' && !isModeOnly && setF(targetEl, '_IsBuy', 1)) changed++;
+    if (changed) setF(targetEl, '_IsNewMark', 0);
+  } else if (mode === 'lock') {
+    if (setF(targetEl, '_IsUnlock', 0)) changed++;
+    if (setF(targetEl, '_IsBuy', 0)) changed++;
+    setF(targetEl, '_IsNewMark', 0);
+  } else {
+    throw new Error('Unknown reward action');
+  }
+  // Sync linked GuiCostumeManager entry so RE4 keeps the costume/accessory active immediately
+  if (gc && (def.guiCostumeId || def.guiAccId) && (mode === 'buy' || mode === 'lock')) {
+    const field = def.guiCostumeId ? 'saveCostumeDatas' : 'saveAccessoryDatas';
+    const wantId = def.guiCostumeId || def.guiAccId;
+    const arr = F(S, gc, field);
+    if (arr && arr.items) {
+      for (const nid of arr.items) {
+        const o = S.parsed.nodes[nid];
+        const idN = F(S, o, '_ID');
+        if (idN && Number(readValue(S.buf, idN)) === wantId) {
+          if (setF(o, '_IsUnlock', mode === 'buy' ? 1 : 0)) { setF(o, '_IsNewMark', 0); changed++; }
+          break;
+        }
+      }
+    }
+  }
+  return { ok: true, changed, profileRewards: profileRewards(S), profileUnlocks: profileUnlocks(S) };
+}
+
+// ---- 14. Pre-save diff descriptions for all new sections -------------------
 function describeExtraChanges(S, O) {
   const out = [];
   const hO = playerHealth(O), hN = playerHealth(S);
@@ -689,6 +1201,28 @@ function describeExtraChanges(S, O) {
         out.push({ icon: 'heal', text: `${n.name} health: ${o.hp}/${o.maxHp} → ${n.hp}/${n.maxHp}` });
       }
     }
+  }
+  const ptO = playthrough(O), ptN = playthrough(S);
+  if (ptO && ptN && ptO.playthrough !== ptN.playthrough) {
+    out.push({ icon: 'clock', text: `Playthrough mode: ${ptO.isNgPlus ? 'New Game+ (#' + ptO.playthrough + ')' : 'New Game (#1)'} → ${ptN.isNgPlus ? 'New Game+ (#' + ptN.playthrough + ')' : 'New Game (#1)'}` });
+  }
+  const chO = challengeRun(O), chN = challengeRun(S);
+  if (chO && chN) {
+    const fixed = [];
+    for (const n of chN.items) {
+      const o = chO.items.find((x) => x.key === n.key);
+      if (o && (o.violated !== n.violated || o.count !== n.count)) fixed.push(n.key);
+    }
+    if (fixed.length) out.push({ icon: 'shield', text: `Challenge Run tracker reset: ${fixed.join(', ')}` });
+  }
+  const rsO = runStats(O), rsN = runStats(S);
+  if (rsO && rsN) {
+    const parts = [];
+    if (rsO.deaths !== rsN.deaths) parts.push(`Deaths ${rsO.deaths}→${rsN.deaths}`);
+    if (rsO.damage !== rsN.damage) parts.push(`Damage ${rsO.damage}→${rsN.damage}`);
+    if (rsO.kills !== rsN.kills) parts.push(`Kills ${rsO.kills}→${rsN.kills}`);
+    if (rsO.hitSuccess !== rsN.hitSuccess || rsO.hitAttempt !== rsN.hitAttempt) parts.push(`Accuracy ${rsO.accuracy ?? '—'}%→${rsN.accuracy ?? '—'}%`);
+    if (parts.length) out.push({ icon: 'tools', text: 'Run stats: ' + parts.join(', ') });
   }
   const rO = gameRank(O), rN = gameRank(S);
   if (rO && rN && (rO.actionPoint !== rN.actionPoint || rO.itemPoint !== rN.itemPoint)) {
@@ -727,6 +1261,17 @@ function describeExtraChanges(S, O) {
       out.push({ icon: 'trophy', text: `Profile Shooting Gallery: ${pO.gallery.sRank} → ${pN.gallery.sRank} S-ranks` });
     }
   }
+  const mcO = mercenaries(O), mcN = mercenaries(S);
+  if (mcO && mcN) {
+    let diffCells = 0;
+    for (let i = 0; i < mcN.cells.length; i++) {
+      const a = mcO.cells[i], b = mcN.cells[i];
+      if (a.rank !== b.rank || a.score !== b.score || a.maxCombo !== b.maxCombo) diffCells++;
+    }
+    if (diffCells) {
+      out.push({ icon: 'trophy', text: `The Mercenaries: ${diffCells} score entries updated (${mcO.sPlusCount}→${mcN.sPlusCount} S+ / ${mcN.total})` });
+    }
+  }
   return out;
 }
 
@@ -739,6 +1284,12 @@ module.exports = {
   merchantUpgrades, unlockMerchantUpgrades,
   profileUnlocks, setProfileUnlocks,
   exportLoadout, importLoadout,
+  challengeRun, fixChallengeRun,
+  runStats, setRunStats,
+  mercenaries, setMercenaries,
+  playthrough, setPlaythrough,
+  profileRewards, setProfileReward,
   describeExtraChanges,
   SILVER_TOKEN_ID, GOLD_TOKEN_ID,
+  MERC_STAGES, MERC_CHARAS, MERC_RANK_LABELS,
 };

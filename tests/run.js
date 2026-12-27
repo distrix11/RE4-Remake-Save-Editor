@@ -386,6 +386,49 @@ async function online() {
       check('v1.3.0 Case Loadout export and round-trip import',
         !lex.error && lex.loadout && lex.loadout.format === 're4-loadout-v1' && !lim.error,
         lex.error || lim.error);
+      // v1.4.0 Challenge Run Tracker & Fixer + Run Stats Editor
+      if (oe.challengeRun) {
+        const cf = await api('challenge-fix', { name: main, key: 'all' });
+        const cfDiff = await api('diff', { name: main });
+        const cfUndo = await api('undo', { name: main });
+        check('v1.4.0 Challenge Run Tracker reset-all, diff and undo',
+          !cf.error && cf.challengeRun && cf.challengeRun.violated === 0 &&
+          (oe.challengeRun.violated === 0 || cfDiff.changes.some((c) => /Challenge Run/i.test(c.text))) &&
+          cfUndo.challengeRun.violated === oe.challengeRun.violated,
+          cf.error);
+      }
+      if (oe.runStats) {
+        const rs = await api('run-stats', { name: main, deaths: 0, damage: 0, accuracy: 100 });
+        const rsDiff = await api('diff', { name: main });
+        const rsUndo = await api('undo', { name: main });
+        check('v1.4.0 Run Stats editor (0 deaths, 0 damage, 100% acc), diff and undo',
+          !rs.error && rs.runStats.deaths === 0 && rs.runStats.damage === 0 && rs.runStats.accuracy === 100 &&
+          (rs.changed === 0 || rsDiff.changes.some((c) => /Run stats/i.test(c.text))) &&
+          rsUndo.runStats.deaths === oe.runStats.deaths && rsUndo.runStats.damage === oe.runStats.damage,
+          rs.error);
+      }
+      if (oe.playthrough) {
+        const wantNgPlus = !oe.playthrough.isNgPlus;
+        const pt = await api('playthrough', { name: main, ngPlus: wantNgPlus });
+        const ptDiff = await api('diff', { name: main });
+        const ptUndo = await api('undo', { name: main });
+        check('v1.4.0 Playthrough (NG <-> NG+) toggle, diff and undo',
+          !pt.error && pt.playthrough && pt.playthrough.isNgPlus === wantNgPlus &&
+          ptDiff.changes.some((c) => /Playthrough mode/i.test(c.text)) &&
+          ptUndo.playthrough.isNgPlus === oe.playthrough.isNgPlus,
+          pt.error);
+      }
+      if (slots.includes('data002Slot.bin')) {
+        const o2 = await api('open', { name: 'data002Slot.bin' });
+        if (o2.playthrough && o2.playthrough.isNgPlus) {
+          const p2 = await api('playthrough', { name: 'data002Slot.bin', ngPlus: false });
+          const sv2 = await api('save', { name: 'data002Slot.bin', target: 'game', force: true });
+          const re2 = await api('open', { name: 'data002Slot.bin' });
+          check('v1.4.0 data002Slot.bin (real NG+) converts to New Game (#1) and saves cleanly',
+            !p2.error && !sv2.error && !re2.error && re2.playthrough && re2.playthrough.isNgPlus === false && re2.playthrough.playthrough === 1,
+            p2.error || sv2.error || re2.error);
+        }
+      }
     }
     // Autosave (data000.bin) opens as a full editable slot
     if (fs.existsSync(path.join(dir, 'data000.bin'))) {
@@ -414,6 +457,11 @@ async function online() {
       if (osw.files) {
         const rsw = await api('files', { name: swSlot, action: 'unlock-all' });
         check('Separate Ways files & documents: unlock all', !rsw.error && rsw.files && rsw.files.unlocked === rsw.files.total, rsw.error);
+        await api('revert', { name: swSlot });
+      }
+      if (osw.challengeRun) {
+        const rswc = await api('challenge-fix', { name: swSlot, key: 'all' });
+        check('v1.4.0 Separate Ways Challenge Run reset-all', !rswc.error && rswc.challengeRun.mode === 'separateWays' && rswc.challengeRun.violated === 0, rswc.error);
         await api('revert', { name: swSlot });
       }
     }
@@ -449,6 +497,35 @@ async function online() {
           !pu4.error && pu4.profileUnlocks.challengesMain.locked === 0 &&
           puDiff.changes.some((c) => /Extra Content Shop/i.test(c.text)),
           pu1.error || pu2.error || pu3.error || pu4.error);
+      }
+      if (o.mercenaries) {
+        const m1 = await api('mercenaries', { name: 'data00-1.bin', action: 'all-s-plus' });
+        const m2 = await api('mercenaries', { name: 'data00-1.bin', action: 'set-cell', stage: 1, chara: 2, rank: 5, score: 1234567, maxCombo: 150 });
+        const mDiff = await api('diff', { name: 'data00-1.bin' });
+        const mUndo = await api('undo', { name: 'data00-1.bin' });
+        await api('revert', { name: 'data00-1.bin' });
+        const cell12 = m2.mercenaries.cells[1 * 8 + 2];
+        check('v1.4.0 data00-1.bin: Mercenaries all-S+ (RPD ready), single-cell edit, diff and undo',
+          !m1.error && m1.mercenaries.rpdReady === true && m1.mercenaries.handcannonReady === true &&
+          !m2.error && cell12.rank === 5 && cell12.score === 1234567 && cell12.maxCombo === 150 &&
+          mDiff.changes.some((c) => /Mercenaries/i.test(c.text)) &&
+          mUndo.mercenaries.cells[1 * 8 + 2].score !== 1234567,
+          m1.error || m2.error);
+      }
+      if (o.profileRewards) {
+        const rw1 = await api('profile-reward', { name: 'data00-1.bin', bonusId: 57, mode: 'buy' }); // Cat Ears
+        const rw2 = await api('profile-reward', { name: 'data00-1.bin', bonusId: 29, mode: 'buy' }); // Ashley Armor
+        const catAfter = rw2.profileRewards.items.find((x) => x.bonusId === 57);
+        const armAfter = rw2.profileRewards.items.find((x) => x.bonusId === 29);
+        const rwLock = await api('profile-reward', { name: 'data00-1.bin', bonusId: 57, mode: 'lock' });
+        const catLocked = rwLock.profileRewards.items.find((x) => x.bonusId === 57);
+        await api('revert', { name: 'data00-1.bin' });
+        check('v1.4.0 data00-1.bin: Selective profile reward unlock & lock (Cat Ears + Ashley Armor)',
+          !rw1.error && !rw2.error && !rwLock.error &&
+          catAfter && catAfter.owned === true &&
+          armAfter && armAfter.owned === true &&
+          catLocked && catLocked.owned === false && catLocked.unlocked === false,
+          rw1.error || rw2.error || rwLock.error);
       }
       if (o.tutorials) {
         const hadLocked = o.tutorials.locked > 0 || o.tutorials.dirtyUnused > 0;

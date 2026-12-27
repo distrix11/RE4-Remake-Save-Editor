@@ -63,8 +63,92 @@ function fileDocLabel(id, cat) {
   return '';
 }
 
-// ---- Overview Extras: Health, DA Rank, Clockwork Castellans, Merchant Lv.5 -
+// ---- Overview Extras: Health, Challenge Runs, Run Stats, DA Rank, Castellans, Merchant Lv.5
 function renderOverviewExtras(root) {
+  // 0. Challenge Run Tracker & Fixer + Run Stats Editor
+  if (data.challengeRun) {
+    const cr = data.challengeRun;
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = '<h3>' + ic('shield') + esc(t('challengeRunTitle')) + '</h3>';
+    const topBar = document.createElement('div'); topBar.className = 'toolbar'; topBar.style.margin = '0 0 10px';
+    const badge = document.createElement('span');
+    badge.className = 'tag ' + (cr.violated === 0 ? 'st-done' : 'st-part');
+    badge.innerHTML = ic(cr.violated === 0 ? 'check' : 'warn') + esc(cr.intact + ' / ' + cr.total);
+    topBar.append(badge);
+    if (cr.violated > 0) {
+      const bAll = document.createElement('button'); bAll.className = 'sm pri';
+      bAll.innerHTML = ic('restore') + esc(t('challengeFixAllBtn', { n: cr.violated }));
+      bAll.onclick = () => fixChallengeDo('all');
+      topBar.append(bAll);
+    } else {
+      topBar.insertAdjacentHTML('beforeend', '<span class="dim" style="font-size:12px">' + esc(t('challengeAllIntact')) + '</span>');
+    }
+    card.append(topBar);
+
+    for (const ch of cr.items) {
+      const row = document.createElement('div'); row.className = 'chal-card-row';
+      const statusTag = ch.violated
+        ? '<span class="tag" style="color:#f0a79b;border-color:rgba(217,72,59,.55)">' + ic('warn') + esc(t('challengeViolated', { n: ch.count })) + '</span>'
+        : '<span class="tag st-done">' + ic('check') + esc(t('challengeIntact')) + '</span>';
+      row.innerHTML = '<div style="min-width:0;flex:1"><div><b>' + esc(t('chal_' + ch.key)) + '</b> ' + statusTag + '</div>' +
+        '<div class="dim" style="font-size:12px;margin-top:2px">' + esc(t('chal_' + ch.key + '_desc')) + '</div></div>';
+      const b = document.createElement('button'); b.className = 'sm' + (ch.violated ? '' : ' ghost');
+      b.textContent = t('challengeFixBtn');
+      b.disabled = !ch.violated;
+      b.onclick = () => fixChallengeDo(ch.key);
+      row.append(b);
+      card.append(row);
+    }
+    card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('challengeNote')) + '</p>');
+    root.append(card);
+  }
+
+  if (data.runStats) {
+    const rs = data.runStats;
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = '<h3>' + ic('tools') + esc(t('runStatsEditTitle')) + '</h3>';
+    const row = document.createElement('div'); row.className = 'splus-edit'; row.style.gap = '10px';
+    const mkIn = (lbl, val, min, max) => {
+      const wrap = document.createElement('label'); wrap.style.cssText = 'display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)';
+      wrap.append(document.createTextNode(lbl));
+      const inp = document.createElement('input'); inp.type = 'number'; inp.min = String(min); inp.max = String(max);
+      inp.value = val !== null && val !== undefined ? String(val) : '';
+      wrap.append(inp);
+      return { wrap, inp };
+    };
+    const dIn = mkIn(t('deaths'), rs.deaths, 0, 99999);
+    const dmgIn = mkIn(t('damageTaken'), rs.damage, 0, 999999);
+    const kIn = mkIn(t('kills'), rs.kills, 0, 999999);
+    const aIn = mkIn(t('accuracy') + ' %', rs.accuracy !== null ? rs.accuracy : '', 0, 100);
+    const sendStats = async (payload) => {
+      try {
+        const r = await api('run-stats', { name: cur, ...payload });
+        applyFresh(r); setButtons(); render();
+        if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+        toast(t('toastRunStatsUpdated'), r.changed ? 'ok' : '');
+      } catch (e) { toast(e.message, 'err'); }
+    };
+    const bApply = document.createElement('button'); bApply.className = 'sm pri'; bApply.textContent = t('applyBtn');
+    bApply.onclick = () => sendStats({
+      deaths: dIn.inp.value,
+      damage: dmgIn.inp.value,
+      kills: kIn.inp.value,
+      accuracy: aIn.inp.value !== '' ? aIn.inp.value : undefined,
+    });
+    row.append(dIn.wrap, dmgIn.wrap, kIn.wrap, aIn.wrap, bApply);
+    const quick = document.createElement('div'); quick.className = 'quick';
+    const bZD = document.createElement('button'); bZD.className = 'sm'; bZD.textContent = t('runStatsZeroDeaths'); bZD.disabled = rs.deaths === 0;
+    bZD.onclick = () => sendStats({ deaths: 0 });
+    const bZDm = document.createElement('button'); bZDm.className = 'sm'; bZDm.textContent = t('runStatsZeroDamage'); bZDm.disabled = rs.damage === 0;
+    bZDm.onclick = () => sendStats({ damage: 0 });
+    const bAcc = document.createElement('button'); bAcc.className = 'sm'; bAcc.textContent = t('runStats100Acc'); bAcc.disabled = rs.accuracy === 100;
+    bAcc.onclick = () => sendStats({ accuracy: 100 });
+    quick.append(bZD, bZDm, bAcc);
+    card.append(row, quick);
+    card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('runStatsNote')) + '</p>');
+    root.append(card);
+  }
+
   // 1. Player Health (HP / Max HP)
   if (data.health && data.health.length) {
     const card = document.createElement('div'); card.className = 'card';
@@ -213,6 +297,15 @@ async function castellanDo(action, bit) {
     applyFresh(r); setButtons(); render();
     if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
     toast(t('toastCastellansUpdated', { done: r.destroyed, total: r.total }), r.changed ? 'ok' : '');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function fixChallengeDo(key) {
+  try {
+    const r = await api('challenge-fix', { name: cur, key });
+    applyFresh(r); setButtons(); render();
+    if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+    toast(t('toastChallengeFixed', { n: r.changed }), r.changed ? 'ok' : '');
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -405,6 +498,91 @@ function renderProfileUnlocks(root) {
   card.append(tbl);
   card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('profileUnlockerNote')) + '</p>');
   root.append(card);
+  renderProfileRewards(root);
+}
+
+function renderProfileRewards(root) {
+  const pr = data.profileRewards;
+  if (!pr || !pr.items || !pr.items.length) return;
+  const card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = '<h3>' + ic('gem') + esc(t('rewardsTitle')) + ' <span class="tag ' + (pr.owned === pr.total ? 'st-done' : '') + '" style="margin-left:8px">' + pr.owned + ' / ' + pr.total + '</span></h3>';
+  const fbar = document.createElement('div'); fbar.className = 'toolbar'; fbar.style.margin = '0 0 10px';
+  const chips = document.createElement('div'); chips.className = 'chips';
+  const groups = [
+    ['all', t('rewardsFilterAll')],
+    ['perks', t('rewardsFilterPerks')],
+    ['weapons', t('rewardsFilterWeapons')],
+    ['costumes', t('rewardsFilterCostumes')],
+    ['sw', t('rewardsFilterSw')],
+  ];
+  const activeGrp = ui.rewardGrp || 'all';
+  const qIn = document.createElement('input');
+  qIn.placeholder = t('rewardsSearchPh');
+  qIn.value = ui.rewardQ || '';
+  qIn.style.maxWidth = '280px';
+  const holder = document.createElement('div');
+
+  const draw = () => {
+    const grp = ui.rewardGrp || 'all';
+    const ql = (ui.rewardQ || '').trim().toLowerCase();
+    const rows = pr.items.filter((it) => {
+      if (grp !== 'all' && it.group !== grp) return false;
+      if (!ql) return true;
+      const nm = t(it.key).toLowerCase(), ds = t(it.key + '_desc').toLowerCase();
+      return nm.includes(ql) || ds.includes(ql) || String(it.bonusId).includes(ql);
+    });
+    holder.innerHTML = '';
+    if (!rows.length) { holder.innerHTML = '<div class="empty" style="padding:20px">' + esc(t('nothingFound')) + '</div>'; return; }
+    const tbl = document.createElement('table');
+    for (const it of rows) {
+      const tr = document.createElement('tr');
+      const isMode = it.bonusId === 0 || it.bonusId === 1;
+      const stCls = it.owned ? 'st-done' : (it.unlocked ? 'st-part' : '');
+      const stTxt = it.owned ? t('rewardsOwned') : (it.unlocked ? t('rewardsForSale') : t('rewardsLocked'));
+      tr.innerHTML = '<td><div><b>' + esc(t(it.key)) + '</b></div><div class="dim" style="font-size:12px">' + esc(t(it.key + '_desc')) + '</div></td>' +
+        '<td style="width:120px"><span class="tag ' + stCls + '">' + ic(it.owned ? 'check' : 'circle') + esc(stTxt) + '</span></td>';
+      const td = document.createElement('td'); td.className = 'acts'; td.style.width = '160px';
+      if (!it.owned) {
+        const b = document.createElement('button'); b.className = 'sm pri'; b.textContent = isMode ? t('rewardsBtnUnlock') : t('rewardsBtnBuy');
+        b.onclick = () => profileRewardDo(it, 'buy');
+        td.append(b);
+      } else {
+        const b = document.createElement('button'); b.className = 'sm ghost'; b.textContent = t('rewardsBtnLock');
+        b.onclick = () => profileRewardDo(it, 'lock');
+        td.append(b);
+      }
+      tr.append(td);
+      tbl.append(tr);
+    }
+    holder.append(tbl);
+  };
+
+  for (const [k, lbl] of groups) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (activeGrp === k ? ' on' : '');
+    b.textContent = lbl;
+    b.onclick = () => {
+      ui.rewardGrp = k;
+      chips.querySelectorAll('.chip').forEach((el, idx) => el.classList.toggle('on', groups[idx][0] === k));
+      draw();
+    };
+    chips.append(b);
+  }
+  qIn.oninput = () => { ui.rewardQ = qIn.value; draw(); };
+  fbar.append(chips, qIn);
+  card.append(fbar, holder);
+  card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('rewardsNote')) + '</p>');
+  draw();
+  root.append(card);
+}
+
+async function profileRewardDo(it, mode) {
+  try {
+    const r = await api('profile-reward', { name: cur, bonusId: it.bonusId, mode });
+    applyFresh(r); setButtons(); render();
+    if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+    toast(t('toastRewardUpdated', { name: t(it.key) }), r.changed ? 'ok' : '');
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 async function profileUnlockDo(kind, action) {
@@ -528,4 +706,327 @@ function openResignModal() {
 document.addEventListener('DOMContentLoaded', () => {
   const br = document.getElementById('bResign');
   if (br) br.onclick = () => { const mm = document.getElementById('moreMenu'); if (mm) mm.classList.remove('on'); openResignModal(); };
+  const bc = document.getElementById('bCmd');
+  if (bc) bc.onclick = () => openCommandPalette();
+});
+
+// ---- The Mercenaries Tab (data00-1.bin) ------------------------------------
+function renderMercenariesTab(root) {
+  const mc = data.mercenaries;
+  if (!mc) { root.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>'; return; }
+
+  const card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = '<h3>' + ic('trophy') + esc(t('mercTitle')) + '</h3>' +
+    '<div class="metrics" style="margin-bottom:12px">' +
+      '<div class="metric"><b>' + mc.cleared + ' / ' + mc.total + '</b><span>' + esc(t('mercCleared')) + '</span></div>' +
+      '<div class="metric"><b>' + mc.sPlusCount + ' / ' + mc.total + '</b><span>' + esc(t('mercSPlus')) + '</span></div>' +
+      '<div class="metric"><b style="color:' + (mc.handcannonReady ? 'var(--ok)' : 'var(--dim)') + '">' + esc(mc.handcannonReady ? t('mercReady') : t('mercNotYet')) + '</b><span>' + esc(t('mercHandcannon')) + '</span></div>' +
+      '<div class="metric"><b style="color:' + (mc.rpdReady ? 'var(--ok)' : 'var(--dim)') + '">' + esc(mc.rpdReady ? t('mercReady') : t('mercNotYet')) + '</b><span>' + esc(t('mercRpd')) + '</span></div>' +
+    '</div>';
+
+  const bar = document.createElement('div'); bar.className = 'toolbar'; bar.style.margin = '0 0 12px';
+  const mkBtn = (label, action, cls, disabled) => {
+    const b = document.createElement('button'); b.className = cls || ''; b.innerHTML = ic('star') + esc(label); b.disabled = !!disabled;
+    b.onclick = () => mercenariesDo({ action });
+    return b;
+  };
+  bar.append(
+    mkBtn(t('mercBtnAllSPlus'), 'all-s-plus', 'pri', mc.rpdReady),
+    mkBtn(t('mercBtnAllSPlusPlus'), 'all-s-plus-plus', '', mc.sPlusPlusCount === mc.total),
+    mkBtn(t('mercBtnHandcannon'), 'unlock-handcannon', '', mc.handcannonReady),
+  );
+  const bReset = document.createElement('button'); bReset.className = 'ghost'; bReset.innerHTML = ic('restore') + esc(t('resetAllFiles'));
+  bReset.disabled = mc.cleared === 0;
+  bReset.onclick = async () => {
+    if (await sure(t('mercTitle'), t('resetAllFiles') + '?', t('resetBtn'), { danger: true })) mercenariesDo({ action: 'reset-all' });
+  };
+  bar.append(bReset);
+  card.append(bar);
+
+  const wrap = document.createElement('div'); wrap.className = 'merc-wrap';
+  const tbl = document.createElement('table'); tbl.className = 'merc-tbl';
+  const head = document.createElement('tr');
+  head.innerHTML = '<th>' + esc(t('mercColStage')) + '</th>' + mc.characters.map((c) => '<th>' + esc(t('mercChara_' + c.key)) + '</th>').join('');
+  tbl.append(head);
+
+  for (const st of mc.stages) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('td'); th.innerHTML = '<b>' + esc(t('mercStage_' + st.key)) + '</b>';
+    tr.append(th);
+    for (const ch of mc.characters) {
+      const cell = mc.cells[st.id * mc.characters.length + ch.id];
+      const td = document.createElement('td');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'merc-cell' + (cell.rank >= 3 ? ' r' + cell.rank : '');
+      const scText = cell.cleared ? (cell.score >= 1000000 ? (cell.score / 1e6).toFixed(2) + 'M' : Math.round(cell.score / 1000) + 'k') : '—';
+      btn.innerHTML = '<b>' + esc(cell.rankLabel) + '</b><small>' + esc(scText) + '</small>';
+      btn.title = t('mercStage_' + st.key) + ' · ' + t('mercChara_' + ch.key) + (cell.cleared ? ' · ' + fmt(cell.score) + ' (' + cell.maxCombo + ' combo)' : '');
+      btn.onclick = () => openMercCellModal(st, ch, cell);
+      td.append(btn);
+      tr.append(td);
+    }
+    tbl.append(tr);
+  }
+  wrap.append(tbl);
+  card.append(wrap);
+  card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('mercNote')) + '</p>');
+  root.append(card);
+}
+
+async function mercenariesDo(payload) {
+  try {
+    const r = await api('mercenaries', { name: cur, ...payload });
+    applyFresh(r); setButtons(); render();
+    if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+    toast(r.changed ? t('toastMercUpdated', { n: r.changed }) : t('toastMercNoChange'), r.changed ? 'ok' : '');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+function openMercCellModal(st, ch, cell) {
+  const m = document.createElement('div'); m.className = 'modal on';
+  const d = document.createElement('div'); d.className = 'dlg'; d.style.width = 'min(440px,100%)';
+  const ranks = [[-1, '—'], [0, 'C'], [1, 'B'], [2, 'A'], [3, 'S'], [4, 'S+'], [5, 'S++']];
+  const presets = { 0: [25000, 15], 1: [60000, 25], 2: [120000, 40], 3: [250000, 60], 4: [550000, 110], 5: [1050000, 150] };
+  d.innerHTML =
+    '<header><h3 style="margin:0">' + ic('trophy') + esc(t('mercCellEditTitle', { stage: t('mercStage_' + st.key), chara: t('mercChara_' + ch.key) })) + '</h3><span class="sp"></span><button class="sm ghost icon" id="mcClose">' + ic('close') + '</button></header>' +
+    '<div class="body">' +
+      '<label class="f"><span>' + esc(t('mercRankLabel')) + '</span><select id="mcRank">' + ranks.map(([v, l]) => '<option value="' + v + '"' + (cell.rank === v ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>' +
+      '<div class="grid" style="margin-top:10px">' +
+        '<label class="f"><span>' + esc(t('mercScoreLabel')) + '</span><input class="mono" type="number" id="mcScore" min="0" max="9999999" value="' + (cell.cleared ? cell.score : 0) + '"></label>' +
+        '<label class="f"><span>' + esc(t('mercComboLabel')) + '</span><input class="mono" type="number" id="mcCombo" min="0" max="150" value="' + (cell.cleared ? cell.maxCombo : 0) + '"></label>' +
+      '</div>' +
+    '</div>' +
+    '<footer><span class="sp"></span><button id="mcCancel">' + esc(t('cancel')) + '</button><button class="pri" id="mcSave">' + esc(t('applyBtn')) + '</button></footer>';
+  m.append(d); document.body.append(m);
+  const close = () => { document.removeEventListener('keydown', onKey, true); m.remove(); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  const rkSel = d.querySelector('#mcRank'), scIn = d.querySelector('#mcScore'), cbIn = d.querySelector('#mcCombo');
+  rkSel.onchange = () => {
+    const r = Number(rkSel.value);
+    if (r < 0) { scIn.value = '0'; cbIn.value = '0'; }
+    else if (presets[r]) { scIn.value = String(presets[r][0]); cbIn.value = String(presets[r][1]); }
+  };
+  d.querySelector('#mcClose').onclick = close;
+  d.querySelector('#mcCancel').onclick = close;
+  m.onclick = (e) => { if (e.target === m) close(); };
+  d.querySelector('#mcSave').onclick = async () => {
+    const rank = Number(rkSel.value);
+    close();
+    await mercenariesDo({ action: 'set-cell', stage: st.id, chara: ch.id, rank, score: rank < 0 ? 0 : scIn.value, maxCombo: rank < 0 ? 0 : cbIn.value });
+  };
+}
+
+// ---- Custom Slot Notes (localStorage) --------------------------------------
+const SLOT_NOTES_KEY = 'RE4_slot_notes';
+function loadSlotNotes() {
+  try { return JSON.parse(localStorage.getItem(SLOT_NOTES_KEY) || '{}') || {}; } catch { return {}; }
+}
+function getSlotNote(name) {
+  return loadSlotNotes()[name] || '';
+}
+async function editSlotNote(name) {
+  const notes = loadSlotNotes();
+  const prev = notes[name] || '';
+  const val = await askPrompt({
+    title: t('slotNoteTitle'),
+    text: t('slotNotePrompt', { name: slotTitle(name) }),
+    value: prev,
+    ok: t('renameSave'),
+  });
+  if (val === null) return;
+  const trimmed = val.trim().slice(0, 60);
+  if (trimmed) notes[name] = trimmed; else delete notes[name];
+  try { localStorage.setItem(SLOT_NOTES_KEY, JSON.stringify(notes)); } catch { /* ignore */ }
+  toast(trimmed ? t('toastSlotNoteSaved') : t('toastSlotNoteCleared'), 'ok');
+  // Refresh dropdown label, start screen, or open overview
+  const opt = [...$('#slot').options].find((o) => o.value === name);
+  if (opt && cfg && cfg.files) {
+    const f = cfg.files.find((x) => x.name === name);
+    if (f) opt.textContent = optLabel(f);
+  }
+  if (!cur) showStart(); else render();
+}
+
+// ---- Command Palette (Ctrl+K) ----------------------------------------------
+function buildPaletteCommands() {
+  const list = [];
+  const add = (group, icon, label, sub, keywords, run) => list.push({ group, icon, label, sub: sub || '', keywords: (label + ' ' + (sub || '') + ' ' + (keywords || '')).toLowerCase(), run });
+
+  // 1. Tabs & Navigation
+  if (cur) add(t('cmdGrpTabs'), 'home', t('allSlotsTitle'), '', 'home start slots', () => goHome());
+  if (data && data.isSlot) {
+    add(t('cmdGrpTabs'), 'coin', t('tabOverview'), '', 'money ptas spinel health challenges stats s+', () => { tab = 'money'; render(); });
+    add(t('cmdGrpTabs'), 'case', t('tabInventory'), 'List', 'inventory weapons items ammo', () => { tab = 'inv'; ui.view = 'list'; render(); });
+    add(t('cmdGrpTabs'), 'grid', t('tabInventory') + ' (3D Case)', '', 'case 3d grid attache', () => { tab = 'inv'; ui.inv = 0; ui.view = '3d'; render(); });
+    if (data.quests && data.quests.length) add(t('cmdGrpTabs'), 'quest', t('tabQuests'), '', 'merchant requests', () => { tab = 'quests'; render(); });
+    if (data.treasures) add(t('cmdGrpTabs'), 'treasure', t('tabTreasures'), '', 'treasures gems', () => { tab = 'treasures'; render(); });
+    if (data.files) add(t('cmdGrpTabs'), 'file', t('tabFiles'), '', 'files documents radio notes', () => { tab = 'files'; render(); });
+    if (data.charms || data.gallery) add(t('cmdGrpTabs'), 'charm', t('tabExtras'), '', 'charms shooting gallery tokens', () => { tab = 'extras'; render(); });
+    add(t('cmdGrpTabs'), 'trophy', t('tabAchievements'), '', 'achievements steam', () => { tab = 'achievements'; render(); });
+    add(t('cmdGrpTabs'), 'tools', t('tabAdvanced'), '', 'tree raw fields', () => { tab = 'tree'; render(); });
+  } else if (data && !data.isSlot) {
+    if (data.profile) add(t('cmdGrpTabs'), 'star', t('tabProfile'), '', 'cp exshop costumes accessories', () => { tab = 'profile'; render(); });
+    if (data.mercenaries) add(t('cmdGrpTabs'), 'trophy', t('tabMercenaries'), '', 'mercenaries ranks scores handcannon rpd', () => { tab = 'mercenaries'; render(); });
+    if (data.tutorials) add(t('cmdGrpTabs'), 'book', t('tabTutorials'), '', 'tutorials lessons', () => { tab = 'tutorials'; render(); });
+    add(t('cmdGrpTabs'), 'tools', t('tabFileData'), '', 'tree raw', () => { tab = 'tree'; render(); });
+  }
+
+  // 2. Quick Actions
+  if (data && cur) {
+    if (data.dirty) add(t('cmdGrpActions'), 'save', t('saveToGame'), 'Ctrl+S', 'write save', () => confirmSave('game'));
+    if (data.undo) add(t('cmdGrpActions'), 'undo', t('undo'), 'Ctrl+Z', 'undo back', () => undo());
+    if (data.redo) add(t('cmdGrpActions'), 'redo', t('redo'), 'Ctrl+Y', 'redo forward', () => redo());
+    if (data.isSlot) {
+      if (data.health && data.health.length) {
+        const p0 = data.health[0];
+        add(t('cmdGrpActions'), 'heal', t('healthFullHeal') + ' (' + p0.name + ')', p0.hp + '/' + p0.maxHp, 'heal hp health', async () => {
+          const r = await api('health', { name: cur, index: p0.index, action: 'heal' });
+          applyFresh(r); setButtons(); render(); toast(t('toastHealthUpdated', { name: p0.name, hp: r.hp, maxHp: r.maxHp }), 'ok');
+        });
+        add(t('cmdGrpActions'), 'heal', t('healthMaxCap', { cap: p0.cap }) + ' (' + p0.name + ')', '', 'max hp health', async () => {
+          const r = await api('health', { name: cur, index: p0.index, action: 'max' });
+          applyFresh(r); setButtons(); render(); toast(t('toastHealthUpdated', { name: p0.name, hp: r.hp, maxHp: r.maxHp }), 'ok');
+        });
+      }
+      if (data.challengeRun && data.challengeRun.violated > 0) {
+        add(t('cmdGrpActions'), 'shield', t('challengeFixAllBtn', { n: data.challengeRun.violated }), '', 'frugalist minimalist silent stranger challenge fix', () => fixChallengeDo('all'));
+      }
+      if (data.playthrough && data.playthrough.isNgPlus) {
+        add(t('cmdGrpActions'), 'clock', t('ptToNgBtn'), '', 'ng+ new game s+ playthrough convert', async () => {
+          const r = await api('playthrough', { name: cur, ngPlus: false });
+          applyFresh(r); setButtons(); render(); toast(t('toastPtToNg'), r.changed ? 'ok' : '');
+        });
+      }
+      if (data.runStats && data.runStats.deaths > 0) {
+        add(t('cmdGrpActions'), 'tools', t('runStatsZeroDeaths'), '', 'deaths zero reset', async () => {
+          const r = await api('run-stats', { name: cur, deaths: 0 }); applyFresh(r); setButtons(); render(); toast(t('toastRunStatsUpdated'), 'ok');
+        });
+      }
+      if (data.charms && data.charms.missingNonDlc > 0) {
+        add(t('cmdGrpActions'), 'charm', t('addAllCharmsBtn', { n: data.charms.missingNonDlc }), '', 'charms add all', async () => {
+          const r = await api('charms-add-all', { name: cur }); applyFresh(r); setButtons(); render(); toast(t('toastCharmsAdded', { n: r.added }), 'ok');
+        });
+      }
+      if (data.gallery && (data.gallery.sRanks < data.gallery.total || data.gallery.allMedals < data.gallery.total)) {
+        add(t('cmdGrpActions'), 'trophy', t('gallerySRankAll'), '', 'shooting gallery s rank skulls', () => galleryDo('s-rank-all'));
+      }
+      add(t('cmdGrpActions'), 'export', t('loadoutExportBtn'), '', 'export json build loadout', () => exportCaseLoadout());
+      add(t('cmdGrpActions'), 'file', t('loadoutImportBtn'), '', 'import json build loadout', () => importCaseLoadout());
+      add(t('cmdGrpActions'), 'edit', t('slotNoteTitle'), getSlotNote(cur) || t('slotNoteAdd'), 'note label rename slot', () => editSlotNote(cur));
+    }
+    if (!data.isSlot && data.mercenaries && !data.mercenaries.rpdReady) {
+      add(t('cmdGrpActions'), 'trophy', t('mercBtnAllSPlus'), '', 'mercenaries rpd leon s+', () => mercenariesDo({ action: 'all-s-plus' }));
+    }
+    add(t('cmdGrpActions'), 'star', t('saveCheckpoint'), '', 'checkpoint snapshot backup', () => { const b = $('#bCheckpoint'); if (b) b.click(); });
+  }
+  add(t('cmdGrpActions'), 'key', t('resignBtn'), '', 'resign steamid transfer', () => openResignModal());
+  add(t('cmdGrpActions'), 'restore', t('manageBackups'), '', 'backups restore', () => openBackups());
+  add(t('cmdGrpActions'), 'tools', t('settingsHeader'), '', 'settings folder theme language', () => openSettings());
+
+  // 3. Save Slots
+  if (cfg && cfg.files) {
+    for (const f of cfg.files) {
+      const note = getSlotNote(f.name);
+      const sub = [note, f.name].filter(Boolean).join(' · ');
+      add(t('cmdGrpSlots'), f.name === 'data00-1.bin' ? 'star' : 'case', slotTitle(f.name), sub, 'slot open ' + f.name + ' ' + note, () => switchFile(f.name));
+    }
+  }
+
+  // 4. Items & Weapons in current slot
+  if (data && data.isSlot && data.inventories) {
+    const seen = new Set();
+    for (const inv of data.inventories) {
+      for (const it of (inv.items || [])) {
+        const nm = itemName(it) || ('Item #' + it.itemId.value);
+        const key = inv.index + ':' + nm;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        add(t('cmdGrpItems'), it.cat || 'box', nm, INV_TITLES[inv.index] || '', 'item weapon ' + it.itemId.value, () => {
+          tab = 'inv'; ui.inv = inv.index; ui.view = 'list'; ui.cat = 'all'; ui.q = nm; render();
+        });
+      }
+    }
+  }
+
+  // 5. Themes & Language
+  if (typeof window.setAppTheme === 'function') {
+    for (const [id, key] of [['re4', 'themeRe4'], ['merchant', 'themeMerchant'], ['winter', 'themeWinter'], ['herb', 'themeHerb']]) {
+      add(t('cmdGrpThemes'), 'star', t('theme') + ': ' + t(key), '', 'theme ' + id, () => { window.setAppTheme(id); toast(t(key), 'ok'); });
+    }
+  }
+  if (typeof I18N !== 'undefined') {
+    add(t('cmdGrpThemes'), 'file', t('language') + ': English', '', 'lang en english', () => I18N.setMode('en'));
+    add(t('cmdGrpThemes'), 'file', t('language') + ': Русский', '', 'lang ru russian русский', () => I18N.setMode('ru'));
+  }
+  return list;
+}
+
+function openCommandPalette() {
+  if (document.getElementById('cmdModal')) return;
+  const cmds = buildPaletteCommands();
+  const m = document.createElement('div'); m.className = 'modal on'; m.id = 'cmdModal';
+  const d = document.createElement('div'); d.className = 'dlg cmd-dlg';
+  d.innerHTML =
+    '<div class="cmd-bar">' + ic('search') + '<input id="cmdQ" autocomplete="off" placeholder="' + esc(t('cmdPlaceholder')) + '"><button class="sm ghost icon" id="cmdClose">' + ic('close') + '</button></div>' +
+    '<div class="cmd-list" id="cmdList"></div>' +
+    '<footer><span class="dim" style="font-size:12px">' + esc(t('cmdHint')) + '</span></footer>';
+  m.append(d); document.body.append(m);
+
+  const inp = d.querySelector('#cmdQ'), listEl = d.querySelector('#cmdList');
+  let filtered = cmds, selIdx = 0;
+
+  const close = () => { document.removeEventListener('keydown', onKey, true); m.remove(); };
+  const runSel = () => {
+    const item = filtered[selIdx];
+    if (!item) return;
+    close();
+    try { item.run(); } catch (e) { toast(e.message, 'err'); }
+  };
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase();
+    const parts = q ? q.split(/\s+/) : [];
+    filtered = parts.length ? cmds.filter((c) => parts.every((p) => c.keywords.includes(p))) : cmds;
+    if (selIdx >= filtered.length) selIdx = Math.max(0, filtered.length - 1);
+    listEl.innerHTML = '';
+    if (!filtered.length) { listEl.innerHTML = '<div class="empty" style="padding:26px">' + esc(t('cmdEmpty')) + '</div>'; return; }
+    let lastGrp = null;
+    const shown = filtered.slice(0, 60);
+    shown.forEach((c, idx) => {
+      if (c.group !== lastGrp) {
+        lastGrp = c.group;
+        const g = document.createElement('div'); g.className = 'cmd-grp'; g.textContent = c.group;
+        listEl.append(g);
+      }
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'cmd-item' + (idx === selIdx ? ' on' : '');
+      b.innerHTML = ic(c.icon) + '<span class="cm-main">' + esc(c.label) + '</span>' + (c.sub ? '<span class="cm-sub">' + esc(c.sub) + '</span>' : '');
+      b.onmouseenter = () => { selIdx = idx; listEl.querySelectorAll('.cmd-item').forEach((el, j) => el.classList.toggle('on', j === selIdx)); };
+      b.onclick = () => { selIdx = idx; runSel(); };
+      listEl.append(b);
+    });
+    const active = listEl.querySelector('.cmd-item.on');
+    if (active) active.scrollIntoView({ block: 'nearest' });
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); if (filtered.length) { selIdx = (selIdx + 1) % Math.min(filtered.length, 60); draw(); } }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (filtered.length) { selIdx = (selIdx - 1 + Math.min(filtered.length, 60)) % Math.min(filtered.length, 60); draw(); } }
+    else if (e.key === 'Enter') { e.preventDefault(); runSel(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  inp.oninput = () => { selIdx = 0; draw(); };
+  d.querySelector('#cmdClose').onclick = close;
+  m.onclick = (e) => { if (e.target === m) close(); };
+  draw();
+  inp.focus();
+}
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyK') {
+    e.preventDefault();
+    if (document.getElementById('cmdModal')) document.getElementById('cmdModal').remove();
+    else if (!dialogOpen()) openCommandPalette();
+  }
 });
