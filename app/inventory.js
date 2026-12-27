@@ -1165,15 +1165,34 @@ function repairKnives(S) {
   }
   return { changed, unknown };
 }
-// every weapon of the case to the maximum level of every normal upgrade (the exclusive upgrades are left as they are)
-function upgradeAllWeapons(S) {
-  const m = model(S)[0]; let changed = 0;
-  for (const it of m ? m.items : []) {
-    if (it.cls !== 'WeaponItem' || !it.upg) continue;
-    if (it.upg.filter((u) => u.key !== 'excl').every((u) => Number(u.level.value) >= MAX_UPG)) continue;
-    setAllUpgrades(S, 0, it.idx, MAX_UPG); changed++;
-  }
-  return { changed };
+// every weapon of the case (and optionally storage) to the maximum level of every normal upgrade; when opts.exclusive is true, also enables Exclusive Upgrade
+function upgradeAllWeapons(S, opts = {}) {
+  const exclusive = !!(opts && opts.exclusive);
+  const includeStorage = !!(opts && opts.includeStorage);
+  let changed = 0, caseChanged = 0, storageChanged = 0, exclChanged = 0;
+
+  const processList = (items, invIdx, isStorage) => {
+    for (const it of items || []) {
+      if (it.cls !== 'WeaponItem' || !it.upg) continue;
+      let did = false;
+      const normalUpgs = it.upg.filter((u) => u.key !== 'excl');
+      if (normalUpgs.length && !normalUpgs.every((u) => Number(u.level.value) >= MAX_UPG)) {
+        try { setAllUpgrades(S, invIdx, it.idx, MAX_UPG); did = true; } catch { /* weapon has no normal upgrades */ }
+      }
+      if (exclusive) {
+        const ex = it.upg.find((u) => u.key === 'excl');
+        if (ex && Number(ex.level.value) < 1) {
+          try { setUpgrade(S, invIdx, it.idx, 'excl', 1); did = true; exclChanged++; } catch { /* weapon has no exclusive upgrade */ }
+        }
+      }
+      if (did) { changed++; if (isStorage) storageChanged++; else caseChanged++; }
+    }
+  };
+
+  const m = model(S)[0];
+  processList(m ? m.items : [], 0, false);
+  if (includeStorage) processList(storage(S), 'storage', true);
+  return { changed, caseChanged, storageChanged, exclChanged };
 }
 // every ammunition and gunpowder stack of the case up to its full size (the sizes of STACK_CAP; other kinds are left alone)
 function fillStacks(S) {

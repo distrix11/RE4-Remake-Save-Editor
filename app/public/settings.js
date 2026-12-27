@@ -148,7 +148,8 @@ if ($('#setSfx') && typeof sfx !== 'undefined') {
   $('#setSfx').onchange = (e) => { sfx.setMode(e.target.value); if (e.target.value === 'on') sfx.select(); };
 }
 
-// ---------------------------------------------------------------- desktop shortcut
+// ---------------------------------------------------------------- desktop shortcut & full backup zip
+if ($('#setExportAll')) $('#setExportAll').onclick = () => { if (typeof exportAllSavesZip === 'function') exportAllSavesZip(); };
 $('#setShortcut').onclick = async () => {
   try { await api('shortcut', {}); toast(t('shortcutCreated'), 'ok'); } catch (e) { toast(e.message, 'err'); }
 };

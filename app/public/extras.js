@@ -7,47 +7,12 @@
 //   - Case Loadout Export / Import (.json)
 
 // ---- Readable Files tab labels ---------------------------------------------
-const RADIO_NAMES_EN = {
-  10001: 'Comms Log: Hunnigan #1 (Hunter\'s Lodge)',
-  10002: 'Comms Log: Hunnigan #2 (Village)',
-  10003: 'Comms Log: Hunnigan #3 (Church / Luis)',
-  10004: 'Comms Log: Hunnigan #4 (Luis Sera / Umbrella)',
-  10005: 'Comms Log: Hunnigan #5',
-  10006: 'Comms Log: Hunnigan #6',
-  10007: 'Comms Log: Hunnigan #7',
-  10008: 'Comms Log: Hunnigan #8',
-  10009: 'Comms Log: Hunnigan #9',
-  10010: 'Comms Log: Luis #1',
-  10011: 'Comms Log: Hunnigan #10',
-  10012: 'Comms Log: Luis #2',
-  10013: 'Comms Log: Ada #1',
-  10014: 'Comms Log: Ada #2',
-  10015: 'Comms Log: Ada #3',
-};
-const RADIO_NAMES_RU = {
-  10001: 'Запись: Ханниган №1 (Охотничий домик)',
-  10002: 'Запись: Ханниган №2 (Деревня)',
-  10003: 'Запись: Ханниган №3 (Церковь / Луис)',
-  10004: 'Запись: Ханниган №4 (Луис Серра / Амбрелла)',
-  10005: 'Запись: Ханниган №5',
-  10006: 'Запись: Ханниган №6',
-  10007: 'Запись: Ханниган №7',
-  10008: 'Запись: Ханниган №8',
-  10009: 'Запись: Ханниган №9',
-  10010: 'Запись: Луис №1',
-  10011: 'Запись: Ханниган №10',
-  10012: 'Запись: Луис №2',
-  10013: 'Запись: Ада №1',
-  10014: 'Запись: Ада №2',
-  10015: 'Запись: Ада №3',
-};
-
 function fileDocLabel(id, cat) {
-  const isRu = typeof I18N !== 'undefined' && I18N.lang() === 'ru';
   if (cat === 'radio') {
-    const map = isRu ? RADIO_NAMES_RU : RADIO_NAMES_EN;
-    if (map[id]) return map[id];
-    if (id >= 10101 && id < 20000) return (isRu ? 'Separate Ways · Радио #' : 'Separate Ways · Radio #') + (id - 10100);
+    const k = 'radio' + id;
+    const translated = t(k);
+    if (translated !== k) return translated;
+    if (id >= 10101 && id < 20000) return t('radioSwEntry', { n: id - 10100 });
     return '';
   }
   if (cat === 'quest' && cfg && cfg.questInfo) {
@@ -197,6 +162,13 @@ function renderOverviewExtras(root) {
       grid.append(box);
     }
     card.append(grid);
+    const prepBar = document.createElement('div'); prepBar.className = 'quick'; prepBar.style.marginTop = '10px';
+    const bBoss = document.createElement('button'); bBoss.className = 'sm pri'; bBoss.innerHTML = ic('heal') + esc(t('bossPrepBtn')); bBoss.title = t('bossPrepTitle');
+    bBoss.onclick = () => bossPrepDo();
+    const bMaxW = document.createElement('button'); bMaxW.className = 'sm'; bMaxW.innerHTML = ic('star') + esc(t('maxWeaponsExclBtn')); bMaxW.title = t('maxWeaponsExclTitle');
+    bMaxW.onclick = () => maxAllWeaponsExclDo();
+    prepBar.append(bBoss, bMaxW);
+    card.append(prepBar);
     card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('healthNote')) + '</p>');
     root.append(card);
   }
@@ -635,76 +607,167 @@ function importCaseLoadout() {
   inp.click();
 }
 
-// ---- SteamID Save Re-sign (Account Transfer) Modal -------------------------
+// ---- v1.5.0 Quick Actions: Max All Weapons (+ Exclusive), Boss Prep, Full Backup ZIP ----
+async function maxAllWeaponsExclDo() {
+  try {
+    const r = await api('upgrade-weapons', { name: cur, exclusive: true, includeStorage: true });
+    applyFresh(r); setButtons(); render();
+    if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+    toast(r.changed ? t('toastMaxWeaponsExcl', { n: r.changed }) : t('toastMaxWeaponsAlready'), r.changed ? 'ok' : '');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function bossPrepDo() {
+  try {
+    const r = await api('boss-prep', { name: cur });
+    applyFresh(r); setButtons(); render();
+    if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+    toast(r.changed ? t('toastBossPrepDone', { h: r.healed, a: r.armor, k: r.knives, s: r.stacks }) : t('toastBossPrepAlready'), r.changed ? 'ok' : '');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function exportAllSavesZip() {
+  try {
+    const res = await fetch('/api/export-all-zip');
+    if (!res.ok) {
+      let msg = 'Backup export failed';
+      try { const j = await res.json(); if (j && j.error) msg = j.error; } catch { /* ignore */ }
+      throw new Error(msg);
+    }
+    const cd = res.headers.get('content-disposition') || '';
+    const m = /filename="([^"]+)"/.exec(cd);
+    const fname = m ? m[1] : ('RE4-saves-backup-' + new Date().toISOString().slice(0, 10) + '.zip');
+    const blob = await res.blob();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    if (typeof sfx !== 'undefined') sfx.save();
+    toast(t('toastExportAllZipOk', { name: fname }), 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---- SteamID Save Re-sign (Account Transfer — Single & Batch) Modal --------
 function openResignModal() {
   const m = document.createElement('div'); m.className = 'modal on';
-  const d = document.createElement('div'); d.className = 'dlg'; d.style.width = 'min(560px,100%)';
+  const d = document.createElement('div'); d.className = 'dlg'; d.style.width = 'min(580px,100%)';
   const files = (cfg && cfg.files) ? cfg.files : [];
-  const slotOpts = '<option value="">' + esc(t('resignDownloadOpt')) + '</option>' +
+  const hasSaveDir = !!(cfg && !cfg.noSaveDir);
+  const singleOpts = '<option value="">' + esc(t('resignDownloadOpt')) + '</option>' +
     files.map((f) => '<option value="' + esc(f.name) + '">' + esc(t('resignInstallOpt', { name: slotTitle(f.name) + ' (' + f.name + ')' })) + '</option>').join('');
+  const batchOpts = '<option value="zip">' + esc(t('resignBatchZipOpt')) + '</option>' +
+    (hasSaveDir ? '<option value="install">' + esc(t('resignBatchInstallOpt')) + '</option>' : '');
   d.innerHTML =
     '<header><h3 style="margin:0">' + ic('key') + esc(t('resignTitle')) + '</h3><span class="sp"></span><button class="sm ghost icon" id="rsClose">' + ic('close') + '</button></header>' +
     '<div class="body">' +
       '<p class="note" style="margin-top:0">' + esc(t('resignDesc')) + '</p>' +
-      '<div class="dropzone" id="rsDrop" style="cursor:pointer">' + esc(t('resignDropHint')) + '</div>' +
-      '<input type="file" id="rsFile" accept=".bin" style="display:none">' +
+      '<div class="dropzone" id="rsDrop" style="cursor:pointer">' + esc(t('resignDropHintMulti')) + '</div>' +
+      '<div id="rsList" class="note" style="margin:6px 0 0;max-height:92px;overflow:auto;font-family:var(--mono);font-size:11px"></div>' +
+      '<input type="file" id="rsFile" accept=".bin" multiple style="display:none">' +
       '<div class="grid" style="margin-top:12px">' +
         '<label class="f"><span>' + esc(t('resignFromLabel')) + '</span><input class="mono" id="rsFrom" placeholder="76561198... or 123456789"></label>' +
         '<label class="f"><span>' + esc(t('resignToLabel')) + '</span><input class="mono" id="rsTo" placeholder="' + esc(t('resignToPlaceholder')) + '"></label>' +
       '</div>' +
-      '<label class="f" style="margin-top:10px"><span>' + esc(t('resignOutputLabel')) + '</span><select id="rsTarget">' + slotOpts + '</select></label>' +
+      '<label class="f" style="margin-top:10px"><span>' + esc(t('resignOutputLabel')) + '</span><select id="rsTarget">' + singleOpts + '</select></label>' +
       '<p class="note" id="rsStatus" style="margin-bottom:0"></p>' +
     '</div>' +
     '<footer><span class="sp"></span><button id="rsCancel">' + esc(t('cancel')) + '</button><button class="pri" id="rsGo" disabled>' + ic('key') + esc(t('resignGoBtn')) + '</button></footer>';
   m.append(d); document.body.append(m);
-  let pickedFile = null, pickedBase64 = null;
+  let picked = []; // Array<{ fileName, size, data }>
   const close = () => m.remove();
-  const drop = d.querySelector('#rsDrop'), fileIn = d.querySelector('#rsFile'), fromIn = d.querySelector('#rsFrom'), toIn = d.querySelector('#rsTo'), targetSel = d.querySelector('#rsTarget'), goBtn = d.querySelector('#rsGo'), stEl = d.querySelector('#rsStatus');
-  const syncBtn = () => { goBtn.disabled = !(pickedBase64 && fromIn.value.trim()); };
-  const readPicked = async (f) => {
-    if (!f) return;
-    const buf = new Uint8Array(await f.arrayBuffer());
-    let bin = '';
-    for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
-    pickedFile = f; pickedBase64 = btoa(bin);
-    drop.textContent = f.name + ' (' + fmtSize(f.size) + ')';
+  const drop = d.querySelector('#rsDrop'), listEl = d.querySelector('#rsList'), fileIn = d.querySelector('#rsFile'), fromIn = d.querySelector('#rsFrom'), toIn = d.querySelector('#rsTo'), targetSel = d.querySelector('#rsTarget'), goBtn = d.querySelector('#rsGo'), stEl = d.querySelector('#rsStatus');
+  const isBatch = () => picked.length > 1;
+  const syncTargetUi = () => {
+    const batch = isBatch();
+    targetSel.innerHTML = batch ? batchOpts : singleOpts;
+    toIn.disabled = batch ? (targetSel.value === 'install') : !!targetSel.value;
+  };
+  const syncBtn = () => { goBtn.disabled = !(picked.length > 0 && fromIn.value.trim()); };
+  const readPicked = async (fileList) => {
+    const arr = Array.from(fileList || []).filter((f) => f && /\.bin$/i.test(f.name));
+    if (!arr.length) return;
+    picked = [];
+    for (const f of arr) {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
+      picked.push({ fileName: f.name, size: f.size, data: btoa(bin) });
+    }
+    const totalSz = picked.reduce((a, x) => a + x.size, 0);
+    if (picked.length === 1) {
+      drop.textContent = picked[0].fileName + ' (' + fmtSize(picked[0].size) + ')';
+      listEl.textContent = '';
+    } else {
+      drop.textContent = t('resignBatchFiles', { n: picked.length, size: fmtSize(totalSz) });
+      listEl.textContent = picked.map((x) => x.fileName).join(' · ');
+    }
     stEl.textContent = '';
+    syncTargetUi();
     syncBtn();
   };
   drop.onclick = () => fileIn.click();
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) readPicked(e.dataTransfer.files[0]); };
-  fileIn.onchange = () => { if (fileIn.files[0]) readPicked(fileIn.files[0]); };
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files && e.dataTransfer.files.length) readPicked(e.dataTransfer.files); };
+  fileIn.onchange = () => { if (fileIn.files && fileIn.files.length) readPicked(fileIn.files); };
   fromIn.oninput = syncBtn;
-  targetSel.onchange = () => { toIn.disabled = !!targetSel.value; };
+  targetSel.onchange = () => { toIn.disabled = isBatch() ? (targetSel.value === 'install') : !!targetSel.value; };
   d.querySelector('#rsClose').onclick = close;
   d.querySelector('#rsCancel').onclick = close;
   m.onclick = (e) => { if (e.target === m) close(); };
   goBtn.onclick = async () => {
-    goBtn.disabled = true; stEl.textContent = t('resignWorking');
+    goBtn.disabled = true;
+    stEl.textContent = isBatch() ? t('resignBatchWorking', { n: picked.length }) : t('resignWorking');
     try {
-      const targetSlot = targetSel.value;
-      const run = (force) => api('resign', { data: pickedBase64, fileName: pickedFile.name, fromSteamId: fromIn.value.trim(), toSteamId: targetSlot ? '' : toIn.value.trim(), targetSlot, force });
-      let r = await run(false);
-      if (r.running) {
-        if (!(await sure(t('gameRunningTitle'), t('gameRunningWriteText'), t('writeAnyway'), { danger: true }))) { syncBtn(); stEl.textContent = ''; return; }
-        r = await run(true);
-      }
-      if (r.installed) {
-        toast(t('toastResignInstalled', { name: slotTitle(r.targetSlot) }), 'ok');
-        close();
-        await loadFiles(); loadSummaries();
-        if (cur === r.targetSlot) openFile(r.targetSlot);
-      } else {
-        const raw = atob(r.data);
+      const downloadBase64 = (b64, name, mime) => {
+        const raw = atob(b64);
         const bytes = new Uint8Array(raw.length);
         for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-        const blob = new Blob([bytes], { type: 'application/octet-stream' });
-        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = r.fileName; a.click();
+        const blob = new Blob([bytes], { type: mime || 'application/octet-stream' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-        toast(t('toastResignDownloaded', { name: r.fileName }), 'ok');
-        close();
+      };
+      if (isBatch()) {
+        const install = targetSel.value === 'install';
+        const run = (force) => api('resign-batch', {
+          files: picked.map((p) => ({ fileName: p.fileName, data: p.data })),
+          fromSteamId: fromIn.value.trim(),
+          toSteamId: install ? '' : toIn.value.trim(),
+          install,
+          force,
+        });
+        let r = await run(false);
+        if (r.running) {
+          if (!(await sure(t('gameRunningTitle'), t('gameRunningWriteText'), t('writeAnyway'), { danger: true }))) { syncBtn(); stEl.textContent = ''; return; }
+          r = await run(true);
+        }
+        if (r.installed) {
+          toast(t('toastResignBatchInstalled', { n: r.count }), 'ok');
+          close();
+          await loadFiles(); loadSummaries();
+          if (cur && r.files && r.files.includes(cur)) openFile(cur);
+        } else {
+          downloadBase64(r.data, r.fileName, 'application/zip');
+          toast(t('toastResignBatchDownloaded', { name: r.fileName, n: r.count }), 'ok');
+          close();
+        }
+      } else {
+        const targetSlot = targetSel.value;
+        const p0 = picked[0];
+        const run = (force) => api('resign', { data: p0.data, fileName: p0.fileName, fromSteamId: fromIn.value.trim(), toSteamId: targetSlot ? '' : toIn.value.trim(), targetSlot, force });
+        let r = await run(false);
+        if (r.running) {
+          if (!(await sure(t('gameRunningTitle'), t('gameRunningWriteText'), t('writeAnyway'), { danger: true }))) { syncBtn(); stEl.textContent = ''; return; }
+          r = await run(true);
+        }
+        if (r.installed) {
+          toast(t('toastResignInstalled', { name: slotTitle(r.targetSlot) }), 'ok');
+          close();
+          await loadFiles(); loadSummaries();
+          if (cur === r.targetSlot) openFile(r.targetSlot);
+        } else {
+          downloadBase64(r.data, r.fileName);
+          toast(t('toastResignDownloaded', { name: r.fileName }), 'ok');
+          close();
+        }
       }
     } catch (e) {
       stEl.textContent = e.message;
@@ -998,6 +1061,8 @@ function buildPaletteCommands() {
       if (data.gallery && (data.gallery.sRanks < data.gallery.total || data.gallery.allMedals < data.gallery.total)) {
         add(t('cmdGrpActions'), 'trophy', t('gallerySRankAll'), '', 'shooting gallery s rank skulls', () => galleryDo('s-rank-all'));
       }
+      add(t('cmdGrpActions'), 'star', t('maxWeaponsExclBtn'), '', 'max weapons exclusive upgrade all storage', () => maxAllWeaponsExclDo());
+      add(t('cmdGrpActions'), 'heal', t('bossPrepBtn'), '', 'boss prep full restock heal armor knives ammo', () => bossPrepDo());
       add(t('cmdGrpActions'), 'export', t('loadoutExportBtn'), '', 'export json build loadout', () => exportCaseLoadout());
       add(t('cmdGrpActions'), 'file', t('loadoutImportBtn'), '', 'import json build loadout', () => importCaseLoadout());
       add(t('cmdGrpActions'), 'edit', t('slotNoteTitle'), getSlotNote(cur) || t('slotNoteAdd'), 'note label rename slot', () => editSlotNote(cur));
@@ -1012,7 +1077,8 @@ function buildPaletteCommands() {
     }
     add(t('cmdGrpActions'), 'star', t('saveCheckpoint'), '', 'checkpoint snapshot backup', () => { const b = $('#bCheckpoint'); if (b) b.click(); });
   }
-  add(t('cmdGrpActions'), 'key', t('resignBtn'), '', 'resign steamid transfer', () => openResignModal());
+  add(t('cmdGrpActions'), 'export', t('exportAllZipBtn'), '', 'backup export all saves zip archive', () => exportAllSavesZip());
+  add(t('cmdGrpActions'), 'key', t('resignBtn'), '', 'resign steamid transfer batch', () => openResignModal());
   add(t('cmdGrpActions'), 'restore', t('manageBackups'), '', 'backups restore', () => openBackups());
   add(t('cmdGrpActions'), 'tools', t('settingsHeader'), '', 'settings folder theme language', () => openSettings());
 
@@ -1047,9 +1113,10 @@ function buildPaletteCommands() {
       add(t('cmdGrpThemes'), 'star', t('theme') + ': ' + t(key), '', 'theme ' + id, () => { window.setAppTheme(id); toast(t(key), 'ok'); });
     }
   }
-  if (typeof I18N !== 'undefined') {
-    add(t('cmdGrpThemes'), 'file', t('language') + ': English', '', 'lang en english', () => I18N.setMode('en'));
-    add(t('cmdGrpThemes'), 'file', t('language') + ': Русский', '', 'lang ru russian русский', () => I18N.setMode('ru'));
+  if (typeof I18N !== 'undefined' && typeof I18N.languages === 'function') {
+    for (const l of I18N.languages()) {
+      add(t('cmdGrpThemes'), 'file', t('language') + ': ' + l.name, '', 'lang ' + l.code + ' ' + l.kw, () => I18N.setMode(l.code));
+    }
   }
   return list;
 }

@@ -213,7 +213,8 @@ function showStart() {
       : '<div class="l">' + esc(t('reading')) + '</div>';
     return '<button class="slotcard profcard" id="bStartProfile"><span class="picon">' + ic('star') + '</span><span style="flex:1;min-width:0"><span class="t">' + esc(t('profileCardTitle')) + '<small>data00-1.bin</small></span><div class="l">' + esc(t('profileCardDesc')) + '</div>' + tags + '</span></button>';
   })();
-  view.innerHTML = '<div class="starthead"><h2>' + esc(t('yourSaves')) + '</h2><span class="dim">' + esc(t('chooseSlotHint')) + '</span><span class="sp"></span><button class="sm" id="bStartResign">' + ic('key') + esc(t('resignBtn')) + '</button></div>' + profHtml + '<div class="slots">' + slots.map(card).join('') + '</div>';
+  view.innerHTML = '<div class="starthead"><h2>' + esc(t('yourSaves')) + '</h2><span class="dim">' + esc(t('chooseSlotHint')) + '</span><span class="sp"></span><button class="sm" id="bStartBackupAll" title="' + esc(t('exportAllZipTitle')) + '">' + ic('export') + esc(t('exportAllZipBtn')) + '</button><button class="sm" id="bStartResign">' + ic('key') + esc(t('resignBtn')) + '</button></div>' + profHtml + '<div class="slots">' + slots.map(card).join('') + '</div>';
+  if ($('#bStartBackupAll')) $('#bStartBackupAll').onclick = () => { if (typeof exportAllSavesZip === 'function') exportAllSavesZip(); };
   if ($('#bStartResign')) $('#bStartResign').onclick = () => openResignModal();
   if (hasProfile && $('#bStartProfile')) $('#bStartProfile').onclick = () => openFile('data00-1.bin');
   view.querySelectorAll('.slotcard[data-name]').forEach((b) => {
@@ -1370,7 +1371,8 @@ async function doRestore(route, body, force) {
   } catch (e) { toast(e.message, 'err'); }
 }
 
-loadFiles().finally(() => fx.ready()).then(() => {
+Promise.all([I18N.ready, loadFiles()]).finally(() => fx.ready()).then(() => {
+  I18N.applyStatic();
   if (cfg.noSaveDir) { view.innerHTML = '<div class="empty">The RE4 Remake save folder was not found.<br>Create <span class="mono">app/config.json</span> and set the path in it:<br><span class="mono">{ "saveDir": "C:/Program Files (x86)/Steam/userdata/&lt;account-id&gt;/2050650/remote/win64_save" }</span></div>'; return; }
   showStart(); loadSummaries().then(() => { if (!cur) showStart(); });
 }).catch((e) => toast(e.message, 'err'));

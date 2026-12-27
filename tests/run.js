@@ -101,6 +101,54 @@ function offline() {
   } finally {
     try { fs.rmSync(suTmp, { recursive: true, force: true }); } catch { /* ignore */ }
   }
+  // pure-JS ZIP builder round-trip check
+  const ZIP = require('../app/zip');
+  const zTmp = fs.mkdtempSync(path.join(os.tmpdir(), 're4zip-'));
+  try {
+    const sampleA = crypto.randomBytes(2048);
+    const sampleB = Buffer.from('RE4-Save-Editor-ZIP-test\n', 'utf8');
+    const zBuf = ZIP.buildZip([{ name: 'win64_save/data001Slot.bin', data: sampleA }, { name: 'win64_save/note.txt', data: sampleB }]);
+    const zFile = path.join(zTmp, 'out.zip');
+    fs.writeFileSync(zFile, zBuf);
+    const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    execFileSync(fs.existsSync(tar) ? tar : 'tar', ['-xf', zFile, '-C', zTmp], { stdio: 'pipe', windowsHide: true });
+    check('pure-JS ZIP builder round-trips binary and nested entries',
+      zBuf.readUInt32LE(0) === 0x04034b50 &&
+      fs.readFileSync(path.join(zTmp, 'win64_save', 'data001Slot.bin')).equals(sampleA) &&
+      fs.readFileSync(path.join(zTmp, 'win64_save', 'note.txt')).equals(sampleB));
+  } finally {
+    try { fs.rmSync(zTmp, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+  // localization: every language declared in i18n.js has a valid JSON pack matching en.json keys, placeholders & HTML tags
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'app', 'public', 'i18n.js'), 'utf8');
+  const langCodes = [...i18nSrc.matchAll(/\{\s*code:\s*'([^']+)'/g)].map((m) => m[1]);
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'app', 'public', 'index.html'), 'utf8');
+  const selectMatch = htmlSrc.match(/<select id="setLang">([\s\S]*?)<\/select>/);
+  const htmlCodes = selectMatch ? [...selectMatch[1].matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]).filter((c) => c !== 'auto') : [];
+  check('i18n: index.html #setLang matches i18n.js LANGS (' + langCodes.length + ' languages)',
+    langCodes.length >= 14 && JSON.stringify(langCodes) === JSON.stringify(htmlCodes),
+    `i18n=${langCodes.join(',')} html=${htmlCodes.join(',')}`);
+  const locDir = path.join(ROOT, 'app', 'public', 'locales');
+  const enLoc = JSON.parse(fs.readFileSync(path.join(locDir, 'en.json'), 'utf8'));
+  const enKeys = Object.keys(enLoc);
+  const phOf = (s) => ([...String(s).matchAll(/\{[a-zA-Z0-9_]+\}/g)].map((m) => m[0]).sort().join(','));
+  const tagOf = (s) => ([...String(s).matchAll(/<\/?[a-zA-Z][a-zA-Z0-9]*\b[^>]*>/g)].map((m) => m[0]).sort().join(','));
+  for (const code of langCodes) {
+    const p = path.join(locDir, code + '.json');
+    let ok = false, detail = '';
+    try {
+      const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+      const keys = Object.keys(d);
+      const miss = enKeys.filter((k) => !(k in d));
+      const extra = keys.filter((k) => !(k in enLoc));
+      const empty = enKeys.filter((k) => typeof d[k] !== 'string' || !d[k].trim());
+      const badPh = enKeys.filter((k) => k in d && phOf(d[k]) !== phOf(enLoc[k]));
+      const badTag = enKeys.filter((k) => k in d && tagOf(d[k]) !== tagOf(enLoc[k]));
+      ok = !miss.length && !extra.length && !empty.length && !badPh.length && !badTag.length;
+      if (!ok) detail = `miss=${miss.slice(0, 5)} extra=${extra.slice(0, 5)} empty=${empty.slice(0, 5)} badPh=${badPh.slice(0, 5)} badTag=${badTag.slice(0, 5)}`;
+    } catch (e) { detail = e.message; }
+    check('i18n locale ' + code + ' (' + enKeys.length + ' keys, placeholders & tags)', ok, detail);
+  }
   // no personal data in the repository: no save files, no Steam ids, no local paths
   const files = execFileSync('git', ['ls-files'], { cwd: ROOT }).toString().split('\n').filter(Boolean);
   check('no save files in the repository', !files.some((f) => /data\d{3}Slot\.bin$|data00-1\.bin$|data000\.bin$/.test(f)));
@@ -135,6 +183,10 @@ async function online() {
   const hash = (f) => crypto.createHash('sha1').update(fs.readFileSync(path.join(dir, f))).digest('hex');
   try {
     for (let i = 0; i < 40; i++) { try { await api('config'); break; } catch { await sleep(250); } }
+    const huRes = await fetch(`http://127.0.0.1:${port}/locales/hu.json`);
+    const huCt = huRes.headers.get('content-type') || '';
+    const huJson = huRes.ok ? await huRes.json() : null;
+    check('server serves /locales/hu.json as application/json', huRes.ok && /application\/json/i.test(huCt) && huJson && typeof huJson.saveToGame === 'string', huCt);
     const slots = fs.readdirSync(dir).filter((f) => /Slot\.bin$/.test(f)).sort();
     const over = (a, b) => a.slot.x < b.slot.x + b.fp[0] && b.slot.x < a.slot.x + a.fp[0] && a.slot.y < b.slot.y + b.fp[1] && b.slot.y < a.slot.y + a.fp[1];
     for (const f of slots) {
@@ -463,6 +515,66 @@ async function online() {
         const rswc = await api('challenge-fix', { name: swSlot, key: 'all' });
         check('v1.4.0 Separate Ways Challenge Run reset-all', !rswc.error && rswc.challengeRun.mode === 'separateWays' && rswc.challengeRun.violated === 0, rswc.error);
         await api('revert', { name: swSlot });
+      }
+    }
+    // v1.5.0: max all weapons (+ exclusive + storage), boss-prep full restock, batch resign & full backup zip
+    const v15Slot = slots.find((s) => Number((/^data(\d+)Slot\.bin$/.exec(s) || [])[1]) < 100) || slots[0];
+    if (v15Slot) {
+      let o15 = await api('open', { name: v15Slot });
+      const mw = await api('upgrade-weapons', { name: v15Slot, exclusive: true, includeStorage: true });
+      const allCaseWeapons = (mw.inventories && mw.inventories[0] ? mw.inventories[0].items : []).filter((it) => it.cls === 'WeaponItem' && it.upg && it.upg.length);
+      const allStorageWeapons = (mw.storage || []).filter((it) => it.cls === 'WeaponItem' && it.upg && it.upg.length);
+      const everyMaxed = [...allCaseWeapons, ...allStorageWeapons].every((w) => w.upg.every((u) => Number(u.level.value) >= (u.key === 'excl' ? 1 : 4)));
+      await api('revert', { name: v15Slot });
+      check('v1.5.0 max all weapons + Exclusive (Case & Storage)', !mw.error && everyMaxed, mw.error);
+
+      o15 = await api('open', { name: v15Slot });
+      if (o15.health && o15.health.length) {
+        const p0 = o15.health[0];
+        await api('health', { name: v15Slot, index: p0.index, hp: Math.max(100, Math.floor(p0.maxHp / 2)), maxHp: p0.maxHp });
+        const bp = await api('boss-prep', { name: v15Slot });
+        const hpNow = bp.health && bp.health.find((x) => x.index === p0.index);
+        await api('revert', { name: v15Slot });
+        check('v1.5.0 boss-prep full restock heals players, repairs armor/knives & fills stacks',
+          !bp.error && bp.ok && bp.healed >= 1 && hpNow && hpNow.hp === hpNow.maxHp, bp.error);
+      }
+
+      // Full save folder backup .zip
+      const expRes = await fetch(`http://127.0.0.1:${port}/api/export-all-zip`);
+      const expCt = expRes.headers.get('content-type') || '';
+      const expBuf = expRes.ok ? Buffer.from(await expRes.arrayBuffer()) : Buffer.alloc(0);
+      const expDir = path.join(tmp, 'expzip'); fs.mkdirSync(expDir, { recursive: true });
+      const expFile = path.join(expDir, 'backup.zip'); fs.writeFileSync(expFile, expBuf);
+      const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+      let expOk = false;
+      try {
+        execFileSync(fs.existsSync(tar) ? tar : 'tar', ['-xf', expFile, '-C', expDir], { stdio: 'pipe', windowsHide: true });
+        expOk = fs.existsSync(path.join(expDir, 'win64_save', v15Slot)) &&
+          fs.readFileSync(path.join(expDir, 'win64_save', v15Slot)).equals(fs.readFileSync(path.join(dir, v15Slot)));
+      } catch { expOk = false; }
+      check('v1.5.0 GET /api/export-all-zip returns valid zip with all saves', expRes.ok && /application\/zip/i.test(expCt) && expOk, expCt);
+
+      // Batch SteamID re-signer (2 files -> ZIP)
+      const LIME = require('../app/lime');
+      const batchNames = [v15Slot, fs.existsSync(path.join(dir, 'data00-1.bin')) ? 'data00-1.bin' : slots[1]].filter(Boolean);
+      if (batchNames.length >= 2) {
+        const plains = batchNames.map((n) => {
+          const raw = fs.readFileSync(path.join(dir, n));
+          return { name: n, hdr3: raw.readUInt32LE(12), plain: LIME.unpack(raw, account) };
+        });
+        const srcFiles = plains.map((p) => ({ fileName: p.name, data: LIME.pack(p.plain, '11111111', p.hdr3).toString('base64') }));
+        const rb = await api('resign-batch', { files: srcFiles, fromSteamId: '11111111', toSteamId: '22222222', install: false });
+        let rbOk = false;
+        if (!rb.error && rb.ok && rb.count === batchNames.length && rb.data) {
+          const rbDir = path.join(tmp, 'rbzip'); fs.mkdirSync(rbDir, { recursive: true });
+          const rbFile = path.join(rbDir, 'resigned.zip'); fs.writeFileSync(rbFile, Buffer.from(rb.data, 'base64'));
+          execFileSync(fs.existsSync(tar) ? tar : 'tar', ['-xf', rbFile, '-C', rbDir], { stdio: 'pipe', windowsHide: true });
+          rbOk = plains.every((p) => {
+            const out = fs.readFileSync(path.join(rbDir, p.name));
+            return out.readUInt32LE(12) === p.hdr3 && LIME.unpack(out, '22222222').equals(p.plain);
+          });
+        }
+        check('v1.5.0 POST /api/resign-batch re-signs multiple saves into valid zip preserving headerWord3', rbOk, rb.error);
       }
     }
     // profile summary, CP (_ExPoint), and tutorial lessons (data00-1.bin)

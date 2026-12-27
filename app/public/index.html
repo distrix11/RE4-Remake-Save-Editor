@@ -449,7 +449,23 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
           <select id="setAnim"><option value="auto" data-i18n="animAuto">As in Windows</option><option value="on" data-i18n="animOn">On</option><option value="off" data-i18n="animOff">Off</option></select>
         </label>
         <label style="display:flex;gap:8px;align-items:center"><span data-i18n="language">Language</span>
-          <select id="setLang"><option value="auto" data-i18n="langAuto">Auto (browser)</option><option value="en">English</option><option value="ru">Русский</option></select>
+          <select id="setLang">
+            <option value="auto" data-i18n="langAuto">Auto (browser)</option>
+            <option value="en">English</option>
+            <option value="ru">Русский</option>
+            <option value="hu">Magyar</option>
+            <option value="uk">Українська</option>
+            <option value="es">Español</option>
+            <option value="pt-BR">Português (Brasil)</option>
+            <option value="de">Deutsch</option>
+            <option value="fr">Français</option>
+            <option value="pl">Polski</option>
+            <option value="it">Italiano</option>
+            <option value="zh-CN">简体中文</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="tr">Türkçe</option>
+          </select>
         </label>
         <label style="display:flex;gap:8px;align-items:center"><span data-i18n="sounds">Sounds</span>
           <select id="setSfx"><option value="on" data-i18n="soundOn">On</option><option value="off" data-i18n="soundOff">Off</option></select>
@@ -458,6 +474,7 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
       <p class="note" id="setAnimNote" hidden data-i18n="animWinOffNote">Animation effects are turned off in Windows, so "As in Windows" means no animations here. Choose "On" to see them.</p>
       <div class="toolbar" style="margin-top:14px">
         <button id="setBackups" data-ic="restore" data-i18n="manageBackups">Manage backups…</button>
+        <button id="setExportAll" data-ic="export" data-i18n="exportAllZipBtn" data-i18n-title="exportAllZipTitle">Backup all (.zip)</button>
         <button id="setDiag" data-ic="file" data-i18n="copyDiagnostics">Copy diagnostics</button>
         <button id="setShortcut" data-ic="plus" data-i18n="createShortcut">Create desktop shortcut</button>
       </div>

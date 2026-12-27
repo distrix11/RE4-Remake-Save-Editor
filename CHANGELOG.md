@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.5.0
+- **14-Language Localization (Modular JSON Locales)**: expanded the editor from 2 languages to **14 full languages** with automatic browser-language detection (`navigator.languages`), native number/date formatting, and instant switching via **Settings › Language** or **Command Palette (`Ctrl+K`)**:
+  - **English**, **Русский**, **Magyar** (Hungarian), **Українська** (Ukrainian), **Español** (Spanish), **Português (Brasil)**, **Deutsch** (German), **Français** (French), **Polski** (Polish), **Italiano** (Italian), **简体中文** (Simplified Chinese), **日本語** (Japanese), **한국어** (Korean), and **Türkçe** (Turkish).
+  - Translations live in modular `app/public/locales/<code>.json` files (`669` keys each) loaded on demand with automatic English fallback and strict CI verification of key parity, `{placeholder}` tokens, and inline HTML tags.
+- **1-Click Max All Weapons (+ Exclusive, Case & Storage) & Full Restock (Boss Prep)**:
+  - **Max all weapons + Exclusive**: upgrades every weapon in both your **Attaché Case** and **Storage** to max normal level (Lv. 5) and enables its **Exclusive Upgrade** in a single Undo-able click.
+  - **Full restock (HP + Armor + Knives + Ammo)**: heals every character (Leon, Ashley, Ada), repairs body armor and all knives, and tops up every ammo & gunpowder stack in one click (available in **Overview › Player Health**, **Case actions**, and **Command Palette `Ctrl+K`**).
+- **Batch SteamID Save Re-signer**: drag-and-drop or select **multiple `.bin` save files** at once (such as a full 100% Nexus Mods save pack with `data00-1.bin` + slots) to re-sign the whole pack in one step — either downloading all re-signed files in a single `.zip` (`RE4-resigned-saves.zip`) or installing them directly into your save folder with automatic backup.
+- **1-Click Full Save Folder Backup (`.zip`)**: new **Backup all (.zip)** button on the start screen, in **Settings**, and in **Command Palette (`Ctrl+K`)** downloads a timestamped `RE4-saves-backup-YYYY-MM-DD.zip` containing your profile (`data00-1.bin`), autosave (`data000.bin`), and every slot (powered by a zero-dependency pure-JS ZIP builder in `app/zip.js`).
+
+### Details
+- **Localization architecture** (`app/public/i18n.js`, `app/public/locales/*.json`, `app/public/index.html`, `app/public/extras.js`, `app/public/app.js`, `app/server.js`):
+  - Extracted `en.json` and `ru.json` + moved 16 radio log labels from `extras.js` into locale JSONs; added 12 new locale packs (`hu`, `uk`, `es`, `pt-BR`, `de`, `fr`, `pl`, `it`, `zh-CN`, `ja`, `ko`, `tr`) with 669 keys each.
+  - Added `.json` MIME type in `app/server.js` and `I18N.ready` gating before initial start-screen render so the UI opens directly in the detected language without flashing English.
+- **Backend & tests** (`app/zip.js`, `app/inventory.js`, `app/server.js`, `app/public/features.js`, `app/public/extras.js`, `app/public/settings.js`, `tests/run.js`):
+  - Added `app/zip.js` (zero-dependency Store ZIP + IEEE CRC-32 + UTF-8 filenames), `POST /api/boss-prep`, `POST /api/resign-batch`, `GET /api/export-all-zip`, and `{ exclusive, includeStorage }` support on `POST /api/upgrade-weapons`.
+  - Expanded automated test suite (`tests/run.js`) to **163 passing checks** (0 failed).
+
 ## 1.4.2
 - **Fixed permanent glowing orange `NEW` dot on the Main Story `Extras` menu after "Unlock & buy all"**: verified live in-game that buying Separate Ways accessories via the Profile Unlocker caused `re4.exe` on startup to insert unchecked `NewMarkRequest_ExShopAccessoryCommon` entries (`AccessoryId` `2010`, `2012`, `2013`, `_Category = 20`, `_IsChecked = 0`) that cannot be cleared from the Main Story `Extras` menu — and previous bulk unlockers also flipped unused `*End` sentinels, unused dev costume/accessory slots, and unowned Deluxe DLC entries.
 - **Preventive & 1-click repair in Profile Unlocker (`data00-1.bin`)**:

@@ -11,6 +11,7 @@ const INV = require('./inventory');
 const EXT = require('./extras');
 const { hashName } = require('./murmur');
 const LIME = require('./lime');
+const ZIP = require('./zip');
 const STEAM = require('./steam');
 const { buildHints } = require('./achievements');
 const QUEST_INFO = JSON.parse(fs.readFileSync(path.join(__dirname, 'quests.json'), 'utf8'));
@@ -487,7 +488,24 @@ const routes = {
   'POST /api/difficulty': async (b) => { const S = need(b.name); const r = INV.setDifficulty(S, b.difficulty); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/play-time': async (b) => { const S = need(b.name); const r = INV.setPlayTime(S, b.hours, b.minutes); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/save-count': async (b) => { const S = need(b.name); const r = INV.setSaveCount(S, b.count); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
-  'POST /api/upgrade-weapons': async (b) => { const S = need(b.name); guard(S); const r = INV.upgradeAllWeapons(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/upgrade-weapons': async (b) => { const S = need(b.name); guard(S); const r = INV.upgradeAllWeapons(S, { exclusive: !!b.exclusive, includeStorage: !!b.includeStorage }); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/boss-prep': async (b) => {
+    const S = need(b.name); guard(S);
+    let healed = 0;
+    const hList = EXT.playerHealth(S) || [];
+    for (const p of hList) {
+      if (p.hp < p.maxHp) {
+        const rh = EXT.setPlayerHealth(S, p.index, 'heal');
+        if (rh.changed) healed++;
+      }
+    }
+    const ra = INV.repairArmor(S);
+    const rk = INV.repairKnives(S);
+    const rf = INV.fillStacks(S);
+    const changed = healed + (ra.changed ? 1 : 0) + (rk.changed || 0) + (rf.changed || 0);
+    if (changed) S.dirty = true;
+    return { ok: true, changed, healed, armor: ra.changed ? 1 : 0, knives: rk.changed || 0, stacks: rf.changed || 0, ...fresh(S) };
+  },
   'POST /api/fill-stacks': async (b) => { const S = need(b.name); guard(S); const r = INV.fillStacks(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/case-size': async (b) => { const S = need(b.name); guard(S); INV.setCaseSize(S, b.level); S.dirty = true; return fresh(S); },
   'POST /api/gem': async (b) => { const S = need(b.name); guard(S); const r = INV.setGem(S, Number(b.inv), Number(b.idx), b.pos, b.gem); S.dirty = true; return { ...r, ...fresh(S) }; },
@@ -790,6 +808,53 @@ const routes = {
     const safeName = String(b.fileName || 'data001Slot.bin').replace(/[^A-Za-z0-9._-]/g, '') || 'data001Slot.bin';
     return { ok: true, installed: false, fileName: safeName, data: packed.toString('base64') };
   },
+  'POST /api/resign-batch': async (b) => {
+    const list = Array.isArray(b.files) ? b.files : [];
+    if (!list.length) throw new Error('No save files provided');
+    if (list.length > 40) throw new Error('Too many files in one batch (max 40)');
+    const install = !!b.install;
+    if (install && !cfg.saveDir) throw new Error('Save folder not found. Choose it in Settings first.');
+    if (install && !b.force && await gameRunning()) return { running: true };
+    const fromId = parseSteamAccountId(b.fromSteamId);
+    const toId = install ? needAccount() : (b.toSteamId && String(b.toSteamId).trim() ? parseSteamAccountId(b.toSteamId) : needAccount());
+    const processed = [];
+    const seenNames = new Set();
+    for (const item of list) {
+      const rawName = String(item && item.fileName || '').trim();
+      const safeName = rawName.replace(/[^A-Za-z0-9._-]/g, '');
+      if (!safeName) throw new Error('Invalid file name in batch');
+      if (install && !SAVE_RE.test(safeName)) throw new Error('Cannot install "' + safeName + '": expected a standard RE4 save filename (e.g. data001Slot.bin, data00-1.bin)');
+      if (seenNames.has(safeName.toLowerCase())) throw new Error('Duplicate filename in batch: ' + safeName);
+      seenNames.add(safeName.toLowerCase());
+      const buf = Buffer.from(String(item && item.data || ''), 'base64');
+      if (!LIME.isEncrypted(buf)) throw new Error('"' + safeName + '" is not a valid encrypted RE4 Remake save file (DSSS header missing)');
+      const hdr3 = buf.readUInt32LE(12);
+      let plain;
+      try { plain = LIME.unpack(buf, fromId); }
+      catch { throw new Error('Decryption failed for "' + safeName + '": the source Steam ID does not match or the file is damaged.'); }
+      let parsed;
+      try { parsed = parse(plain); }
+      catch (e) { throw new Error('"' + safeName + '" does not look like a valid RE4 Remake save: ' + e.message); }
+      if (install && SLOT_RE.test(safeName)) retargetSlot(plain, parsed, Number(SLOT_RE.exec(safeName)[1]));
+      const packed = LIME.pack(plain, toId, hdr3);
+      if (Buffer.compare(LIME.unpack(packed, toId), plain) !== 0) throw new Error('Safety verification failed on "' + safeName + '"');
+      processed.push({ name: safeName, plain, packed });
+    }
+    if (install) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '_before-batch-resign';
+      const bk = path.join(BACKUPS, stamp);
+      fs.mkdirSync(bk, { recursive: true });
+      for (const p of processed) {
+        const dest = path.join(cfg.saveDir, p.name);
+        if (fs.existsSync(dest)) fs.copyFileSync(dest, path.join(bk, p.name));
+        await writeVerified(p.name, p.plain, p.packed, dest);
+        sessions.delete(p.name); unpackCache.delete(p.name);
+      }
+      return { ok: true, installed: true, count: processed.length, files: processed.map((p) => p.name), backup: bk };
+    }
+    const zipBuf = ZIP.buildZip(processed.map((p) => ({ name: p.name, data: p.packed })));
+    return { ok: true, installed: false, count: processed.length, fileName: 'RE4-resigned-saves.zip', data: zipBuf.toString('base64') };
+  },
   'POST /api/refresh': async (b) => fresh(need(b.name)),
   'POST /api/save': async (b) => {
     const S = need(b.name);
@@ -837,8 +902,8 @@ async function withUndo(key, body) {
   if (!S.buf.equals(before.buf)) { S.undo.push(before); if (S.undo.length > UNDO_STEPS) S.undo.shift(); S.redo = []; }
   return { ...result, undo: S.undo.length, redo: (S.redo || []).length };
 }
-const NO_SAVE_OK = new Set(['POST /api/shortcut', 'POST /api/advanced-accept', 'GET /api/whatsnew', 'POST /api/whatsnew-seen', 'GET /api/update', 'POST /api/update', 'POST /api/update-install', 'POST /api/update-dismiss', 'GET /api/config', 'GET /api/status', 'GET /api/settings', 'POST /api/settings', 'POST /api/browse', 'GET /api/diagnostics', 'POST /api/resign']);
-const MIME = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const NO_SAVE_OK = new Set(['POST /api/shortcut', 'POST /api/advanced-accept', 'GET /api/whatsnew', 'POST /api/whatsnew-seen', 'GET /api/update', 'POST /api/update', 'POST /api/update-install', 'POST /api/update-dismiss', 'GET /api/config', 'GET /api/status', 'GET /api/settings', 'POST /api/settings', 'POST /api/browse', 'GET /api/diagnostics', 'POST /api/resign', 'POST /api/resign-batch']);
+const MIME = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8' };
 // Every open window of the editor holds one connection to /api/live. Started by a launcher (EXIT_WITH_WINDOW), the server stops by itself a few
 // seconds after the last window is gone (or when none ever appears). The launcher cannot tell reliably: Edge may hand a new window to an old
 // process or stay alive in the background.
@@ -884,6 +949,24 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && req.headers.origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.origin)) return send(res, 403, { error: 'forbidden' });
     const key = req.method + ' ' + url.pathname;
     if (key === 'GET /api/live') return holdWindow(req, res);
+    if (key === 'GET /api/export-all-zip') {
+      if (!cfg.saveDir || !fs.existsSync(cfg.saveDir)) return send(res, 400, { error: 'Save folder not found.' });
+      const names = fs.readdirSync(cfg.saveDir).filter((f) => SAVE_RE.test(f)).sort();
+      if (!names.length) return send(res, 400, { error: 'No save files found in save folder.' });
+      const entries = names.map((f) => {
+        const fp = path.join(cfg.saveDir, f);
+        return { name: 'win64_save/' + f, data: fs.readFileSync(fp), mtime: fs.statSync(fp).mtime };
+      });
+      const zipBuf = ZIP.buildZip(entries);
+      const day = new Date().toISOString().slice(0, 10);
+      res.writeHead(200, {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': 'attachment; filename="RE4-saves-backup-' + day + '.zip"',
+        'Content-Length': String(zipBuf.length),
+        'Cache-Control': 'no-store',
+      });
+      return res.end(zipBuf);
+    }
     if (routes[key]) {
       if (!cfg.saveDir && !NO_SAVE_OK.has(key)) throw new Error('Save folder not found. Choose it in Settings (gear button) or set saveDir in app/config.json.');
       if (req.method === 'POST' && !(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 415, { error: 'json only' });

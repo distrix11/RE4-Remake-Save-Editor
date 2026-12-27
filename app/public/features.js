@@ -64,6 +64,13 @@ function renderCaseBar(root, inv) {
   act('tools', t('repairKnives'), 'Full durability for the knives in the case', 'repair-knives', (r) => (r.changed ? 'Knives repaired: ' + r.changed : 'No knife needs repair') + (r.unknown ? '\nLeft as they are (full durability not known): ' + r.unknown : ''));
   act('shield', t('repairArmor'), t('repairArmorTitle'), 'repair-armor', (r) => (!r.had ? t('toastArmorNone') : r.changed ? t('toastArmorRepaired') : t('toastArmorFull')));
   act('star', t('upgradeAllWeapons'), 'Every normal upgrade of every weapon in the case to the maximum (4); the exclusive upgrades are not touched', 'upgrade-weapons', (r) => (r.changed ? 'Weapons fully upgraded: ' + r.changed : 'Every weapon is already fully upgraded'));
+  {
+    const bMaxAll = document.createElement('button'); bMaxAll.innerHTML = ic('star') + esc(t('maxWeaponsExclBtn')); bMaxAll.title = t('maxWeaponsExclTitle');
+    bMaxAll.onclick = () => { menu.classList.remove('on'); if (typeof maxAllWeaponsExclDo === 'function') maxAllWeaponsExclDo(); };
+    const bPrep = document.createElement('button'); bPrep.innerHTML = ic('heal') + esc(t('bossPrepBtn')); bPrep.title = t('bossPrepTitle');
+    bPrep.onclick = () => { menu.classList.remove('on'); if (typeof bossPrepDo === 'function') bossPrepDo(); };
+    menu.append(bMaxAll, bPrep);
+  }
   act('plus', t('fillAmmoStacks'), 'Fill the ammunition and gunpowder stacks of the case to their full size', 'fill-stacks', (r) => (r.changed ? 'Stacks filled: ' + r.changed : 'Nothing to fill'));
   act('sort', t('mergeStacks'), 'Combine partial ammo and gunpowder stacks of the same type to free up cells', 'merge-stacks', (r) => (r.merged || r.removed ? t('toastMergedStacks', { n: r.removed }) : t('toastNothingMerge')));
   if (typeof exportCaseLoadout === 'function') {
