@@ -488,15 +488,18 @@ async function online() {
         const pu2 = await api('profile-unlocks', { name: 'data00-1.bin', kind: 'costumes', action: 'unlock-all' });
         const pu3 = await api('profile-unlocks', { name: 'data00-1.bin', kind: 'accessories', action: 'unlock-all' });
         const pu4 = await api('profile-unlocks', { name: 'data00-1.bin', kind: 'challengesMain', action: 'unlock-all' });
+        const pu5 = await api('profile-unlocks', { name: 'data00-1.bin', kind: 'newMarks', action: 'clear' });
         const puDiff = await api('diff', { name: 'data00-1.bin' });
         await api('revert', { name: 'data00-1.bin' });
-        check('v1.3.0 data00-1.bin: Profile unlocker (ExShop, Costumes, Accessories, Challenges) and diff',
+        check('v1.4.2 data00-1.bin: Profile unlocker skips unused/sentinel/DLC slots and clears stuck NEW marks',
           !pu1.error && pu1.profileUnlocks.exShop.unbought === 0 &&
+          pu1.profileUnlocks.newMarks.dirtyUnused === 0 && pu1.profileUnlocks.newMarks.unreadMarks === 0 &&
           !pu2.error && pu2.profileUnlocks.costumes.locked === 0 &&
           !pu3.error && pu3.profileUnlocks.accessories.locked === 0 &&
           !pu4.error && pu4.profileUnlocks.challengesMain.locked === 0 &&
+          !pu5.error && pu5.profileUnlocks.newMarks.dirtyUnused === 0 && pu5.profileUnlocks.newMarks.unreadMarks === 0 &&
           puDiff.changes.some((c) => /Extra Content Shop/i.test(c.text)),
-          pu1.error || pu2.error || pu3.error || pu4.error);
+          pu1.error || pu2.error || pu3.error || pu4.error || pu5.error);
       }
       if (o.mercenaries) {
         // v1.4.1: toggle character/stage lock -> unlock-everything (roster + rewards) -> diff -> undo -> save round-trip

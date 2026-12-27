@@ -403,6 +403,246 @@ function unlockMerchantUpgrades(S) {
 }
 
 // ---- 7. Profile Unlocker (data00-1.bin) ------------------------------------
+// Exact valid earnable Extra Content Shop BonusIDs (259 base + Separate Ways items + 6 Mercenaries rewards).
+// Excludes *End sentinels, unused dev placeholders, and paid Deluxe DLC (which cause permanent stuck orange
+// "NEW" dots on the Extras menu when force-unlocked on profiles that do not own those DLCs or invisible slots).
+const VALID_EXSHOP_IDS = new Set([
+  0, 1, 6, 7, 8, 17, 18, 19, 27, 28, 29, 38, 39, 40, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 62,
+  69, 70, 71, 76, 77, 78, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103,
+  104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 120, 121, 122, 123, 124, 125, 126, 128, 129,
+  130, 131, 132, 134, 135, 136, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 151, 152, 153, 154, 155, 156,
+  157, 158, 159, 162, 163, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187,
+  188, 189, 190, 191, 192, 193, 194, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213,
+  214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283,
+  284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307,
+  308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 321, 322, 323,
+  358, 359, 363, 364, 365, 366, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383,
+  392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411,
+  424, 426, 427, 428, 429, 430,
+]);
+// Real earnable GuiCostumeManager IDs (non-DLC, non-unused, non-default)
+const VALID_COSTUME_IDS = new Set([102, 103, 104, 110, 111, 112, 201, 202, 211, 221, 300]);
+const VALID_ACCESSORY_IDS = new Set([
+  1001, 1002, 1003, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1024,
+  2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017,
+]);
+// Exact RSZ class/field hashes for NewMarkGuiManagerSystemSaveData.Requests entries
+const NM_ACC_SPEC = { ch: 1055804745, c: 'chainsaw.NewMarkRequest_ExShopAccessoryCommon', idName: 'AccessoryId', idFh: 1514826601, cat: 20 };
+const NM_COS_SPEC = { ch: 3613796620, c: 'chainsaw.NewMarkRequest_ExShopCostumeCommon', idName: 'CostumeId', idFh: 3261686881, cat: 30 };
+const NM_CAT_FH = 448770141;
+const NM_CHK_FH = 2584387463;
+// Paid Deluxe DLC IDs (kept intact if owned by player; skipped during bulk unlock; cleared during stuck-dot repair since Steam auto-restores owned DLC on boot)
+const DLC_EXSHOP_IDS = new Set([22, 23, 24, 25, 30, 31, 41, 59, 60, 61, 63]);
+const DLC_COSTUME_IDS = new Set([105, 106, 107, 108, 113, 114]);
+const DLC_ACCESSORY_IDS = new Set([1004, 1021, 1022, 1023, 1025]);
+// Photo Style filters unlocked naturally by gameplay (never treat as dirty unused)
+const PHOTO_STYLE_IDS = new Set([344, 345, 346, 347, 348, 349, 350, 351, 352]);
+
+function countStuckNewMarks(S) {
+  const gr = sec(S, 'GameRecordManager.SaveData');
+  const gc = sec(S, 'GuiCostumeManager.SystemSaveData');
+  const nm = sec(S, 'NewMarkGuiManagerSystemSaveData');
+  let dirtyUnused = 0, unreadMarks = 0;
+  if (gr) {
+    const exArr = F(S, gr, 'SaveRecordExShopList');
+    if (exArr && exArr.items) {
+      for (const nid of exArr.items) {
+        const el = F(S, S.parsed.nodes[nid], 'ElementData');
+        if (!el) continue;
+        const bidN = F(S, el, '_BonusID'), uN = F(S, el, '_IsUnlock'), bN = F(S, el, '_IsBuy'), mN = F(S, el, '_IsNewMark');
+        const bid = bidN ? Number(readValue(S.buf, bidN)) : -1;
+        const isOn = (uN && Number(readValue(S.buf, uN)) > 0) || (bN && Number(readValue(S.buf, bN)) > 0);
+        if (!VALID_EXSHOP_IDS.has(bid) && !DLC_EXSHOP_IDS.has(bid) && !PHOTO_STYLE_IDS.has(bid) && isOn) dirtyUnused++;
+        if (mN && Number(readValue(S.buf, mN)) > 0) unreadMarks++;
+      }
+    }
+  }
+  if (gc) {
+    const scanCos = (field, validSet, dlcSet) => {
+      const arr = F(S, gc, field);
+      if (!arr || !arr.items) return;
+      for (const nid of arr.items) {
+        const o = S.parsed.nodes[nid];
+        const idN = F(S, o, '_ID'), uN = F(S, o, '_IsUnlock'), mN = F(S, o, '_IsNewMark');
+        const id = idN ? Number(readValue(S.buf, idN)) : 0;
+        if (id === 0) continue;
+        if (!validSet.has(id) && !dlcSet.has(id) && uN && Number(readValue(S.buf, uN)) > 0) dirtyUnused++;
+        if (mN && Number(readValue(S.buf, mN)) > 0) unreadMarks++;
+      }
+    };
+    scanCos('saveCostumeDatas', VALID_COSTUME_IDS, DLC_COSTUME_IDS);
+    scanCos('saveAccessoryDatas', VALID_ACCESSORY_IDS, DLC_ACCESSORY_IDS);
+  }
+  if (nm) {
+    for (const field of ['Requests', 'Requests01']) {
+      const arr = F(S, nm, field);
+      if (!arr || !arr.items) continue;
+      for (const nid of arr.items) {
+        const o = S.parsed.nodes[nid];
+        if (!o || (o.c && o.c.endsWith('NewMarkRequest_RichTutorial'))) continue;
+        const chN = F(S, o, '_IsChecked');
+        if (chN && Number(readValue(S.buf, chN)) === 0) unreadMarks++;
+      }
+    }
+  }
+  return { dirtyUnused, unreadMarks };
+}
+
+function clearProfileNewMarks(S, cleanDlcToo) {
+  const gr = sec(S, 'GameRecordManager.SaveData');
+  const gc = sec(S, 'GuiCostumeManager.SystemSaveData');
+  const nm = sec(S, 'NewMarkGuiManagerSystemSaveData');
+  const setF = (o, k, v) => {
+    const n = o && F(S, o, k);
+    if (!n || !isEditable(n)) return false;
+    if (String(readValue(S.buf, n)) === String(v)) return false;
+    writeValue(S.buf, n, String(v));
+    return true;
+  };
+  let changed = 0;
+  if (gr) {
+    const exArr = F(S, gr, 'SaveRecordExShopList');
+    if (exArr && exArr.items) {
+      for (const nid of exArr.items) {
+        const el = F(S, S.parsed.nodes[nid], 'ElementData');
+        if (!el) continue;
+        const bidN = F(S, el, '_BonusID');
+        const bid = bidN ? Number(readValue(S.buf, bidN)) : -1;
+        if (setF(el, '_IsNewMark', 0)) changed++;
+        const isUnused = !VALID_EXSHOP_IDS.has(bid) && !PHOTO_STYLE_IDS.has(bid) && (cleanDlcToo || !DLC_EXSHOP_IDS.has(bid));
+        if (isUnused) {
+          if (setF(el, '_IsUnlock', 0)) changed++;
+          if (setF(el, '_IsBuy', 0)) changed++;
+        }
+      }
+    }
+    for (const field of ['SaveRecordList', 'SaveRecordList_Cp11']) {
+      const arr = F(S, gr, field);
+      if (!arr || !arr.items) continue;
+      for (const nid of arr.items) {
+        const el = F(S, S.parsed.nodes[nid], 'ElementData');
+        if (el && setF(el, '_IsNotice', 0)) changed++;
+      }
+    }
+  }
+  if (gc) {
+    const cleanCos = (field, validSet, dlcSet) => {
+      const arr = F(S, gc, field);
+      if (!arr || !arr.items) return;
+      for (const nid of arr.items) {
+        const o = S.parsed.nodes[nid];
+        const idN = F(S, o, '_ID');
+        const id = idN ? Number(readValue(S.buf, idN)) : 0;
+        if (setF(o, '_IsNewMark', 0)) changed++;
+        if (id !== 0 && !validSet.has(id) && (cleanDlcToo || !dlcSet.has(id))) {
+          if (setF(o, '_IsUnlock', 0)) changed++;
+        }
+      }
+    };
+    cleanCos('saveCostumeDatas', VALID_COSTUME_IDS, DLC_COSTUME_IDS);
+    cleanCos('saveAccessoryDatas', VALID_ACCESSORY_IDS, DLC_ACCESSORY_IDS);
+  }
+  if (nm) {
+    for (const field of ['Requests', 'Requests01']) {
+      const arr = F(S, nm, field);
+      if (!arr || !arr.items) continue;
+      for (const nid of arr.items) {
+        const o = S.parsed.nodes[nid];
+        if (!o || (o.c && o.c.endsWith('NewMarkRequest_RichTutorial'))) continue;
+        if (setF(o, '_IsChecked', 1)) changed++;
+      }
+    }
+    // Proactively insert checked (_IsChecked=1) NewMarkRequest entries for unlocked costumes & accessories
+    // (especially Separate Ways multi-part sets 2010/2012/2013) so RE4 Remake never spawns stuck orange
+    // NEW dots on the Main Story Extras menu on startup.
+    changed += ensureCheckedNewMarks(S);
+  }
+  return changed;
+}
+
+function ensureCheckedNewMarks(S) {
+  const nm = sec(S, 'NewMarkGuiManagerSystemSaveData');
+  const gc = sec(S, 'GuiCostumeManager.SystemSaveData');
+  const reqs = nm && F(S, nm, 'Requests');
+  if (!reqs || reqs.k !== 'a' || reqs.et !== 0x11 || !reqs.items || !gc) return 0;
+
+  const haveAcc = new Set(), haveCos = new Set();
+  for (const nid of reqs.items) {
+    const o = S.parsed.nodes[nid];
+    if (!o || !o.c) continue;
+    const catN = F(S, o, '_Category');
+    const cat = catN ? Number(readValue(S.buf, catN)) : -1;
+    if (o.c.endsWith('NewMarkRequest_ExShopAccessoryCommon') && cat === NM_ACC_SPEC.cat) {
+      const idN = F(S, o, 'AccessoryId');
+      if (idN) haveAcc.add(Number(readValue(S.buf, idN)));
+    } else if (o.c.endsWith('NewMarkRequest_ExShopCostumeCommon') && cat === NM_COS_SPEC.cat) {
+      const idN = F(S, o, 'CostumeId');
+      if (idN) haveCos.add(Number(readValue(S.buf, idN)));
+    }
+  }
+
+  const missingAcc = [], missingCos = [];
+  const collectUnlocked = (field, validSet, haveSet, outArr) => {
+    const arr = F(S, gc, field);
+    if (!arr || !arr.items) return;
+    for (const nid of arr.items) {
+      const o = S.parsed.nodes[nid];
+      const idN = F(S, o, '_ID'), uN = F(S, o, '_IsUnlock');
+      const id = idN ? Number(readValue(S.buf, idN)) : 0;
+      if (validSet.has(id) && uN && Number(readValue(S.buf, uN)) > 0 && !haveSet.has(id)) {
+        outArr.push(id);
+        haveSet.add(id);
+      }
+    }
+  };
+  collectUnlocked('saveAccessoryDatas', VALID_ACCESSORY_IDS, haveAcc, missingAcc);
+  collectUnlocked('saveCostumeDatas', VALID_COSTUME_IDS, haveCos, missingCos);
+  // Also pre-register SW set accessories 2001..2017 whenever any CP11 accessory is bought in ExShop
+  const gr = sec(S, 'GameRecordManager.SaveData');
+  const exArr = gr && F(S, gr, 'SaveRecordExShopList');
+  if (exArr && exArr.items) {
+    let anySwAccBought = false;
+    for (const nid of exArr.items) {
+      const el = F(S, S.parsed.nodes[nid], 'ElementData');
+      const bidN = el && F(S, el, '_BonusID'), bN = el && F(S, el, '_IsBuy');
+      const bid = bidN ? Number(readValue(S.buf, bidN)) : -1;
+      if (bid >= 370 && bid <= 383 && bN && Number(readValue(S.buf, bN)) > 0) { anySwAccBought = true; break; }
+    }
+    if (anySwAccBought) {
+      for (let id = 2001; id <= 2017; id++) {
+        if (!haveAcc.has(id)) { missingAcc.push(id); haveAcc.add(id); }
+      }
+    }
+  }
+
+  if (!missingAcc.length && !missingCos.length) return 0;
+  const nodes = S.parsed.nodes;
+  const pushReq = (spec, itemId) => {
+    const objId = nodes.length;
+    const idNodeId = objId + 1, catNodeId = objId + 2, chkNodeId = objId + 3;
+    const idBuf = Buffer.alloc(4); idBuf.writeInt32LE(itemId, 0);
+    const catBuf = Buffer.alloc(4); catBuf.writeInt32LE(spec.cat, 0);
+    const chkBuf = Buffer.from([1]);
+    nodes.push({
+      k: 'o', n: '', p: reqs.id, id: objId, ch: spec.ch, c: spec.c,
+      f: [[spec.idName, idNodeId, spec.idFh], ['_Category', catNodeId, NM_CAT_FH], ['_IsChecked', chkNodeId, NM_CHK_FH]],
+    });
+    nodes.push({ k: 'v', n: spec.idName, p: objId, id: idNodeId, fh: spec.idFh, tag: 1, sz: 4, data: idBuf });
+    nodes.push({ k: 'v', n: '_Category', p: objId, id: catNodeId, fh: NM_CAT_FH, tag: 1, sz: 4, data: catBuf });
+    nodes.push({ k: 'v', n: '_IsChecked', p: objId, id: chkNodeId, fh: NM_CHK_FH, tag: 2, sz: 1, data: chkBuf });
+    reqs.items.push(objId);
+    reqs.cnt += 1;
+  };
+  for (const id of missingAcc) pushReq(NM_ACC_SPEC, id);
+  for (const id of missingCos) pushReq(NM_COS_SPEC, id);
+  const out = serialize(S.parsed, S.buf);
+  const parsed = parse(out.buf);
+  if (parsed.trailer !== S.parsed.trailer) throw new Error('Internal error: the file tail changed');
+  S.buf = out.buf;
+  S.parsed = parsed;
+  return missingAcc.length + missingCos.length;
+}
+
 function profileUnlocks(S) {
   const gr = sec(S, 'GameRecordManager.SaveData');
   const gc = sec(S, 'GuiCostumeManager.SystemSaveData');
@@ -433,31 +673,36 @@ function profileUnlocks(S) {
       for (const nid of exArr.items) {
         const el = F(S, S.parsed.nodes[nid], 'ElementData');
         if (!el) continue;
+        const bidN = F(S, el, '_BonusID');
+        const bid = bidN ? Number(readValue(S.buf, bidN)) : -1;
+        if (!VALID_EXSHOP_IDS.has(bid)) continue;
         const uN = F(S, el, '_IsUnlock'), bN = F(S, el, '_IsBuy');
         if (!uN) continue;
         total++;
         if (Number(readValue(S.buf, uN)) > 0) unlocked++;
-        if (bN && Number(readValue(S.buf, bN)) > 0) bought++;
+        // Game modes (0, 1) have no _IsBuy purchase state
+        if (bid === 0 || bid === 1 ? Number(readValue(S.buf, uN)) > 0 : (bN && Number(readValue(S.buf, bN)) > 0)) bought++;
       }
       out.exShop = { total, unlocked, bought, locked: total - unlocked, unbought: total - bought };
     }
   }
   if (gc) {
-    const countCos = (field) => {
+    const countCos = (field, validSet) => {
       const arr = F(S, gc, field);
       if (!arr || !arr.items) return null;
       let total = 0, unlocked = 0;
       for (const nid of arr.items) {
         const o = S.parsed.nodes[nid];
         const idN = F(S, o, '_ID'), uN = F(S, o, '_IsUnlock');
-        if (!uN || (idN && Number(readValue(S.buf, idN)) === 0)) continue;
+        const id = idN ? Number(readValue(S.buf, idN)) : 0;
+        if (!uN || !validSet.has(id)) continue;
         total++;
         if (Number(readValue(S.buf, uN)) > 0) unlocked++;
       }
       return { total, unlocked, locked: total - unlocked };
     };
-    out.costumes = countCos('saveCostumeDatas');
-    out.accessories = countCos('saveAccessoryDatas');
+    out.costumes = countCos('saveCostumeDatas', VALID_COSTUME_IDS);
+    out.accessories = countCos('saveAccessoryDatas', VALID_ACCESSORY_IDS);
   }
   if (sg) {
     const arr = F(S, sg, 'ScoreDatas');
@@ -476,6 +721,7 @@ function profileUnlocks(S) {
       out.gallery = { total, cleared, sRank, allCoins };
     }
   }
+  out.newMarks = countStuckNewMarks(S);
   return out;
 }
 
@@ -491,40 +737,48 @@ function setProfileUnlocks(S, kind, action) {
     return true;
   };
   let changed = 0;
-  if (kind === 'exShop') {
+  if (kind === 'newMarks' && action === 'clear') {
+    changed += clearProfileNewMarks(S, true);
+  } else if (kind === 'exShop') {
     const arr = gr && F(S, gr, 'SaveRecordExShopList');
     if (!arr || !arr.items) throw new Error('Extra Content Shop data not found');
     for (const nid of arr.items) {
       const el = F(S, S.parsed.nodes[nid], 'ElementData');
       if (!el) continue;
+      const bidN = F(S, el, '_BonusID');
+      const bid = bidN ? Number(readValue(S.buf, bidN)) : -1;
+      if (!VALID_EXSHOP_IDS.has(bid)) continue;
       let ch = false;
       if (action === 'unlock-all') {
         if (setF(el, '_IsUnlock', 1)) ch = true;
-        if (ch) setF(el, '_IsNewMark', 0);
+        setF(el, '_IsNewMark', 0);
       } else if (action === 'buy-all') {
         if (setF(el, '_IsUnlock', 1)) ch = true;
-        if (setF(el, '_IsBuy', 1)) ch = true;
-        if (ch) setF(el, '_IsNewMark', 0);
+        if (bid !== 0 && bid !== 1 && setF(el, '_IsBuy', 1)) ch = true;
+        setF(el, '_IsNewMark', 0);
       } else if (action === 'reset-all') {
         if (setF(el, '_IsUnlock', 0)) ch = true;
         if (setF(el, '_IsBuy', 0)) ch = true;
-        if (ch) setF(el, '_IsNewMark', 0);
+        setF(el, '_IsNewMark', 0);
       } else throw new Error('Unknown action');
       if (ch) changed++;
     }
-    // In RE4 Remake, Extra Content Shop costumes & accessories require both ExShop _IsBuy=1 and GuiCostumeManager _IsUnlock=1
+    // Sync only real earnable GuiCostumeManager costumes & accessories so RE4 keeps them unlocked without spawning invisible NEW dots
     if (action === 'buy-all' && gc) {
-      for (const field of ['saveCostumeDatas', 'saveAccessoryDatas']) {
+      for (const [field, validSet] of [['saveCostumeDatas', VALID_COSTUME_IDS], ['saveAccessoryDatas', VALID_ACCESSORY_IDS]]) {
         const carr = F(S, gc, field);
         if (!carr || !carr.items) continue;
         for (const nid of carr.items) {
           const o = S.parsed.nodes[nid];
           const idN = F(S, o, '_ID');
-          if (idN && Number(readValue(S.buf, idN)) === 0) continue;
-          if (setF(o, '_IsUnlock', 1)) { setF(o, '_IsNewMark', 0); changed++; }
+          const id = idN ? Number(readValue(S.buf, idN)) : 0;
+          if (!validSet.has(id)) continue;
+          if (setF(o, '_IsUnlock', 1)) changed++;
+          setF(o, '_IsNewMark', 0);
         }
       }
     }
+    changed += clearProfileNewMarks(S, false);
   } else if (kind === 'challengesMain' || kind === 'challengesSw') {
     const field = kind === 'challengesMain' ? 'SaveRecordList' : 'SaveRecordList_Cp11';
     const arr = gr && F(S, gr, field);
@@ -543,6 +797,7 @@ function setProfileUnlocks(S, kind, action) {
     }
   } else if (kind === 'costumes' || kind === 'accessories') {
     const field = kind === 'costumes' ? 'saveCostumeDatas' : 'saveAccessoryDatas';
+    const validSet = kind === 'costumes' ? VALID_COSTUME_IDS : VALID_ACCESSORY_IDS;
     const arr = gc && F(S, gc, field);
     if (!arr || !arr.items) throw new Error('Costume/Accessory data not found');
     const on = action === 'unlock-all' ? 1 : action === 'reset-all' ? 0 : null;
@@ -550,12 +805,12 @@ function setProfileUnlocks(S, kind, action) {
     for (const nid of arr.items) {
       const o = S.parsed.nodes[nid];
       const idN = F(S, o, '_ID');
-      if (idN && Number(readValue(S.buf, idN)) === 0) continue;
-      if (setF(o, '_IsUnlock', on)) {
-        setF(o, '_IsNewMark', 0);
-        changed++;
-      }
+      const id = idN ? Number(readValue(S.buf, idN)) : 0;
+      if (!validSet.has(id)) continue;
+      if (setF(o, '_IsUnlock', on)) changed++;
+      setF(o, '_IsNewMark', 0);
     }
+    changed += clearProfileNewMarks(S, false);
   } else if (kind === 'gallery') {
     const arr = sg && F(S, sg, 'ScoreDatas');
     if (!arr || !arr.items) throw new Error('Profile Shooting Gallery data not found');
@@ -579,7 +834,7 @@ function setProfileUnlocks(S, kind, action) {
   } else {
     throw new Error('Unknown profile unlock category');
   }
-  return { ok: true, changed, profileUnlocks: profileUnlocks(S) };
+  return { ok: true, changed, profileUnlocks: profileUnlocks(S), profileRewards: profileRewards(S) };
 }
 
 // ---- 8. Case Loadout Export / Import (.json) -------------------------------
@@ -982,8 +1237,9 @@ function unlockMercenariesRewardsInPlace(S, which) {
         const o = S.parsed.nodes[nid];
         const idN = F(S, o, '_ID');
         const cid = idN ? Number(readValue(S.buf, idN)) : 0;
-        if (cid === 300 || cid === 301) {
-          if (setF(o, '_IsUnlock', 1)) { setF(o, '_IsNewMark', 0); changed++; }
+        if (cid === 300) {
+          if (setF(o, '_IsUnlock', 1)) changed++;
+          setF(o, '_IsNewMark', 0);
         }
       }
     }
@@ -1272,7 +1528,7 @@ const PROFILE_REWARDS = [
   // Key costumes & modes (Main Story)
   { bonusId: 29, guiCostumeId: 112, group: 'costumes', key: 'rw_ashleyArmor' },
   { bonusId: 19, guiCostumeId: 102, group: 'costumes', key: 'rw_leonPinstripe' },
-  { bonusId: 424, guiCostumeIds: [300, 301], group: 'costumes', key: 'rw_leonRpd' },
+  { bonusId: 424, guiCostumeId: 300, group: 'costumes', key: 'rw_leonRpd' },
   { bonusId: 0, group: 'costumes', key: 'rw_proMain' },
   { bonusId: 1, group: 'costumes', key: 'rw_proSw' },
   // Separate Ways rewards (Ada)
@@ -1390,6 +1646,7 @@ function setProfileReward(S, bonusId, mode) {
       }
     }
   }
+  if (changed && mode === 'buy') changed += clearProfileNewMarks(S, false);
   return { ok: true, changed, profileRewards: profileRewards(S), profileUnlocks: profileUnlocks(S) };
 }
 
@@ -1463,6 +1720,9 @@ function describeExtraChanges(S, O) {
     }
     if (pO.gallery && pN.gallery && (pO.gallery.sRank !== pN.gallery.sRank || pO.gallery.allCoins !== pN.gallery.allCoins)) {
       out.push({ icon: 'trophy', text: `Profile Shooting Gallery: ${pO.gallery.sRank} → ${pN.gallery.sRank} S-ranks` });
+    }
+    if (pO.newMarks && pN.newMarks && (pO.newMarks.dirtyUnused !== pN.newMarks.dirtyUnused || pO.newMarks.unreadMarks !== pN.newMarks.unreadMarks)) {
+      out.push({ icon: 'check', text: `Cleared stuck NEW badges / unused profile slots (${pO.newMarks.dirtyUnused}→${pN.newMarks.dirtyUnused} unused, ${pO.newMarks.unreadMarks}→${pN.newMarks.unreadMarks} marks)` });
     }
   }
   const mcO = mercenaries(O), mcN = mercenaries(S);

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.2
+- **Fixed permanent glowing orange `NEW` dot on the Main Story `Extras` menu after "Unlock & buy all"**: verified live in-game that buying Separate Ways accessories via the Profile Unlocker caused `re4.exe` on startup to insert unchecked `NewMarkRequest_ExShopAccessoryCommon` entries (`AccessoryId` `2010`, `2012`, `2013`, `_Category = 20`, `_IsChecked = 0`) that cannot be cleared from the Main Story `Extras` menu — and previous bulk unlockers also flipped unused `*End` sentinels, unused dev costume/accessory slots, and unowned Deluxe DLC entries.
+- **Preventive & 1-click repair in Profile Unlocker (`data00-1.bin`)**:
+  - Bulk **Extra Content Shop**, **Costumes**, and **Accessories** unlockers now touch ONLY real earnable entries (`265` ExShop items, `11` costumes, `34` accessories — skipping `*End` sentinels, unused placeholders, and unowned Deluxe DLC).
+  - Automatically pre-registers checked (`_IsChecked = 1`) `NewMarkRequest_ExShopAccessoryCommon` (`_Category = 20`) and `NewMarkRequest_ExShopCostumeCommon` (`_Category = 30`) entries in `NewMarkGuiManagerSystemSaveData.Requests` so the orange dot never appears on startup.
+  - Added a 1-click **Fix orange dots** button in **Profile Unlocker (`data00-1.bin`)** to immediately cure profiles already affected by `v1.3.0–1.4.1`.
+
+### Details
+- **Profile Unlocker & NEW-mark hygiene** (`app/extras.js`, `app/public/extras.js`, `app/public/i18n.js`, `tests/run.js`):
+  - Added exact whitelists (`VALID_EXSHOP_IDS`, `VALID_COSTUME_IDS`, `VALID_ACCESSORY_IDS`) and `clearProfileNewMarks()` + `ensureCheckedNewMarks()` (inserting missing checked `NewMarkRequest_ExShopAccessoryCommon` / `NewMarkRequest_ExShopCostumeCommon` objects into `NewMarkGuiManagerSystemSaveData.Requests` via `serialize()`).
+  - Verified live in-game that clearing `2010 / 2012 / 2013` removes the stuck orange dot on `Extras` immediately, and verified automated suite (**142 passed, 0 failed**).
+
 ## 1.4.1
 - **Unlock All Mercenaries Characters, Stages & Rewards (Before Even Playing!)**: upgraded the **Mercenaries** tab in `data00-1.bin` to directly edit `InfoSaveData` (`UnlockCharaKinds`, `UnlockStageKinds`, `DispNewCharaKinds`, `DispNewStageKinds`), Extra Content Shop, and `GuiCostumeManager`:
   - One-click **Unlock All Characters, Stages & Rewards** (unlocks all 8 characters — Leon, Leon Pinstripe, Luis, Krauser, HUNK, Ada, Ada Dress, Wesker — all 4 stages — Village, Castle, Island, The Docks — plus **Handcannon**, **Leon R.P.D. Uniform**, and all 5 **Mercenaries Figures**).

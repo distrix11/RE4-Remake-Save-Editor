@@ -11,7 +11,7 @@ TAGS (suggestions)
 save editor, utility, inventory, attache case, money, pesetas, weapon upgrades, backup, tool
 
 VERSION
-1.4.1
+1.4.2
 
 SHORT SUMMARY (max ~350 characters)
 Unofficial local save editor for Resident Evil 4 (2023, Steam): Challenge Run Fixer, NG+ to New Game (S+), The Mercenaries Editor, Selective & Full Profile Unlocker, SteamID Re-signer, Charms & Gallery, Health & DA, Castellans, Files, 3D Case, Ctrl+K Palette, Merchant Flame theme, EN/RU.
@@ -20,7 +20,7 @@ REQUIREMENTS FIELD
 Windows 10/11, Steam version of Resident Evil 4 (2023), Node.js 20 or newer (LTS). No .NET needed.
 
 FILE
-RE4SaveEditor-1.4.1-nexus.zip  (main file)
+RE4SaveEditor-1.4.2-nexus.zip  (main file)
 File description: Script-only package. Install Node.js LTS once, extract the zip, double-click Start RE4 Save Editor.js.
 
 ==========================================================================================
@@ -99,9 +99,9 @@ This package needs [url=https://nodejs.org]Node.js[/url] 20 or newer, installed 
 [size=2][i]Unofficial fan tool, not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. The package contains no game assets.[/i][/size]
 
 ==========================================================================================
-CHANGELOG ENTRY FOR THE FILE (version 1.4.1)
+CHANGELOG ENTRY FOR THE FILE (version 1.4.2)
 ==========================================================================================
-Unlock All Mercenaries Characters, Stages & Rewards (works before even playing the mode!):
-- Added 1-click "Unlock All Characters, Stages & Rewards" on the Mercenaries tab (data00-1.bin) — directly unlocks all 8 characters (Leon, Leon Pinstripe, Luis, Krauser, HUNK, Ada, Ada Dress, Wesker), all 4 stages (Village, Castle, Island, The Docks), Handcannon, Leon R.P.D. Uniform, and all 5 Mercenaries figures without needing to play a match first or fake high scores.
-- Added individual character & stage unlock toggle chips (edits InfoSaveData UnlockCharaKinds & UnlockStageKinds with full Undo/Redo and pre-save diff).
-- Works even on fresh profiles where the HighScores table has not been initialized yet; bulk rank buttons (All S+ / All S++ / Handcannon) now also automatically unlock the roster and rewards (including both Main Story and Mercenaries R.P.D. Leon costume entries).
+Hotfix for permanent glowing orange NEW dot on the Main Story "Extras" menu after using Profile Unlocker ("Unlock & buy all"):
+- Root-caused and verified in-game: buying Separate Ways accessories via the editor caused RE4 Remake on startup to append unchecked NewMarkRequest_ExShopAccessoryCommon entries (AccessoryId 2010, 2012, 2013) that stay stuck orange on the Main Story Extras menu, and older versions also toggled unused/sentinel/unowned-DLC slots.
+- Profile Unlocker (data00-1.bin) now unlocks only real earnable items (skipping *End sentinels, unused dev placeholders, and unowned Deluxe DLC) and automatically marks all unlocked Costume/Accessory NEW entries as checked (_IsChecked = 1) in NewMarkGuiManagerSystemSaveData so the orange dot never gets stuck.
+- Added a 1-click "Fix orange dots" button in Profile & settings (data00-1.bin) to immediately fix profiles already affected by v1.3.0-v1.4.1.

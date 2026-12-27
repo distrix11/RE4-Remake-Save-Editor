@@ -495,6 +495,16 @@ function renderProfileUnlocks(root) {
       [t('gallerySRankAll'), 'gallery', 's-rank-all', '', pu.gallery.sRank === pu.gallery.total && pu.gallery.allCoins === pu.gallery.total],
     ]);
   }
+  if (pu.newMarks) {
+    const nm = pu.newMarks;
+    const hasIssues = nm.dirtyUnused > 0 || nm.unreadMarks > 0;
+    const stat = nm.dirtyUnused > 0
+      ? t('newMarksDirtyStat', { unused: nm.dirtyUnused, marks: nm.unreadMarks })
+      : (nm.unreadMarks > 0 ? t('newMarksUnreadStat', { marks: nm.unreadMarks }) : t('newMarksCleanStat'));
+    addRow(t('newMarksRowTitle'), stat, !hasIssues, [
+      [t('newMarksFixBtn'), 'newMarks', 'clear', nm.dirtyUnused > 0 ? 'pri' : '', !hasIssues],
+    ]);
+  }
   card.append(tbl);
   card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('profileUnlockerNote')) + '</p>');
   root.append(card);
