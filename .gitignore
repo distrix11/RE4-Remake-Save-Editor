@@ -45,3 +45,6 @@ ehthumbs.db
 *.tmp
 *.re4tmp
 *.zip
+
+# Local Nexus Mods page descriptions (keep docs PNG assets tracked for raw image URLs)
+docs/NEXUS-*.txt
