@@ -61,4 +61,28 @@ function readAchievements(saveDir, lang = 'english') {
   }
 }
 
-module.exports = { readAchievements, steamPaths, parseKV };
+// Every <Steam>/userdata/<account>/2050650/remote/win64_save that contains saves (newest first).
+const SAVE_RE = /^data[0-9-]+(Slot)?\.bin$/;
+function detectSaveDirs() {
+  const roots = [];
+  try {
+    const out = require('child_process').execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const m = /SteamPath\s+REG_SZ\s+(.+)/.exec(out); if (m) roots.push(m[1].trim());
+  } catch { /* Steam not registered */ }
+  roots.push('C:/Program Files (x86)/Steam', 'C:/Program Files/Steam');
+  const found = []; const seen = new Set();
+  for (const r of roots) {
+    const ud = path.join(r, 'userdata'); if (!fs.existsSync(ud)) continue;
+    for (const acc of fs.readdirSync(ud)) {
+      const dir = path.join(ud, acc, '2050650', 'remote', 'win64_save');
+      if (seen.has(dir.toLowerCase())) continue;
+      try {
+        const files = fs.readdirSync(dir).filter((x) => SAVE_RE.test(x));
+        if (files.length) { seen.add(dir.toLowerCase()); found.push({ dir, account: acc, mtime: Math.max(...files.map((x) => fs.statSync(path.join(dir, x)).mtimeMs)) }); }
+      } catch { /* no saves for this account */ }
+    }
+  }
+  return found.sort((x, y) => y.mtime - x.mtime);
+}
+
+module.exports = { detectSaveDirs, readAchievements, steamPaths, parseKV };

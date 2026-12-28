@@ -30,17 +30,17 @@ function toast(msg, kind) {
   const t = $('#toast'); t.textContent = msg; t.className = (kind || '') + ' show';
   clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), kind === 'err' ? 9000 : 4500);
 }
-const hours = (us) => { const s = Math.floor(Number(us) / 1e6); return `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`; };
+const hm = (mins) => Math.floor(mins / 60) + ' ' + t('hoursShort') + ' ' + (mins % 60) + ' ' + t('minsShort');
+const hours = (us) => { const s = Math.floor(Number(us) / 1e6); return hm(Math.floor(s / 60)); };
 const slotTitle = (n) => {
   const m = /^data(\d+)Slot\.bin$/.exec(n);
-  if (m) return 'Slot ' + m[1];
+  if (m) return t('slotN', { n: m[1] });
   if (n === 'data00-1.bin') return typeof t === 'function' ? t('fileProfileSettings') : 'Profile & settings';
   if (n === 'data000.bin') return typeof t === 'function' ? t('fileAutosave') : 'Autosave (service)';
   return n;
 };
-const INV_TITLES = ['Case (weapons, ammo, healing)', 'Recipes, cases, charms', 'Key items', 'Treasures'];
 const itemName = (it) => userNames[it.itemId.value] || it.name;
-const catName = (c) => (c && cfg.categories[c]) || 'Other';
+const catName = (c) => (c === 'key' ? t('invKeys') : c === 'treasure' ? t('invTreasures') : t('cat_' + (c && cfg.categories[c] ? c : 'other')));
 
 function setButtons() { const on = !!(data && cur); $('#bMore').disabled = !on; for (const id of ['bRevert', 'bCheckpoint', 'bRestore', 'bOut', 'bGame']) if ($('#' + id)) $('#' + id).disabled = !on;
   $('#bCopy').disabled = !(on && /^data\d{3}Slot\.bin$/.test(cur)); updateDirty(); }
@@ -64,7 +64,7 @@ function ask({ title, text, buttons }) {
   return new Promise((done) => {
     const m = document.createElement('div'); m.className = 'modal on ask';
     const d = document.createElement('div'); d.className = 'dlg'; d.style.width = 'min(540px,100%)';
-    d.innerHTML = '<header><h3 style="margin:0">' + esc(title || 'Please confirm') + '</h3></header><div class="body"><p style="margin:0;white-space:pre-line;line-height:1.5">' + esc(text) + '</p></div>';
+    d.innerHTML = '<header><h3 style="margin:0">' + esc(title || t('confirmTitle')) + '</h3></header><div class="body"><p style="margin:0;white-space:pre-line;line-height:1.5">' + esc(text) + '</p></div>';
     const f = document.createElement('footer'); f.append(Object.assign(document.createElement('span'), { className: 'sp' }));
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(null); } };
     const end = (v) => { document.removeEventListener('keydown', key, true); m.remove(); done(v); };
@@ -92,7 +92,6 @@ function askPrompt({ title, text, value, ok }) {
   });
 }
 const sure = (title, text, ok, o = {}) => ask({ title, text, buttons: [{ id: 'no', label: o.cancel || t('cancel') }, { id: 'yes', label: ok, kind: o.danger ? 'pri danger-pri' : 'pri' }] }).then((v) => v === 'yes');
-const RUNNING = 'The game (re4.exe) is running.\n\nIf the game has saved this slot since it was started, it refuses the changed file ("incompatible save data") until you restart the game; nothing is broken, the slot loads after a restart. If the game saves this slot later, it also overwrites what the editor writes now.\n\nSafest: close the game, write, then start it.';
 
 const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable;
 const dialogOpen = () => !!document.querySelector('.modal.on');
@@ -162,7 +161,7 @@ function optLabel(f) {
   if (!s) return title;
   const si = s.slotInfo, diff = s.difficultyName || (si && si.difficultyText);
   const saves = si && si.saves != null ? si.saves : s.saveCount;
-  return [title, diff, si && si.chapter ? 'Ch. ' + si.chapter : null, si && si.playthrough > 1 ? 'New Game+' : null, saves != null ? saves + ' saves' : null, hours(s.playTime), fmt(s.ptas) + ' PTAS'].filter(Boolean).join(' · ');
+  return [title, diff, si && si.chapter ? t('chapterShort', { n: si.chapter }) : null, si && si.playthrough > 1 ? 'New Game+' : null, saves != null ? t('savesCount', { n: saves }) : null, hours(s.playTime), fmt(s.ptas) + ' PTAS'].filter(Boolean).join(' · ');
 }
 // the start screen: a card for every save slot (look of the case, chapter, play time, money); a click opens it
 const SKIN_PIC = { 124176000: 'case_silver', 124177600: 'case_black', 124179200: 'case_leather', 124192000: 'case_gold', 124193600: 'case_classic' };
@@ -297,12 +296,12 @@ function showClashes() {
   const el = $('#caseBanner'); const bad = caseClashes();
   if (!bad.length) { el.hidden = true; return; }
   const names = [...new Set(bad.map((i) => itemName(i) || 'item #' + i.itemId.value))].join(', ');
-  el.innerHTML = ic('close') + '<span>In the case, <b>' + esc(names) + '</b> ' + (bad.length > 1 ? 'overlap or stick out' : 'overlaps another item or sticks out') + '. The game deletes such items when it loads the slot.</span><span class="sp"></span>';
-  const show = document.createElement('button'); show.className = 'sm'; show.textContent = 'Show';
+  el.innerHTML = ic('close') + '<span>' + esc(t('clashBanner', { names })) + '</span><span class="sp"></span>';
+  const show = document.createElement('button'); show.className = 'sm'; show.textContent = t('showBtn');
   show.onclick = () => { tab = 'inv'; ui.inv = 0; ui.view = '3d'; render(); };
-  const sort = document.createElement('button'); sort.className = 'pri sm'; sort.textContent = 'Sort the case';
-  sort.title = 'Packs every item into a free place (Undo takes it back)';
-  sort.onclick = () => structural('sort', { inv: 0 }, 'Case sorted: every item has its own place now');
+  const sort = document.createElement('button'); sort.className = 'pri sm'; sort.textContent = t('sortCase');
+  sort.title = t('sortCaseHint');
+  sort.onclick = () => structural('sort', { inv: 0 }, t('toastSorted'));
   el.append(show, sort); el.hidden = false;
 }
 
@@ -332,7 +331,7 @@ function render() {
 // ---------------------------------------------------------------- overview (money + slot stats + S+ rank tracker)
 function fmtHM(hoursFloat) {
   const mins = Math.max(0, Math.floor(hoursFloat * 60));
-  return Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min';
+  return hm(mins);
 }
 function renderMoney(root) {
   const o = data.overview;
@@ -751,6 +750,7 @@ function renderFiles(root) {
       const b = document.createElement('button');
       b.className = 'sm' + (it.needsRepair ? ' pri' : (it.unlocked ? ' ghost' : ''));
       b.textContent = it.needsRepair ? t('fileFixCh1Btn') : (it.unlocked ? t('tutorialBtnLock') : t('tutorialBtnUnlock'));
+      if (it.storyLinked && it.unlocked && !it.needsRepair) { b.disabled = true; b.title = t('filesStoryKept'); }
       b.onclick = () => fileDo('toggle', it.id);
       td.append(b);
     }
@@ -770,19 +770,19 @@ async function fileDo(action, target) {
         toast(r.changed ? t('toastFilesUnlocked', { changed: r.changed, unlocked: r.unlocked, total: r.total }) : t('toastFilesAlready'), r.changed ? 'ok' : '');
       }
     } else if (action === 'repair-ch1') toast(t('toastFilesRepairedCh1', { unlocked: r.unlocked, total: r.total }), 'ok');
-    else if (action === 'reset-all') toast(r.changed ? t('toastFilesReset', { changed: r.changed }) : t('toastFilesNoneReset'), r.changed ? 'ok' : '');
+    else if (action === 'reset-all') toast(r.changed ? t('toastFilesReset', { changed: r.changed }) + (r.keptStory ? '\n' + t('filesStoryKept') : '') : t(r.keptStory ? 'filesStoryKept' : 'toastFilesNoneReset'), r.changed ? 'ok' : '');
     else toast(t('toastFileToggled', { unlocked: r.unlocked, total: r.total }), 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }
 
 // ---------------------------------------------------------------- inventory
 // The save keeps more inventories than the four the game shows Leon (or Ada) with: copies kept for other parts of the story. They are named by their kind.
-const OTHER_KIND = { InventorySaveData: 'Other case', UniqueInventorySaveData: 'Other recipes and charms', KeyItemInventorySaveData: 'Other key items', TreasureInventorySaveData: 'Other treasures' };
+const OTHER_KIND = { InventorySaveData: 'otherCase', UniqueInventorySaveData: 'otherRecipes', KeyItemInventorySaveData: 'otherKeys', TreasureInventorySaveData: 'otherTreasures' };
 const INV_TITLE_KEYS = ['invCase', 'invRecipes', 'invKeys', 'invTreasures'];
 function invTitle(i) {
   if (INV_TITLE_KEYS[i]) return t(INV_TITLE_KEYS[i]);
-  const v = data && data.inventories[i]; const base = (v && OTHER_KIND[v.kind]) || 'Other inventory';
-  const same = data ? data.inventories.filter((x) => x.index >= 4 && x.items.length && (OTHER_KIND[x.kind] || 'Other inventory') === base) : [];
+  const v = data && data.inventories[i]; const kindKey = (v && OTHER_KIND[v.kind]) || 'otherInventory', base = t(kindKey);
+  const same = data ? data.inventories.filter((x) => x.index >= 4 && x.items.length && (OTHER_KIND[x.kind] || 'otherInventory') === kindKey) : [];
   return same.length > 1 ? base + ' ' + (same.findIndex((x) => x.index === i) + 1) : base;
 }
 function renderInventory(root) {
@@ -798,21 +798,21 @@ function renderInventory(root) {
   const chips = document.createElement('div'); chips.className = 'chips';
   for (const v of visible) {
     const b = document.createElement('button'); b.className = 'chip' + (v.index === ui.inv ? ' on' : ''); b.innerHTML = ic(INV_ICON[v.index] || 'case') + esc(invTitle(v.index)) + '<span class="dim" style="margin-left:5px">(' + v.items.length + ')</span>';
-    if (v.index >= 4) b.title = 'Kept by the game for another part of the story (another character or chapter). Change it only if you know what it is.';
+    if (v.index >= 4) b.title = t('otherInvHint');
     b.onclick = () => { ui.inv = v.index; ui.cat = 'all'; render(); }; chips.append(b);
   }
   if (data.storage) {
     const b = document.createElement('button'); b.className = 'chip' + (ui.inv === 'storage' ? ' on' : ''); b.innerHTML = ic('case') + esc(t('invStorage')) + '<span class="dim" style="margin-left:5px">(' + data.storage.length + ')</span>';
-    b.title = 'The storage: weapons kept out of the case'; b.onclick = () => { ui.inv = 'storage'; render(); }; chips.insertBefore(b, chips.children[4] || null);
+    b.title = t('storageHint'); b.onclick = () => { ui.inv = 'storage'; render(); }; chips.insertBefore(b, chips.children[4] || null);
   }
   if (others.length) {
     const m = document.createElement('button'); m.className = 'chip ghost'; m.textContent = ui.more ? t('invHideOther') : t('invOther', { n: others.length });
-    m.title = 'The save also keeps inventories for other parts of the story. They are not the ones you play with.';
+    m.title = t('otherInvHint');
     m.onclick = () => { ui.more = !ui.more; if (!ui.more && ui.inv >= 4) ui.inv = 0; render(); }; chips.append(m);
   }
   top.append(chips); root.append(top);
   if (inv.index === 'storage') { renderStorage(root); return; }
-  if (inv.index >= 4) { const n = document.createElement('p'); n.className = 'note'; n.style.marginTop = '0'; n.textContent = 'This inventory is kept by the game for another part of the story (another character or chapter); it is not the case you play with. Change it only if you know what it is.'; root.append(n); }
+  if (inv.index >= 4) { const n = document.createElement('p'); n.className = 'note'; n.style.marginTop = '0'; n.textContent = t('otherInvHint'); root.append(n); }
   if (inv.index === 0 && inv.sizes && inv.size) renderCaseBar(root, inv);
   const view3 = ui.view === '3d' && inv.index === 0 && !!inv.grid;
 
@@ -826,7 +826,7 @@ function renderInventory(root) {
   sortSel.innerHTML = [['game', t('sortGame')], ['name', t('sortName')], ['cat', t('sortCat')], ['count', t('sortCount')], ['id', t('sortId')]].map(([v, lbl]) => `<option value="${v}">${esc(lbl)}</option>`).join('');
   sortSel.value = ui.sort;
   const add = document.createElement('button'); add.className = 'pri'; add.innerHTML = ic('plus') + esc(t('addItem')); add.onclick = () => openAdd();
-  const addW = document.createElement('button'); addW.innerHTML = ic('plus') + esc(t('addWeapon')); addW.title = 'Add a new weapon, or copy one from your other slots'; addW.onclick = () => openWeapons();
+  const addW = document.createElement('button'); addW.innerHTML = ic('plus') + esc(t('addWeapon')); addW.title = t('addWeaponHint'); addW.onclick = () => openWeapons();
   const extraBtns = [];
   if (inv.index === 0) extraBtns.push(addW);
   if (inv.index === 3 && inv.items.some((i) => i.sockets && i.sockets.length)) {
@@ -872,8 +872,8 @@ const UNIQUE = ['key', 'special', 'charm'];
 // deleting asks first; a key item gets a stronger warning, because the story may need it
 function confirmDelete(it, nm) {
   const name = nm || 'item #' + it.itemId.value;
-  if (it.cat === 'key') return sure('Delete a key item?', '"' + name + '" is a key item. The story may need it: without it a door or a puzzle may not open and you can get stuck.\n\nDelete it only if you are sure (Undo takes it back before you save).', 'Delete key item', { danger: true });
-  return sure('Delete?', 'Delete "' + name + '" from the inventory?', 'Delete', { danger: true });
+  if (it.cat === 'key') return sure(t('delKeyTitle'), t('delKeyText', { name }), t('del'), { danger: true });
+  return sure(t('del'), t('delText', { name }), t('del'), { danger: true });
 }
 // the sockets of a treasure: a choice of gems of the right shape + exact RE4R Merchant price calculator & optimal auto-fill
 const GEMS = [
@@ -947,7 +947,7 @@ function optimizeAllTreasures() {
     entries.push({ idx: it.idx, gems: best.gems });
     totalVal += best.total * (it.count ? Math.max(1, Number(it.count.value)) : 1);
   }
-  if (!entries.length) { toast('No combinable treasures in inventory', ''); return; }
+  if (!entries.length) { toast(t('noGemTreasures'), ''); return; }
   if (typeof sfx !== 'undefined') sfx.upgrade();
   return structural('gems-all', { inv: 3, entries }, t('toastBestGemsAll', { n: entries.length, val: fmt(totalVal) }));
 }
@@ -959,13 +959,13 @@ function gemRow(inv, it) {
     const sel = document.createElement('select'); sel.style.width = 'auto';
     sel.innerHTML = '<option value="-1">' + esc(t('emptyOpt')) + '</option>' + GEMS.filter((x) => x[2] === s.shape).map(([id, n, , v]) => '<option value="' + id + '">' + n + ' (' + fmt(v) + ')</option>').join('');
     sel.value = String(s.gem); if (sel.value !== String(s.gem)) sel.insertAdjacentHTML('beforeend', '<option value="' + s.gem + '" selected>#' + s.gem + '</option>');
-    sel.onchange = () => structural('gem', { inv: inv.index, idx: it.idx, pos: s.pos, gem: sel.value }, sel.value === '-1' ? 'Socket emptied' : 'Gem set');
+    sel.onchange = () => structural('gem', { inv: inv.index, idx: it.idx, pos: s.pos, gem: sel.value }, sel.value === '-1' ? t('toastSocketEmpty') : t('toastGemSet'));
     l.append(sel); g.append(l);
   }
   const calc = document.createElement('div'); calc.className = 'gem-calc';
   const val = treasureSellValue(it.itemId.value, it.sockets);
   calc.innerHTML = '<span class="dim">' + esc(t('gemValueLabel')) + '</span><span class="price">' + fmt(val.total) + ' PTAS</span>' +
-    '<span class="bonus">' + (val.mult > 1 ? esc(val.name + ' ×' + val.mult.toFixed(1)) : esc(t('gemNoBonus'))) + '</span><span class="sp"></span>';
+    '<span class="bonus">' + (val.mult > 1 ? esc(t('gem_' + val.name.toLowerCase().replace(/[^a-z]/g, '')) + ' ×' + val.mult.toFixed(1)) : esc(t('gemNoBonus'))) + '</span><span class="sp"></span>';
   const bestBtn = document.createElement('button'); bestBtn.className = 'sm'; bestBtn.innerHTML = ic('star') + esc(t('gemBestBtn')); bestBtn.title = t('gemBestTitle');
   bestBtn.onclick = () => {
     const best = bestGemsFor(it.itemId.value, it.sockets);
@@ -977,21 +977,21 @@ function gemRow(inv, it) {
 }
 function renderStorage(root) {
   const note = document.createElement('p'); note.className = 'note'; note.style.marginTop = '0';
-  note.textContent = 'The storage. Weapons kept here keep their upgrades and go with the attachments fitted to them; "To the case" puts one into a free place of the case, and the button with the arrow in the case list puts a weapon or an attachment here.';
+  note.textContent = t('storageHint');
   root.append(note);
   const card = document.createElement('div'); card.className = 'card'; card.style.padding = '4px 10px';
   if (!data.storage.length) { card.innerHTML = '<div class="empty">' + esc(t('storageEmpty')) + '</div>'; root.append(card); return; }
   const tEl = document.createElement('table'); tEl.innerHTML = '<tr><th>' + esc(t('colItem')) + '</th><th style="width:220px">' + esc(t('colUpgrades')) + '</th><th style="width:150px"></th></tr>';
   data.storage.forEach((it, i) => {
     const tr = document.createElement('tr'); const nm = itemName(it) || 'Item #' + it.itemId.value;
-    const up = (it.upg || []).filter((u) => u.key !== 'excl').map((u) => u.level.value).join(' / ') + ((it.upg || []).some((u) => u.key === 'excl' && Number(u.level.value)) ? ' + exclusive' : '');
+    const up = (it.upg || []).filter((u) => u.key !== 'excl').map((u) => u.level.value).join(' / ') + ((it.upg || []).some((u) => u.key === 'excl' && Number(u.level.value)) ? ' + ' + t('exclusive') : '');
     tr.innerHTML = '<td><div class="irow">' + listIcon(it, nm) + '<div><div class="iname">' + esc(nm) + '</div><div class="dim mono" style="font-size:11px">ID ' + it.itemId.value + '</div></div></div></td><td class="dim mono">' + esc(up || '—') + '</td>';
     const td = document.createElement('td'); td.className = 'acts';
-    if (it.upg) { const ub = document.createElement('button'); ub.className = 'sm icon'; ub.title = 'Weapon upgrades'; ub.innerHTML = ic('tools'); ub.onclick = () => { ui.upg['storage:' + i] = !ui.upg['storage:' + i]; render(); }; td.append(ub, ' '); }
+    if (it.upg) { const ub = document.createElement('button'); ub.className = 'sm icon'; ub.title = t('upgrades'); ub.innerHTML = ic('tools'); ub.onclick = () => { ui.upg['storage:' + i] = !ui.upg['storage:' + i]; render(); }; td.append(ub, ' '); }
     const b = document.createElement('button'); b.className = 'sm'; b.innerHTML = ic('case') + esc(t('toTheCase'));
-    if (!canStore(it)) { b.disabled = true; b.title = 'The editor moves only weapons and attachments; the game gives this one out at a typewriter'; }
-    if (STORAGE_ONLY_IDS.includes(String(it.itemId.value))) { b.disabled = true; b.title = 'The game keeps this weapon only in the storage: take it out at a typewriter in the game'; }
-    b.onclick = () => structural('from-storage', { idx: i }, nm + ' is in the case now');
+    if (!canStore(it)) { b.disabled = true; b.title = t('onlyTypewriter'); }
+    if (STORAGE_ONLY_IDS.includes(String(it.itemId.value))) { b.disabled = true; b.title = t('onlyTypewriter'); }
+    b.onclick = () => structural('from-storage', { idx: i }, t('toastInCase', { name: nm }));
     td.append(b); tr.append(td); tEl.append(tr);
     if (it.upg && ui.upg['storage:' + i]) tEl.append(upgRow({ index: 'storage' }, { ...it, idx: i }));
   });
@@ -1011,7 +1011,7 @@ function drawItems(holder, inv) {
     const upgSum = it.upg ? it.upg.filter((u) => u.key !== 'excl').map((u) => u.level.value).join('/') + (it.upg.some((u) => u.key === 'excl' && Number(u.level.value)) ? ' ★' : '') : '';
     const nameTd = document.createElement('td');
     nameTd.innerHTML = `<div class="irow">${listIcon(it, nm)}<div><div class="iname ${nm ? '' : 'u'}">${esc(nm || 'Item #' + it.itemId.value)}${it.equipped ? '<span class="badge-snap" style="margin-left:6px">EQ</span>' : ''}${upgSum ? `<span class="upgsummary" title="${esc(t('colUpgrades'))}">${esc(upgSum)}</span>` : ''}</div><div class="dim mono" style="font-size:11px">ID ${it.itemId.value}${it.slot ? ` · cell ${it.slot.x},${it.slot.y}` : ''}</div></div></div>`;
-    nameTd.querySelector('.iname').style.cursor = 'pointer'; nameTd.querySelector('.iname').title = 'Click to label';
+    nameTd.querySelector('.iname').style.cursor = 'pointer'; nameTd.querySelector('.iname').title = t('clickToLabel');
     nameTd.querySelector('.iname').onclick = async () => {
       const v = await askPrompt({ title: t('renameItemTitle'), text: t('renameItemText', { id: it.itemId.value }), value: nm || '', ok: t('renameSave') });
       if (v === null) return;
@@ -1024,11 +1024,11 @@ function drawItems(holder, inv) {
     const show = fieldsOf(it);
     tr.append(cell(show.count && it.count), cell(show.ammo && it.ammo, 'hide-s'), cell(show.durability && it.durability, 'hide-s'));
     const a = document.createElement('td'); a.className = 'acts';
-    const dup = document.createElement('button'); dup.className = 'sm icon'; dup.innerHTML = ic('copy'); dup.title = 'Create a copy';
-    dup.onclick = () => structural('dup', { inv: inv.index, idx: it.idx }, 'Copy created');
-    const del = document.createElement('button'); del.className = 'sm icon danger'; del.innerHTML = ic('trash'); del.title = 'Delete';
-    del.onclick = async () => { if (await confirmDelete(it, nm)) structural('remove', { inv: inv.index, idx: it.idx }, 'Removed'); };
-    if (UNIQUE.includes(it.cat)) { dup.disabled = true; dup.title = 'There is only one of these in the game: it cannot be copied'; }
+    const dup = document.createElement('button'); dup.className = 'sm icon'; dup.innerHTML = ic('copy'); dup.title = t('makeCopy');
+    dup.onclick = () => structural('dup', { inv: inv.index, idx: it.idx }, t('toastCopyMade'));
+    const del = document.createElement('button'); del.className = 'sm icon danger'; del.innerHTML = ic('trash'); del.title = t('del');
+    del.onclick = async () => { if (await confirmDelete(it, nm)) structural('remove', { inv: inv.index, idx: it.idx }, t('toastRemoved')); };
+    if (UNIQUE.includes(it.cat)) { dup.disabled = true; dup.title = t('uniqueItem'); }
     if (inv.index === 0 && it.cls === 'WeaponItem' && data.equipped) {
       const isKnife = /Knife/.test(it.name || '') || (it.upg || []).some((u) => u.key === 'dura');
       const eqSlot = isKnife ? 1 : 0;
@@ -1039,11 +1039,11 @@ function drawItems(holder, inv) {
       a.append(eb, ' ');
     }
     if (inv.index === 0 && canStore(it) && data.storage) {
-      const sb = document.createElement('button'); sb.className = 'sm icon'; sb.title = 'Put into the storage'; sb.innerHTML = ic('export');
-      sb.onclick = () => structural('to-storage', { idx: it.idx }, (nm || 'Weapon') + ' is in the storage now'); a.append(sb, ' ');
+      const sb = document.createElement('button'); sb.className = 'sm icon'; sb.title = t('toStorage'); sb.innerHTML = ic('export');
+      sb.onclick = () => structural('to-storage', { idx: it.idx }, t('toastInStorage', { name: nm || '#' + it.itemId.value })); a.append(sb, ' ');
     }
     if (it.upg) {
-      const ub = document.createElement('button'); ub.className = 'sm icon'; ub.title = 'Weapon upgrades'; ub.innerHTML = ic('tools');
+      const ub = document.createElement('button'); ub.className = 'sm icon'; ub.title = t('upgrades'); ub.innerHTML = ic('tools');
       ub.onclick = () => { ui.upg[inv.index + ':' + it.idx] = !ui.upg[inv.index + ':' + it.idx]; render(); };
       a.append(ub, ' ');
     }
@@ -1054,15 +1054,15 @@ function drawItems(holder, inv) {
   card.append(tEl); holder.append(card);
   if (!list.length) holder.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>';
   const info = document.createElement('p'); info.className = 'note';
-  info.textContent = inv.grid && inv.index === 0 ? `Case size: ${inv.grid[0]}×${inv.grid[1]} cells (estimate). New items go to the first free spot that fits; if they end up overlapping others in game, move them there.` : '';
+  info.textContent = inv.grid && inv.index === 0 ? t('caseSizeInfo', { w: inv.grid[0], h: inv.grid[1] }) : '';
   holder.append(info);
 }
 async function structural(op, body, okMsg) {
   try {
     const r = await api(op, { name: cur, ...body });
     applyFresh(r); setButtons(); render();
-    if (r.placedAt === false) okMsg += '\nIt does not fit at the chosen cell, so it went to the first free place.';
-    toast(okMsg + (r.warn ? '\nWarning: the free spot was found approximately - check the layout in game.' : ''), r.warn ? '' : 'ok');
+    if (r.placedAt === false) okMsg += '\n' + t('notAtCell');
+    toast(okMsg + (r.warn ? '\n' + t('approxSpot') : ''), r.warn ? '' : 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -1088,7 +1088,7 @@ function renderQuests(root) {
   }
   const sumTag = document.createElement('span'); sumTag.className = 'tag'; sumTag.innerHTML = ic('gem') + esc(t('questSummary', { done: doneCnt, total: data.quests.length, spinel: spinelLeft }));
   const all = document.createElement('button'); all.className = 'pri'; all.innerHTML = ic('check') + esc(t('completeAllQuests'));
-  all.onclick = async () => { if (await sure('Complete all requests?', 'Mark the goals of all requests in this slot as completed? Blue medallions and requests that need an item handed in are left to the game.', 'Complete all')) questDo('all'); };
+  all.onclick = async () => { if (await sure(t('questAllTitle'), t('questAllText'), t('questCompleteBtn'))) questDo('all'); };
   bar.append(seg, sumTag, Object.assign(document.createElement('span'), { className: 'sp' }), all); root.append(bar);
   const card = document.createElement('div'); card.className = 'card'; card.style.padding = '4px 10px';
   const tEl = document.createElement('table');
@@ -1104,12 +1104,12 @@ function renderQuests(root) {
     const info = cfg.questInfo && cfg.questInfo[q.id];
     const goals = q.subs.map((s) => {
       const ok = s.completed && Number(s.completed.value) === 1;
-      const nm = s.type === 'Item' ? 'Bring: ' + (s.itemName || (info && info.item) || '#' + s.item) + (s.num ? ' ×' + s.num : '') : s.type === 'Flag' ? 'Goal' : 'In the game only';
+      const nm = s.type === 'Item' ? t('questBring', { item: (s.itemName || (info && info.item) || '#' + s.item) + (s.num ? ' ×' + s.num : '') }) : s.type === 'Flag' ? t('questGoal') : t('questInGame');
       return `<span class="tag ${ok ? 'st-done' : ''}" style="margin:0 4px 4px 0">${ic(ok ? 'check' : 'circle')}${esc(nm)}</span>`;
     }).join('');
     const doable = q.subs.some((s) => s.type === 'Flag' && s.completed && Number(s.completed.value) !== 1);
     const itemSub = st !== 'done' && q.subs.find((s) => s.type === 'Item' && s.item && cfg.catalog[String(s.item)] && !cfg.catalog[String(s.item)].x);
-    const head = info ? `<div class="iname">${esc(info.n)}</div><div class="dim" style="font-size:12px;margin:2px 0 4px">${esc(info.d)}${info.r ? ' ' + esc(t('questReward', { n: info.r })) : ''}</div>` : '<div class="iname u">Request without description</div>';
+    const head = info ? `<div class="iname">${esc(info.n)}</div><div class="dim" style="font-size:12px;margin:2px 0 4px">${esc(info.d)}${info.r ? ' ' + esc(t('questReward', { n: info.r })) : ''}</div>` : '<div class="iname u">' + esc(t('questNoDesc')) + '</div>';
     tr.innerHTML = `<td class="mono">${q.id}</td><td>${head}${goals}</td><td><span class="tag ${st === 'done' ? 'st-done' : st === 'part' ? 'st-part' : ''}">${ic(st === 'done' ? 'check' : 'circle')}${esc(label[st])}</span></td><td class="hide-s mono">${q.retry}</td>`;
     const td = document.createElement('td'); td.className = 'acts';
     if (itemSub) {
@@ -1117,8 +1117,8 @@ function renderQuests(root) {
       const iname = itemSub.itemName || cfg.catalog[String(itemSub.item)].n;
       const qty = Math.max(1, Number(itemSub.num) || 1);
       addB.innerHTML = ic('plus') + esc(t('questAddItemBtn', { item: iname + (qty > 1 ? ' ×' + qty : '') }));
-      addB.title = 'Add the required item(s) directly to your inventory so you can sell them to the Merchant';
-      addB.onclick = () => structural('add', { itemId: String(itemSub.item), count: qty }, iname + (qty > 1 ? ' ×' + qty : '') + ' added');
+      addB.title = t('questAddHint');
+      addB.onclick = () => structural('add', { itemId: String(itemSub.item), count: qty }, t('toastItemAdded', { name: iname + (qty > 1 ? ' ×' + qty : '') }));
       td.append(addB);
     } else {
       const b = document.createElement('button'); b.className = 'sm'; b.innerHTML = ic('check') + esc(t('questCompleteBtn')); b.disabled = !doable;
@@ -1134,7 +1134,7 @@ async function questDo(idx) {
   try {
     const r = await api('quest-complete', { name: cur, idx });
     applyFresh(r); setButtons(); render();
-    toast(r.changed ? 'Goals marked: ' + r.changed : 'Nothing to mark', r.changed ? 'ok' : '');
+    toast(r.changed ? t('toastGoals', { n: r.changed }) : t('toastNoGoals'), r.changed ? 'ok' : '');
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -1148,7 +1148,7 @@ $('#addQ').oninput = (e) => { add.q = e.target.value; drawAdd(); };
 function drawAdd() {
   const cats = Object.keys(cfg.categories).filter((c) => !['weapon', 'money'].includes(c));
   const box = $('#addCats'); box.innerHTML = '';
-  const all = document.createElement('button'); all.className = 'chip' + (add.cat === 'all' ? ' on' : ''); all.textContent = 'All'; all.onclick = () => { add.cat = 'all'; drawAdd(); }; box.append(all);
+  const all = document.createElement('button'); all.className = 'chip' + (add.cat === 'all' ? ' on' : ''); all.textContent = t('questFilterAll'); all.onclick = () => { add.cat = 'all'; drawAdd(); }; box.append(all);
   for (const c of cats) { const b = document.createElement('button'); b.className = 'chip' + (add.cat === c ? ' on' : ''); b.innerHTML = ic(c) + esc(cfg.categories[c]); b.onclick = () => { add.cat = c; drawAdd(); }; box.append(b); }
   const ql = add.q.trim().toLowerCase();
   const rows = Object.entries(cfg.catalog).filter(([id, v]) => !['weapon', 'money'].includes(v.c) && !v.x && (v.c !== 'throw' || / (Grenade|Egg)$/.test(v.n)) && (ql || add.cat === 'all' || v.c === add.cat) &&
@@ -1160,26 +1160,26 @@ function drawAdd() {
     d.innerHTML = `<span class="irow">${listIcon({ itemId: { value: id }, cat: v.c }, v.n)}<span>${esc(userNames[id] || v.n)}</span></span><span class="dim mono">${id}</span>`;
     d.onclick = () => { add.sel = id; drawAdd(); }; list.append(d);
   }
-  if (!rows.length) list.innerHTML = '<div class="empty">Not in the catalog. Type the ID in the search box and press Enter.</div>';
-  $('#addSel').textContent = add.sel ? `Selected: ${userNames[add.sel] || cfg.catalog[add.sel].n} (${add.sel})` : 'Nothing selected';
+  if (!rows.length) list.innerHTML = '<div class="empty">' + esc(t('notInCatalog')) + '</div>';
+  $('#addSel').textContent = add.sel ? t('selectedIs', { name: `${userNames[add.sel] || cfg.catalog[add.sel].n} (${add.sel})` }) : t('nothingSelected');
   $('#addGo').disabled = !add.sel;
 }
-$('#addQ').onkeydown = (e) => { if (e.key === 'Enter' && /^\d{6,}$/.test(e.target.value.trim())) { add.sel = e.target.value.trim(); if (!cfg.catalog[add.sel]) cfg.catalog[add.sel] = { n: 'Item #' + add.sel, c: 'ammo' }; $('#addSel').textContent = 'Selected: ID ' + add.sel; $('#addGo').disabled = false; } };
+$('#addQ').onkeydown = (e) => { if (e.key === 'Enter' && /^\d{6,}$/.test(e.target.value.trim())) { add.sel = e.target.value.trim(); if (!cfg.catalog[add.sel]) cfg.catalog[add.sel] = { n: 'Item #' + add.sel, c: 'ammo' }; $('#addSel').textContent = t('selectedIs', { name: 'ID ' + add.sel }); $('#addGo').disabled = false; } };
 $('#addGo').onclick = async () => {
   if (!add.sel) return;
   const count = Number($('#addCount').value) || 1;
   $('#addModal').classList.remove('on');
-  await structural('add', { itemId: add.sel, count, ...(add.at ? { at: add.at } : {}) }, 'Item added');
+  await structural('add', { itemId: add.sel, count, ...(add.at ? { at: add.at } : {}) }, t('toastItemAdded', { name: userNames[add.sel] || cfg.catalog[add.sel].n }));
 };
 
 // ---------------------------------------------------------------- Advanced: one-time warning (remembered in config.json)
 function renderAdvancedGate(root) {
   const card = document.createElement('div'); card.className = 'card'; card.style.borderLeft = '4px solid var(--danger)';
-  card.innerHTML = '<h3 style="margin:0 0 8px">' + ic('tools') + ' Advanced: for experienced users only</h3>' +
-    '<p style="margin:0 0 8px">This tab shows every field of the save file and lets you change raw numbers directly. The editor cannot check whether a value makes sense: a wrong value can <b>corrupt the slot so that the game fails to load it</b> or behaves in unexpected ways.</p>' +
-    '<p class="note" style="margin:0 0 12px">Nothing is written to the game until you press <b>Save to game</b>, and a backup is made before every write, but keep your own copies of your saves too. This warning is shown only once.</p>' +
-    '<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin-bottom:12px"><input type="checkbox" id="advOk" style="width:auto;margin-top:3px"><span>I understand that editing raw fields can damage my save, and I accept this risk.</span></label>' +
-    '<button class="pri" id="advGo" disabled>Continue to Advanced</button>';
+  card.innerHTML = '<h3 style="margin:0 0 8px">' + ic('tools') + ' ' + esc(t('advTitle')) + '</h3>' +
+    '<p style="margin:0 0 8px">' + esc(t('advText')) + '</p>' +
+    '<p class="note" style="margin:0 0 12px">' + esc(t('advText2')) + '</p>' +
+    '<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin-bottom:12px"><input type="checkbox" id="advOk" style="width:auto;margin-top:3px"><span>' + esc(t('advAccept')) + '</span></label>' +
+    '<button class="pri" id="advGo" disabled>' + esc(t('advGo')) + '</button>';
   root.append(card);
   const ok = card.querySelector('#advOk'), go = card.querySelector('#advGo');
   ok.onchange = () => { go.disabled = !ok.checked; };
@@ -1191,61 +1191,62 @@ const slotNo = (f) => { const m = /^data(\d+)Slot\.bin$/.exec(f); return m ? Num
 const isSW = (f) => slotNo(f) >= 100; // slots 100 and up are Separate Ways
 async function openWeapons(at) {
   wpn.at = at && at.x !== undefined ? at : null;
-  $('#wpnModal').classList.add('on'); wpn.sel = null; $('#wpnGo').disabled = true; $('#wpnSel').textContent = 'Nothing selected';
-  $('#wpnList').innerHTML = '<div class="empty">Looking through your other slots…</div>';
+  $('#wpnModal').classList.add('on'); wpn.sel = null; $('#wpnGo').disabled = true; $('#wpnSel').textContent = t('nothingSelected');
+  $('#wpnList').innerHTML = '<div class="empty">' + esc(t('lookingSlots')) + '</div>';
   try { wpn.lib = (await api('weapon-library', { name: cur })).weapons; wpn.list = (await api('weapon-sources', { name: cur })).weapons; drawWeapons(); }
   catch (e) { $('#wpnList').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
 }
 // weapons the game keeps only in the storage (see STORAGE_ONLY in app/inventory.js)
 const STORAGE_ONLY_IDS = ['278208256'];
 // what the game lets the player put into the storage: weapons (not grenades or eggs) and their attachments (see storable in app/inventory.js)
+const upgLabel = (u) => (u.key === 'excl' ? t('exclusive') : ['fire', 'ammo', 'reload', 'rapid', 'dura'].includes(u.key) ? t('upg_' + u.key) : u.label || u.key);
 const canStore = (it) => (it.cls === 'WeaponItem' && it.cat !== 'throw') || it.cat === 'acc';
-const FIT_TEXT = { ok: 'fits', turn: 'fits turned', none: 'no room', storage: 'into the storage' };
+const wpnNote = (n) => (/^Bonus weapon: the game deletes/.test(n) ? t('noteBonusDel') : /^Bonus weapon/.test(n) ? t('noteBonusMay') : /^Extra content/.test(n) ? t('noteDlc') : n);
+const FIT_TEXT = { ok: 'fitOk', turn: 'fitTurn', none: 'fitNone', storage: 'toStorage' };
 // one line of the "Add weapon" list: picture, name, whether it fits the case now
 function weaponRow(w, name, info) {
   const d = document.createElement('div'); d.className = 'pick wpick' + (wpn.sel === w ? ' on' : '') + (w.fit === 'none' ? ' full' : '');
   const art = w.cells ? itemArt(w.name, 'weapon', [Math.max(...w.cells), Math.min(...w.cells)], w.itemId).svg : null;
-  d.innerHTML = '<span class="wpic">' + (art || '') + '</span><span class="wname">' + esc(name) + (w.note ? '<span class="wnote">' + esc(w.note) + '</span>' : '') + '</span>' +
-    '<span class="wmeta"><b class="fit-' + w.fit + '">' + FIT_TEXT[w.fit] + (w.size ? ' · ' + esc(w.size) : '') + '</b><span class="dim mono">' + esc(info) + '</span></span>';
+  d.innerHTML = '<span class="wpic">' + (art || '') + '</span><span class="wname">' + esc(name) + (w.note ? '<span class="wnote">' + esc(wpnNote(w.note)) + '</span>' : '') + '</span>' +
+    '<span class="wmeta"><b class="fit-' + w.fit + '">' + esc(t(FIT_TEXT[w.fit])) + (w.size ? ' · ' + esc(w.size) : '') + '</b><span class="dim mono">' + esc(info) + '</span></span>';
   d.onclick = () => {
     if (w.fit === 'none') {
-      if (!w.slot && data.storage) { ask({ title: 'No room in the case', text: 'There is no free ' + w.size + ' space in the case for ' + name + '. Put it into the storage instead? You can take it out at the Merchant (or here) when there is room.', buttons: [{ id: 'no', label: 'Cancel' }, { id: 'st', label: 'Put into the storage', kind: 'pri' }] }).then((v) => { if (v === 'st') { $('#wpnModal').classList.remove('on'); structural('lib-to-storage', { lib: w.itemId }, name + ' is in the storage now (new, no upgrades)'); } }); return; }
-      toast('No free ' + w.size + ' space in the case for ' + name + '. Free up some room (or press Sort), or choose a bigger case size.', 'err'); return;
+      if (!w.slot && data.storage) { ask({ title: t('noRoomTitle'), text: t('noRoomStorage', { size: w.size, name }), buttons: [{ id: 'no', label: t('cancel') }, { id: 'st', label: t('toStorage'), kind: 'pri' }] }).then((v) => { if (v === 'st') { $('#wpnModal').classList.remove('on'); structural('lib-to-storage', { lib: w.itemId }, t('toastInStorage', { name })); } }); return; }
+      toast(t('noRoomText', { size: w.size, name }), 'err'); return;
     }
-    wpn.sel = w; $('#wpnSel').textContent = 'Selected: ' + name; $('#wpnGo').disabled = false; drawWeapons();
+    wpn.sel = w; $('#wpnSel').textContent = t('selectedIs', { name }); $('#wpnGo').disabled = false; drawWeapons();
   };
   return d;
 }
 function drawWeapons() {
   const box = $('#wpnList'); box.innerHTML = '';
-  const head = (t) => { const h = document.createElement('div'); h.className = 'dim'; h.style.cssText = 'margin:10px 2px 4px;font-weight:600'; h.textContent = t; box.append(h); };
-  if ((wpn.lib || []).length) head('New weapons (no upgrades, empty magazine)');
+  const head = (text) => { const h = document.createElement('div'); h.className = 'dim'; h.style.cssText = 'margin:10px 2px 4px;font-weight:600'; h.textContent = text; box.append(h); };
+  if ((wpn.lib || []).length) head(t('wpnNewHead'));
   for (const w of wpn.lib || []) box.append(weaponRow(w, itemName({ itemId: { value: w.itemId }, name: w.name }) || w.name, 'ID ' + w.itemId));
-  if (wpn.list.length) head('Copies from your other slots (with their upgrades)');
-  const ABBR = { fire: 'Fire', ammo: 'Cap', reload: 'Rld', rapid: 'Rpd', dura: 'Dur' };
+  if (wpn.list.length) head(t('wpnCopyHead'));
   for (const w of wpn.list) {
-    const up = w.upg.filter((u) => u.key !== 'excl').map((u) => (ABBR[u.key] || u.key) + ' ' + u.level).join(' · ') + (w.upg.some((u) => u.key === 'excl' && u.level) ? ' + exclusive' : '');
-    box.append(weaponRow(w, w.name || ('Weapon #' + w.itemId), slotTitle(w.slot) + ' · ' + up));
+    const up = w.upg.filter((u) => u.key !== 'excl').map((u) => upgLabel(u) + ' ' + u.level).join(' · ') + (w.upg.some((u) => u.key === 'excl' && u.level) ? ' + ' + t('exclusive') : '');
+    box.append(weaponRow(w, w.name || ('#' + w.itemId), slotTitle(w.slot) + ' · ' + up));
   }
-  if (!wpn.list.length && !(wpn.lib || []).length) box.innerHTML = '<div class="empty">No weapons are available for this campaign.</div>';
+  if (!wpn.list.length && !(wpn.lib || []).length) box.innerHTML = '<div class="empty">' + esc(t('wpnNone')) + '</div>';
 }
 $('#wpnClose').onclick = () => $('#wpnModal').classList.remove('on');
 $('#wpnModal').onclick = (e) => { if (e.target.id === 'wpnModal') $('#wpnModal').classList.remove('on'); };
 $('#wpnGo').onclick = async () => {
   const w = wpn.sel; if (!w) return;
-  if (w.note && !(await sure('Add ' + w.name + '?', w.note, 'Add anyway'))) return;
+  if (w.note && !(await sure(t('questAddItemBtn', { item: w.name }) + '?', wpnNote(w.note), t('addBtn')))) return;
   $('#wpnModal').classList.remove('on');
   const at = wpn.at ? { at: wpn.at } : {};
-  if (w.storageOnly) { await structural('add-weapon', { lib: w.itemId }, w.name + ' is in the storage now: the game keeps it only there (take it out at a typewriter)'); return; }
-  if (!w.slot) { await structural('add-weapon', { lib: w.itemId, ...at }, 'Weapon added (new, no upgrades; use Full upgrade if you want)'); return; }
-  await structural('add-weapon', { from: w.slot, idx: w.idx, ...at }, 'Weapon added (a copy of the one in ' + slotTitle(w.slot) + ', with its upgrades)');
+  if (w.storageOnly) { await structural('add-weapon', { lib: w.itemId }, t('toastInStorage', { name: w.name }) + '\n' + t('onlyTypewriter')); return; }
+  if (!w.slot) { await structural('add-weapon', { lib: w.itemId, ...at }, t('toastWpnNew')); return; }
+  await structural('add-weapon', { from: w.slot, idx: w.idx, ...at }, t('toastWpnCopy', { slot: slotTitle(w.slot) }));
 };
 
 // ---------------------------------------------------------------- tree (advanced)
 let treeState = { id: null, q: '' };
 async function renderTree(root) {
   const bar = document.createElement('div'); bar.className = 'card';
-  bar.innerHTML = '<div class="note" style="margin:0 0 8px">For advanced users: any numeric field of the file. Search by field or class name, for example <span class="mono">PTAS</span>.</div><input id="q" placeholder="Search (2+ characters)">';
+  bar.innerHTML = '<div class="note" style="margin:0 0 8px">' + esc(t('treeHint')) + '</div><input id="q" placeholder="' + esc(t('treeSearch')) + '">';
   root.append(bar);
   const out = document.createElement('div'); root.append(out);
   const q = $('#q', bar); q.value = treeState.q;
@@ -1256,17 +1257,17 @@ async function renderTree(root) {
 async function showSearch(out, q) {
   const r = await api('search', { name: cur, q });
   out.innerHTML = '';
-  const t = document.createElement('table');
-  t.innerHTML = '<tr><th>Name</th><th>Type</th><th>Value</th></tr>';
+  const tbl = document.createElement('table');
+  tbl.innerHTML = '<tr><th>Name</th><th>Type</th><th>Value</th></tr>';
   for (const x of r.results) {
     const tr = document.createElement('tr'); tr.className = 'row';
     tr.innerHTML = `<td>${esc(x.name || '')}</td><td class="dim">${esc(x.cls || x.kind)}</td><td class="mono">${x.value !== undefined ? esc(x.value) : ''}</td>`;
     tr.onclick = () => { treeState.q = ''; $('#q').value = ''; showNode(out, x.kind === 'v' ? x.parent : x.id); };
-    t.append(tr);
+    tbl.append(tr);
   }
-  out.append(t);
-  if (r.more) { const n = document.createElement('p'); n.className = 'note'; n.textContent = 'Only the first 150 results are shown. Type more of the name to narrow the search.'; out.append(n); }
-  if (!r.results.length) out.innerHTML = '<div class="empty">Nothing found</div>';
+  out.append(tbl);
+  if (r.more) { const n = document.createElement('p'); n.className = 'note'; n.textContent = t('searchMore'); out.append(n); }
+  if (!r.results.length) out.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>';
 }
 async function showNode(out, id) {
   treeState.id = id;
@@ -1277,7 +1278,7 @@ async function showNode(out, id) {
   parts.forEach((p, i) => { const a = document.createElement('a'); a.textContent = p.name; a.onclick = () => showNode(out, p.id); cr.append(a); if (i < parts.length - 1) cr.append(document.createTextNode(' › ')); });
   out.append(cr);
   if (d.cls) { const c = document.createElement('p'); c.className = 'dim mono'; c.textContent = d.cls; out.append(c); }
-  if (d.info) { const c = document.createElement('p'); c.className = 'dim'; c.textContent = `Array: ${d.info.cnt} items` + (d.info.blob ? ' (binary data, not editable)' : ''); out.append(c); }
+  if (d.info) { const c = document.createElement('p'); c.className = 'dim'; c.textContent = I18N.t('arrayInfo', { n: d.info.cnt }) + (d.info.blob ? ' ' + I18N.t('arrayBinary') : ''); out.append(c); }
   const t = document.createElement('table');
   t.innerHTML = '<tr><th>Field</th><th>Type</th><th>Value</th></tr>';
   for (const c of d.children || []) {
@@ -1321,12 +1322,12 @@ $('#bRevert').onclick = async () => {
 };
 async function save(target, force, forceChanged) {
   try {
-    toast(target === 'game' ? 'Encrypting and writing…' : 'Encrypting…');
+    toast(t('writing'));
     const r = await api('save', { name: cur, target, force, forceChanged });
-    if (r.running) { if (await sure(t('gameRunningBanner'), RUNNING, 'Write anyway')) return save(target, true); return; }
-    if (r.changed) { if (await sure('The slot was changed', 'This slot was changed outside the editor since you opened it (the game saved it?). Writing now overwrites that change with what you see here.', 'Write anyway', { danger: true })) return save(target, force, true); return; }
+    if (r.running) { if (await sure(t('gameRunningBanner'), t('gameRunningHint'), t('writeAnyway'))) return save(target, true); return; }
+    if (r.changed) { if (await sure(t('changedTitle'), t('changedText'), t('writeAnyway'), { danger: true })) return save(target, force, true); return; }
     if (typeof sfx !== 'undefined') sfx.save();
-    toast(target === 'game' ? 'Written to the game.\nBackup of the original: ' + r.backup : 'File saved: ' + r.path, 'ok');
+    toast(target === 'game' ? t('toastWritten') + '\n' + t('backupAt', { path: r.backup }) : t('toastExported', { path: r.path }), 'ok');
     if (data) data.dirty = false; updateDirty();
     fx.saved($(target === 'game' ? '#bGame' : '#bOut'));
     if (cur === 'data00-1.bin') { try { const ps = await api('profile-summary'); profileSum = ps.profile || null; } catch { /* ignore */ } }
@@ -1337,18 +1338,18 @@ async function save(target, force, forceChanged) {
 $('#restoreClose').onclick = () => $('#restoreModal').classList.remove('on');
 $('#restoreModal').onclick = (e) => { if (e.target.id === 'restoreModal') $('#restoreModal').classList.remove('on'); };
 $('#bRestore').onclick = async () => {
-  $('#restoreFor').textContent = 'File: ' + slotTitle(cur) + ' (' + cur + ')';
-  const list = $('#restoreList'); list.innerHTML = '<div class="empty">Loading…</div>';
+  $('#restoreFor').textContent = slotTitle(cur) + ' (' + cur + ')';
+  const list = $('#restoreList'); list.innerHTML = '<div class="empty">' + esc(t('loading')) + '</div>';
   $('#restoreModal').classList.add('on');
   try {
     const r = await api('backups', { name: cur });
     list.innerHTML = '';
-    if (!r.backups.length) list.innerHTML = '<div class="empty">There are no backups of this file yet.<br>They are created automatically on every write to the game.</div>';
+    if (!r.backups.length) list.innerHTML = '<div class="empty">' + esc(t('noBackupsYet')) + '</div>';
     for (const b of r.backups) {
       const d = document.createElement('div'); d.className = 'pick';
       d.innerHTML = '<span>' + esc(b.label) + '<br><span class="dim" style="font-size:12px">' + new Date(b.when).toLocaleString(I18N.locale()) + ' · ' + fmtSize(b.size) + '</span></span>';
-      const btn = document.createElement('button'); btn.className = 'sm'; btn.innerHTML = ic('restore') + 'Restore';
-      btn.onclick = async () => { if (await sure('Restore this backup?', 'Replace ' + slotTitle(cur) + ' with this backup? The current file is saved to backup/auto/ first.', 'Restore')) doRestore('restore', { id: b.id }); };
+      const btn = document.createElement('button'); btn.className = 'sm'; btn.innerHTML = ic('restore') + esc(t('restoreBtn'));
+      btn.onclick = async () => { if (await sure(t('restoreAskTitle'), t('restoreAskText', { name: slotTitle(cur) }), t('restoreBtn'))) doRestore('restore', { id: b.id }); };
       d.append(btn); list.append(d);
     }
   } catch (e) { list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
@@ -1356,7 +1357,7 @@ $('#bRestore').onclick = async () => {
 $('#restorePick').onclick = () => $('#restoreFile').click();
 async function restoreUploadedFile(f) {
   if (!f) return;
-  if (!(await sure('Restore from this file?', 'Replace ' + slotTitle(cur) + ' with the file "' + f.name + '"? It must be a save of the same Steam account. The current file is saved to backup/auto/ first.', 'Restore'))) return;
+  if (!(await sure(t('restoreFileTitle'), t('restoreFileText', { name: slotTitle(cur), file: f.name }), t('restoreBtn')))) return;
   const buf = new Uint8Array(await f.arrayBuffer()); let bin = '';
   for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
   doRestore('restore-upload', { data: btoa(bin) });
@@ -1373,17 +1374,17 @@ if ($('#restoreDrop')) {
 }
 async function doRestore(route, body, force) {
   try {
-    toast('Checking and restoring…');
+    toast(t('restoring'));
     const r = await api(route, { name: cur, ...body, force });
-    if (r.running) { if (await sure('The game is running', RUNNING, 'Replace anyway')) return doRestore(route, body, true); return; }
+    if (r.running) { if (await sure(t('gameRunningBanner'), t('gameRunningHint'), t('writeAnyway'))) return doRestore(route, body, true); return; }
     $('#restoreModal').classList.remove('on');
-    toast('File restored.\nThe current version was saved to: ' + r.backup, 'ok');
+    toast(t('toastRestored', { name: slotTitle(cur) }) + '\n' + t('backupAt', { path: r.backup }), 'ok');
     await loadFiles(); await openFile(cur);
   } catch (e) { toast(e.message, 'err'); }
 }
 
 Promise.all([I18N.ready, loadFiles()]).finally(() => fx.ready()).then(() => {
   I18N.applyStatic();
-  if (cfg.noSaveDir) { view.innerHTML = '<div class="empty">The RE4 Remake save folder was not found.<br>Create <span class="mono">app/config.json</span> and set the path in it:<br><span class="mono">{ "saveDir": "C:/Program Files (x86)/Steam/userdata/&lt;account-id&gt;/2050650/remote/win64_save" }</span></div>'; return; }
+  if (cfg.noSaveDir) { view.innerHTML = '<div class="empty">' + esc(t('noSaveDirText')) + '</div>'; return; }
   showStart(); loadSummaries().then(() => { if (!cur) showStart(); });
 }).catch((e) => toast(e.message, 'err'));

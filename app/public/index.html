@@ -375,7 +375,7 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
 <div id="splash" aria-hidden="true"><div class="sp-box"><img class="sp-herb" src="icons/items/herb_logo.png" alt=""><div class="sp-name">RE4 <b>Save Editor</b></div><div class="sp-line"><i></i></div></div></div>
 <header>
   <h1><span class="brand" data-ic="leaf"></span><button type="button" id="bHome" class="titlebtn" data-i18n-title="allSlotsTitle" title="Back to all saves (start screen)">RE4 <b>Save Editor</b></button></h1>
-  <select id="slot" title="Save file"></select>
+  <select id="slot" data-i18n-title="chooseSlotHint" title="Choose a slot to edit. Best with the game closed."></select>
   <button id="bRefresh" class="icon" data-ic="refresh" data-i18n-title="refreshTitle" title="Read the save files again (after the game saved or another tool changed them)"></button>
   <button id="bCmd" data-ic="search" data-i18n-title="cmdOpenTitle" title="Command Palette (Ctrl+K)"><span class="hide-s" data-i18n="cmdBtn">Search</span><span class="kbd hide-s">Ctrl+K</span></button>
   <span id="dirty" class="dirty" hidden data-i18n="unsaved" data-i18n-title="unsavedTitle" title="There are edits in the editor that are not in the game file yet">Unsaved</span>
@@ -385,13 +385,13 @@ button.danger-pri{border-color:#8a3b30;background:linear-gradient(180deg,#6d2b23
   <button id="bGame" data-ic="save" class="pri" disabled data-i18n="saveToGame">Save to game</button>
   <span class="menuwrap"><button id="bMore" data-i18n="more" data-i18n-title="moreTitle" title="Discard edits, restore a backup, copy the slot, export" aria-haspopup="true">More ▾</button>
     <span class="menu" id="moreMenu" role="menu">
-      <button id="bRevert" data-ic="close" disabled data-i18n="discardEdits" title="Discard unsaved edits">Discard edits</button>
-      <button id="bCheckpoint" data-ic="star" disabled data-i18n="saveCheckpoint" title="Save a named snapshot of this slot that is kept during backup cleanup">Save checkpoint…</button>
-      <button id="bRestore" data-ic="restore" disabled data-i18n="restoreBackup" title="Restore the file from a backup or from your own file">Restore from backup…</button>
-      <button id="bCopy" data-ic="copy" disabled data-i18n="copySlot" title="Copy this slot into another slot">Copy slot…</button>
-      <button id="bCompare" data-ic="list" data-i18n="compareBtn" title="Compare two save slots side by side">Compare saves…</button>
-      <button id="bResign" data-ic="key" data-i18n="resignBtn" title="Re-sign a .bin save file for another Steam account">Re-sign save (SteamID)…</button>
-      <button id="bOut" data-ic="export" disabled data-i18n="exportOutput" title="Save the encrypted file to the output/ folder; the game is not touched">Export to output/</button>
+      <button id="bRevert" data-ic="close" disabled data-i18n="discardEdits">Discard edits</button>
+      <button id="bCheckpoint" data-ic="star" disabled data-i18n="saveCheckpoint" data-i18n-title="checkpointHint" title="Save a named snapshot of this slot that is kept during backup cleanup">Save checkpoint…</button>
+      <button id="bRestore" data-ic="restore" disabled data-i18n="restoreBackup">Restore from backup…</button>
+      <button id="bCopy" data-ic="copy" disabled data-i18n="copySlot">Copy slot…</button>
+      <button id="bCompare" data-ic="list" data-i18n="compareBtn">Compare saves…</button>
+      <button id="bResign" data-ic="key" data-i18n="resignBtn">Re-sign save (SteamID)…</button>
+      <button id="bOut" data-ic="export" disabled data-i18n="exportOutput" data-i18n-title="exportHint" title="Save the encrypted file to the output/ folder; the game is not touched">Export to output/</button>
     </span></span>
   <button id="bAbout" class="icon" data-i18n-title="aboutTitle" title="About, license, updates" style="font-weight:700">?</button>
   <button id="bSettings" class="icon" data-ic="tools" data-i18n-title="settingsTitle" title="Settings: save folder, backups, language, diagnostics"></button>

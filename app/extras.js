@@ -854,6 +854,22 @@ function setProfileUnlocks(S, kind, action) {
   return { ok: true, changed, profileUnlocks: profileUnlocks(S), profileRewards: profileRewards(S) };
 }
 
+// Which file a decrypted save is: 'profile' (data00-1.bin), 'main' or 'separateWays' (a slot), 'slot' (a slot of an unknown campaign), null (neither)
+function saveKind(S) {
+  if (sec(S, 'GameRecordManager.SaveData')) return 'profile';
+  if (!sec(S, 'CampaignManager.GameData')) return null;
+  const f = INV.files(S); // the list of documents differs by campaign from the very start, before any chapter is finished
+  if (f && f.items.length) return f.items.some((x) => x.id >= 600 && x.id < 10000) ? 'separateWays' : 'main';
+  return 'slot';
+}
+
+// The profile numbers with the Extra Content Shop counted as in the unlocker: only entries that can really be bought
+function profile(S) {
+  const p = INV.profile(S);
+  const u = p && profileUnlocks(S);
+  return u && u.exShop ? { ...p, exShop: u.exShop } : p;
+}
+
 // ---- 8. Case Loadout Export / Import (.json) -------------------------------
 function exportLoadout(S, isSw) {
   const invs = INV.model(S);
@@ -1073,8 +1089,16 @@ function setRunStats(S, opts) {
     if (rawVal === undefined || rawVal === null || rawVal === '') return;
     const v = Math.trunc(Number(rawVal));
     if (!Number.isInteger(v) || v < 0 || v > maxVal) throw new Error(`${label} must be between 0 and ${maxVal}`);
-    for (const ch of chNodes) if (setF(ch, field, 0)) changed++;
-    if (setF(og, field, v)) changed++;
+    // The form always sends every field: an unchanged total is left alone. A changed one keeps the history of the chapters:
+    // more goes to the current chapter, less is taken from the current chapter first and then from the latest ones.
+    const nodes = [og, ...chNodes.slice().reverse()].map((o) => F(S, o, field)).filter((n) => n && isEditable(n));
+    const vals = nodes.map((n) => Number(readValue(S.buf, n)));
+    let diff = v - vals.reduce((a, x) => a + x, 0);
+    for (let i = 0; i < nodes.length && diff !== 0; i++) {
+      const next = diff > 0 ? vals[i] + diff : Math.max(0, vals[i] + diff);
+      diff -= next - vals[i];
+      if (next !== vals[i]) { writeValue(S.buf, nodes[i], String(next)); changed++; }
+    }
   };
   setAggregate('_Death', opts.deaths, 99999, 'Deaths');
   setAggregate('_DamageCount', opts.damage, 999999, 'Damage taken');
@@ -1089,7 +1113,10 @@ function setRunStats(S, opts) {
       const aN = F(S, o, '_HitAttempt');
       if (aN) totalAtt += Number(readValue(S.buf, aN));
     }
-    if (totalAtt === 0 && pct > 0) {
+    const now = runStats(S).accuracy;
+    if (now !== null && now === pct) {
+      // unchanged (the form shows the rounded value): keep the exact hits
+    } else if (totalAtt === 0 && pct > 0) {
       if (setF(og, '_HitAttempt', 100)) changed++;
       if (setF(og, '_HitSuccess', Math.round(pct))) changed++;
     } else {
@@ -1893,6 +1920,7 @@ function describeExtraChanges(S, O) {
 }
 
 module.exports = {
+  saveKind, profile,
   playerHealth, setPlayerHealth,
   gameRank, setGameRank,
   castellans, setCastellans,

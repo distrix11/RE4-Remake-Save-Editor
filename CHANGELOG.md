@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.1
+- **Run stats**: pressing **Apply** no longer moves the deaths, damage and kills of all chapters into the current one. Totals you did not change are left alone, and a changed total keeps the history of the chapters.
+- **Merge stacks**: ammo stacks above the normal maximum are no longer cut down to it.
+- **Files › Reset all** no longer touches radio logs `#10001` and `#10002`: they are flags of the story itself.
+- **Batch re-signer**: whole save packs work now (the old limit was about 18 MB of saves), and a pack that is too big gets a clear message.
+- **Installing a re-signed or uploaded save**: a Separate Ways save can no longer be put into a main game slot (or the other way round), nor the profile into a slot. The editor asks before it drops unsaved edits of an open slot.
+- **Compare saves**: the chapter and the Clockwork Castellans are shown correctly.
+- **Case view**: Equip / Unequip is in the right-click menu of a weapon, knife or grenade.
+- **Translations**: about 170 hints, questions and messages that were always in English are now translated into all 14 languages.
+- Smaller fixes: missing texts in the "game is running" question of the re-signer, the count of the Extra Content Shop on the start screen, more time for the in-app update on slow connections.
+
 ## 1.6.0
 - **Equipped Weapon & Knife Selector (`EquipInfos`)**: choose which primary weapon/throwable and which knife are actively equipped right from the editor — via the new **Equipped** dropdown bar under the Case toolbar, 1-click **Equip / Unequip** buttons in the Inventory list, and the 3D Attaché Case selected-item bar. Syncs `EquipInfos[0..1]`, `ActiveShortcutInfos[0]`, and knife `ShortcutInfos` cleanly in-place with full Undo/Redo and pre-save diff support (verified live in-game).
 - **1-Click Unlock All Crafting Recipes**: adds every missing crafting recipe (Handgun / Shotgun / SMG / Rifle / Magnum Ammo, Bolts, Attachable Mines, Heavy & Flash Grenades, and all 10 Mixed Herb recipes — campaign-aware for Main Story `21` / Separate Ways `16`) straight into your save so you can craft everything from Chapter 1 (available in **Case actions**, **Overview**, and **Command Palette `Ctrl+K`**; verified live in-game).

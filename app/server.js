@@ -31,28 +31,7 @@ const DEFAULT_CFG = {
   port: 4784,
 };
 
-// Find every <Steam>/userdata/<account>/2050650/remote/win64_save that contains saves (newest first).
-function detectSaveDirs() {
-  const roots = [];
-  try {
-    const out = require('child_process').execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-    const m = /SteamPath\s+REG_SZ\s+(.+)/.exec(out); if (m) roots.push(m[1].trim());
-  } catch { /* Steam not registered */ }
-  roots.push('C:/Program Files (x86)/Steam', 'C:/Program Files/Steam');
-  const found = []; const seen = new Set();
-  for (const r of roots) {
-    const ud = path.join(r, 'userdata'); if (!fs.existsSync(ud)) continue;
-    for (const acc of fs.readdirSync(ud)) {
-      const dir = path.join(ud, acc, '2050650', 'remote', 'win64_save');
-      if (seen.has(dir.toLowerCase())) continue;
-      try {
-        const files = fs.readdirSync(dir).filter((x) => SAVE_RE.test(x));
-        if (files.length) { seen.add(dir.toLowerCase()); found.push({ dir, account: acc, mtime: Math.max(...files.map((x) => fs.statSync(path.join(dir, x)).mtimeMs)) }); }
-      } catch { /* no saves for this account */ }
-    }
-  }
-  return found.sort((x, y) => y.mtime - x.mtime);
-}
+const detectSaveDirs = STEAM.detectSaveDirs;
 function detectSaveDir() { const f = detectSaveDirs(); return f.length ? f[0].dir : null; }
 
 const cfg = Object.assign({}, DEFAULT_CFG, readJsonSafe(CFG_PATH, {}));
@@ -222,16 +201,23 @@ function send(res, code, body, type) {
   res.writeHead(code, { 'Content-Type': type || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(data);
 }
-function readJson(req) {
+const BODY_LIMIT = 25e6;
+const BODY_LIMITS = { '/api/resign-batch': 300e6 }; // up to 40 save files as base64
+function readJson(req, limit = BODY_LIMIT) {
   return new Promise((resolve, reject) => {
-    let s = '', done = false;
+    const chunks = []; let size = 0, done = false;
     req.on('error', (e) => { if (!done) { done = true; reject(e); } });
     req.on('data', (c) => {
       if (done) return;
-      s += c;
-      if (s.length > 25e6) { done = true; req.destroy(); reject(new Error('Request too large')); }
+      size += c.length;
+      if (size <= limit) chunks.push(c); else chunks.length = 0; // too large: read the rest and drop it, so that the answer still reaches the window
     });
-    req.on('end', () => { if (done) return; done = true; try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } });
+    req.on('end', () => {
+      if (done) return; done = true;
+      if (size > limit) { reject(new Error('Too much data in one step (' + Math.round(size / 1e6) + ' MB, the limit is ' + Math.round(limit / 1e6) + ' MB). Try fewer files at once.')); return; }
+      const s = Buffer.concat(chunks).toString('utf8');
+      try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); }
+    });
   });
 }
 function fresh(S) {
@@ -258,7 +244,7 @@ function fresh(S) {
     runStats: isSlot ? EXT.runStats(S) : null,
     playthrough: isSlot ? EXT.playthrough(S) : null,
     tutorials: INV.tutorials(S),
-    profile: !isSlot ? INV.profile(S) : null,
+    profile: !isSlot ? EXT.profile(S) : null,
     profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null,
     profileRewards: !isSlot ? EXT.profileRewards(S) : null,
     mercenaries: !isSlot ? EXT.mercenaries(S) : null,
@@ -304,7 +290,7 @@ function listBackups(name) {
   return out;
 }
 function backupLabel(d) {
-  return d.endsWith('_before-restore') ? 'State before restore' : d.endsWith('_before-copy') ? 'State before slot copy' : 'Backup before writing to the game';
+  return d.endsWith('_before-restore') ? 'State before restore' : d.endsWith('_before-copy') ? 'State before slot copy' : /_before-(batch-)?resign$/.test(d) ? 'State before installing a re-signed save' : 'Backup before writing to the game';
 }
 // every backup of every file, newest first (for the backup manager)
 function allBackups() {
@@ -349,11 +335,22 @@ function readSave(buf, name) {
     throw err;
   }
 }
-async function restoreFrom(name, srcPath, force) {
+// Refuses a file that belongs elsewhere: a Separate Ways save in a main game slot, a profile in a slot and so on (the game could not load it).
+function checkFits(plain, parsed, target) {
+  const kind = EXT.saveKind({ buf: plain, parsed });
+  const what = { profile: 'the profile (data00-1.bin)', main: 'a save of the main game', separateWays: 'a Separate Ways save', slot: 'a save slot' }[kind] || 'not a save slot or a profile';
+  let ok = true;
+  if (target === 'data00-1.bin') ok = kind === 'profile';
+  else if (target === 'data000.bin') ok = kind !== null && kind !== 'profile';
+  else if (SLOT_RE.test(target)) ok = kind === 'slot' || kind === (isSeparateWaysSlot(target) ? 'separateWays' : 'main');
+  if (!ok) throw new Error('This file does not belong in ' + target + ': it is ' + what + '. Main game saves go to slots 001-099, Separate Ways saves to slots 100 and up. Nothing was written.');
+}
+async function restoreFrom(name, srcPath, force, uploaded) {
   if (!force && await gameRunning()) return { running: true };
   // validate: it must decrypt with this account and parse
   const plain = await unpackFile(name, srcPath);
-  readSave(plain, name);
+  const parsedSrc = readSave(plain, name);
+  if (uploaded) checkFits(plain, parsedSrc, name); // one of our own backups always goes back to where it came from
   const dest = path.join(cfg.saveDir, name);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '_before-restore';
   const bk = path.join(BACKUPS, stamp);
@@ -447,7 +444,7 @@ async function profileSummaryData() {
     let work = S;
     if (!work) { const buf = await unpackCached('data00-1.bin'); work = { buf, parsed: parse(buf) }; }
     const t = INV.tutorials(work);
-    const p = INV.profile(work);
+    const p = EXT.profile(work);
     const mc = EXT.mercenaries(work);
     return {
       cp: p && p.cp ? Number(p.cp.value) : null,
@@ -551,8 +548,8 @@ const routes = {
     if (buf.length < 1000 || buf.readUInt32LE(0) !== 0x53535344) throw new Error('This is not an RE4 save file (no DSSS header)');
     const tmp = path.join(WORK, 'upload-' + Date.now()); fs.mkdirSync(tmp, { recursive: true });
     const p = path.join(tmp, b.name); fs.writeFileSync(p, buf);
-    try { return await restoreFrom(b.name, p, b.force); }
-    catch (e) { throw new Error('The file does not fit (another Steam account or corrupted): ' + e.message); }
+    try { return await restoreFrom(b.name, p, b.force, true); }
+    catch (e) { if (/does not belong in/.test(e.message)) throw e; throw new Error('The file does not fit (another Steam account or corrupted): ' + e.message); }
     finally { rmrf(tmp); }
   },
   // update check (once a day, can be turned off in About)
@@ -666,7 +663,7 @@ const routes = {
       overview: isSlot ? INV.overview(S) : {}, stats: isSlot ? INV.gameStats(S) : null, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null, files: isSlot ? INV.files(S) : null,
       health: isSlot ? EXT.playerHealth(S) : null, equipped: isSlot ? INV.equippedInfo(S) : null, recipes: isSlot ? EXT.craftingRecipes(S, isSw) : null, slotNewMarks: isSlot ? EXT.slotNewMarks(S) : null, gameRank: isSlot ? EXT.gameRank(S) : null, castellans: isSlot ? EXT.castellans(S) : null, gallery: isSlot ? EXT.gallery(S) : null, charms: isSlot ? EXT.charms(S) : null, merchantUpgrades: isSlot ? EXT.merchantUpgrades(S) : null,
       challengeRun: isSlot ? EXT.challengeRun(S, isSw) : null, runStats: isSlot ? EXT.runStats(S) : null, playthrough: isSlot ? EXT.playthrough(S) : null,
-      tutorials: INV.tutorials(S), profile: !isSlot ? INV.profile(S) : null, profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null, profileRewards: !isSlot ? EXT.profileRewards(S) : null, mercenaries: !isSlot ? EXT.mercenaries(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
+      tutorials: INV.tutorials(S), profile: !isSlot ? EXT.profile(S) : null, profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null, profileRewards: !isSlot ? EXT.profileRewards(S) : null, mercenaries: !isSlot ? EXT.mercenaries(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
   },
   'POST /api/node': async (b) => { const S = need(b.name); return describe(S, b.id); },
   // fields of the normal tabs: values the game itself uses (the Advanced tab only keeps to the type of the field)
@@ -807,7 +804,9 @@ const routes = {
     const targetSlot = b.targetSlot ? String(b.targetSlot).trim() : '';
     if (targetSlot) {
       if (!SAVE_RE.test(targetSlot)) throw new Error('Invalid target slot name');
+      checkFits(plain, parsed, targetSlot);
       if (!b.force && await gameRunning()) return { running: true };
+      if (!b.dropEdits && sessions.has(targetSlot) && sessions.get(targetSlot).dirty) return { dirty: [targetSlot] };
       const dest = path.join(cfg.saveDir, targetSlot);
       if (SLOT_RE.test(targetSlot)) retargetSlot(plain, parsed, Number(SLOT_RE.exec(targetSlot)[1]));
       const packed = LIME.pack(plain, needAccount(), hdr3);
@@ -851,12 +850,15 @@ const routes = {
       let parsed;
       try { parsed = parse(plain); }
       catch (e) { throw new Error('"' + safeName + '" does not look like a valid RE4 Remake save: ' + e.message); }
+      if (install) checkFits(plain, parsed, safeName);
       if (install && SLOT_RE.test(safeName)) retargetSlot(plain, parsed, Number(SLOT_RE.exec(safeName)[1]));
       const packed = LIME.pack(plain, toId, hdr3);
       if (Buffer.compare(LIME.unpack(packed, toId), plain) !== 0) throw new Error('Safety verification failed on "' + safeName + '"');
       processed.push({ name: safeName, plain, packed });
     }
     if (install) {
+      const edited = processed.map((p) => p.name).filter((n) => sessions.has(n) && sessions.get(n).dirty);
+      if (edited.length && !b.dropEdits) return { dirty: edited };
       const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '_before-batch-resign';
       const bk = path.join(BACKUPS, stamp);
       fs.mkdirSync(bk, { recursive: true });
@@ -986,7 +988,7 @@ const server = http.createServer(async (req, res) => {
     if (routes[key]) {
       if (!cfg.saveDir && !NO_SAVE_OK.has(key)) throw new Error('Save folder not found. Choose it in Settings (gear button) or set saveDir in app/config.json.');
       if (req.method === 'POST' && !(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 415, { error: 'json only' });
-      const body = req.method === 'POST' ? await readJson(req) : {};
+      const body = req.method === 'POST' ? await readJson(req, BODY_LIMITS[url.pathname]) : {};
       return send(res, 200, await withUndo(key, body));
     }
     // pictures: icons/weapons (bundled, original 3D models), icons/items (bundled, original 3D renders) and icons/user (your own, named <item id>.png)

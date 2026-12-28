@@ -334,7 +334,7 @@ function drawCase3D(holder, inv) {
           } catch (err) { sfx.err(); toast(err.message, 'err'); }
           return;
         }
-        if (drop.kind === 'bad') { sfx.err(); toast('The item does not fit here or overlaps another one (sizes are estimates)', 'err'); return; }
+        if (drop.kind === 'bad') { sfx.err(); toast(t('doesNotFit'), 'err'); return; }
         if (drop.pos[0] === it.slot.x && drop.pos[1] === it.slot.y && !dirChanged) return;
         ui.sel = it.idx;
         sfx.move();
@@ -356,11 +356,11 @@ function drawCase3D(holder, inv) {
   const totalCells = GW * GH;
   const occPct = totalCells ? Math.min(100, Math.round((100 * usedCells) / totalCells)) : 0;
   const tools = document.createElement('div'); tools.className = 'case-tools';
-  tools.innerHTML = '<span class="hintline">' + t('caseHint', { skin: esc(skin.name) }) + '</span>' +
-    '<span class="occ-pill" title="Case space used"><b>' + usedCells + '</b>/' + totalCells + ' (' + occPct + '%)</span>';
+  tools.innerHTML = '<span class="hintline">' + t('caseHint', { skin: esc(t('skin_' + skin.name.toLowerCase())) }) + '</span>' +
+    '<span class="occ-pill"><b>' + usedCells + '</b>/' + totalCells + ' (' + occPct + '%)</span>';
   if (inv.index === 0) {
     const sortBtn = document.createElement('button'); sortBtn.className = 'sm'; sortBtn.innerHTML = ic('sort') + esc(t('sortCase'));
-    sortBtn.title = 'Pack the items to the left, grouped: weapons, throwables, healing, ammo, accessories, the rest. Undo with Ctrl+Z or "Undo".';
+    sortBtn.title = t('sortCaseHint');
     sortBtn.onclick = () => { sfx.move(); structural('sort', { inv: inv.index }, t('toastSorted')); };
     const addW = document.createElement('button'); addW.className = 'sm'; addW.innerHTML = ic('plus') + esc(t('addWeapon'));
     addW.onclick = () => openWeapons();
@@ -416,16 +416,16 @@ function renderInspector(wrap, inv, fits3, refreshSelection) {
     const on = {}; for (const x of inv.items) if (x.quick) on[x.quick] = itemName(x) || 'Item #' + x.itemId.value;
     qs.innerHTML = '<option value="0">' + esc(t('noneOpt')) + '</option>' + [1, 2, 3, 4, 5, 6, 7, 8].map((k) => '<option value="' + k + '">' + k + (on[k] && k !== sel.quick ? ' (' + esc(on[k]) + ')' : '') + '</option>').join('');
     qs.value = String(sel.quick || 0);
-    qs.title = 'The key 1-8 of this weapon in the game. What is on that key now moves off it.';
-    qs.onchange = () => { sfx.select(); structural('quick-slot', { idx: sel.idx, key: Number(qs.value) }, qs.value === '0' ? 'Quick slot cleared' : nm + ' is on quick slot ' + qs.value); };
+    qs.title = t('quickHint');
+    qs.onchange = () => { sfx.select(); structural('quick-slot', { idx: sel.idx, key: Number(qs.value) }, qs.value === '0' ? t('toastQuickOff') : t('toastQuickOn', { name: nm, n: qs.value })); };
     l.append(qs); topRow.append(l);
   }
 
   const actRow = document.createElement('div'); actRow.className = 'selacts';
-  const rot = document.createElement('button'); rot.className = 'sm'; rot.innerHTML = ic('rotate') + esc(t('rotate')); rot.title = 'Key: R';
+  const rot = document.createElement('button'); rot.className = 'sm'; rot.innerHTML = ic('rotate') + esc(t('rotate')); rot.title = t('keyHint', { key: 'R' });
   rot.onclick = () => {
     const nd = sel.dir % 2 === 1 ? 0 : 1; const nfp = [sel.fp[1], sel.fp[0]];
-    if (!fits3(sel, sel.slot.x, sel.slot.y, nfp)) { sfx.err(); toast('The rotated item does not fit here', 'err'); return; }
+    if (!fits3(sel, sel.slot.x, sel.slot.y, nfp)) { sfx.err(); toast(t('doesNotFit'), 'err'); return; }
     sfx.rotate();
     return structural('move', { inv: inv.index, idx: sel.idx, x: sel.slot.x, y: sel.slot.y, dir: nd }, t('toastRotated'));
   };
@@ -435,12 +435,12 @@ function renderInspector(wrap, inv, fits3, refreshSelection) {
     ub = document.createElement('button'); ub.className = 'sm' + (ui.upg[key] ? ' on' : ''); ub.innerHTML = ic('tools') + esc(t('upgrades'));
     ub.onclick = () => { sfx.select(); ui.upg[key] = !ui.upg[key]; refreshSelection(); };
     fu = document.createElement('button'); fu.className = 'sm'; fu.innerHTML = ic('star') + esc(t('fullUpgrade'));
-    fu.onclick = () => { sfx.upgrade(); structural('upgrade-all', { inv: inv.index, idx: sel.idx, level: 4 }, 'Weapon fully upgraded'); };
+    fu.onclick = () => { sfx.upgrade(); structural('upgrade-all', { inv: inv.index, idx: sel.idx, level: 4 }, t('toastUpgraded')); };
     ru = document.createElement('button'); ru.className = 'sm ghost'; ru.innerHTML = ic('undo') + esc(t('resetUpgrades'));
-    ru.onclick = () => { sfx.select(); structural('upgrade-all', { inv: inv.index, idx: sel.idx, level: 0 }, 'Upgrades reset'); };
+    ru.onclick = () => { sfx.select(); structural('upgrade-all', { inv: inv.index, idx: sel.idx, level: 0 }, t('toastUpgReset')); };
   }
   const sb = inv.index === 0 && canStore(sel) && data.storage ? document.createElement('button') : null;
-  if (sb) { sb.className = 'sm'; sb.innerHTML = ic('export') + esc(t('toStorage')); sb.onclick = () => { sfx.move(); ui.sel = null; return structural('to-storage', { idx: sel.idx }, nm + ' is in the storage now'); }; }
+  if (sb) { sb.className = 'sm'; sb.innerHTML = ic('export') + esc(t('toStorage')); sb.onclick = () => { sfx.move(); ui.sel = null; return structural('to-storage', { idx: sel.idx }, t('toastInStorage', { name: nm })); }; }
   let eqb = null;
   if (inv.index === 0 && sel.cls === 'WeaponItem' && data.equipped) {
     const isKnife = /Knife/.test(sel.name || '') || (sel.upg || []).some((u) => u.key === 'dura');
@@ -450,10 +450,10 @@ function renderInspector(wrap, inv, fits3, refreshSelection) {
     eqb.onclick = () => { if (typeof equipWeaponDo === 'function') equipWeaponDo(eqSlot, sel.equipped ? -1 : sel.idx); };
   }
   const dup = document.createElement('button'); dup.className = 'sm'; dup.innerHTML = ic('copy') + esc(t('copy'));
-  dup.onclick = () => { sfx.select(); structural('dup', { inv: inv.index, idx: sel.idx }, 'Copy created'); };
-  if (UNIQUE.includes(sel.cat)) { dup.disabled = true; dup.title = 'There is only one of these in the game: it cannot be copied'; }
-  const del = document.createElement('button'); del.className = 'sm danger'; del.innerHTML = ic('trash') + esc(t('del')); del.title = 'Key: Delete';
-  del.onclick = async () => { if (await confirmDelete(sel, nm)) { sfx.move(); ui.sel = null; return structural('remove', { inv: inv.index, idx: sel.idx }, 'Removed'); } };
+  dup.onclick = () => { sfx.select(); structural('dup', { inv: inv.index, idx: sel.idx }, t('toastCopyMade')); };
+  if (UNIQUE.includes(sel.cat)) { dup.disabled = true; dup.title = t('uniqueItem'); }
+  const del = document.createElement('button'); del.className = 'sm danger'; del.innerHTML = ic('trash') + esc(t('del')); del.title = t('keyHint', { key: 'Delete' });
+  del.onclick = async () => { if (await confirmDelete(sel, nm)) { sfx.move(); ui.sel = null; return structural('remove', { inv: inv.index, idx: sel.idx }, t('toastRemoved')); } };
 
   actRow.append(rot, ...(eqb ? [eqb] : []), ...(ub ? [ub, fu, ru] : []), ...(sb ? [sb] : []), dup, del);
   actRow.append(Object.assign(document.createElement('span'), { className: 'keys', textContent: t('caseKeysHint') }));
@@ -461,7 +461,7 @@ function renderInspector(wrap, inv, fits3, refreshSelection) {
   wrap.append(bar);
 
   caseKeys.cur.rotate = rot.onclick; caseKeys.cur.remove = del.onclick;
-  caseKeys.cur.menu = [rot, fu, ru, ub, sb, dup, del].filter(Boolean);
+  caseKeys.cur.menu = [eqb, rot, fu, ru, ub, sb, dup, del].filter(Boolean);
 
   if ((sel.upg && ui.upg[key]) || (sel.sockets && sel.sockets.length)) {
     const tbl = document.createElement('table'); tbl.className = 'selmore';

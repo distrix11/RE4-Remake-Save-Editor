@@ -1,7 +1,8 @@
 'use strict';
 // Looks for a newer release on GitHub at most once every 24 hours (and only if the user has not turned it off).
 // The only request is a plain GET to api.github.com for the releases of this project (pre-releases count too). It sends no personal data
-// (just a generic user agent) and never downloads or installs anything: the user is pointed to the release page.
+// (just a generic user agent) and downloads nothing by itself: the user is pointed to the release page,
+// or presses "Update now" in the all-in-one build (self-update.js).
 const fs = require('fs');
 const path = require('path');
 

@@ -67,7 +67,7 @@ function renderTreasures(root) {
       const list = (arr) => arr.map((x) => treasurePill(x.name, x.n)).join('');
       body.innerHTML = '<div class="dim">' + esc(t('trGuideMissing')) + '</div>' + (g.guide.missing.length ? list(g.guide.missing) : '<div>—</div>') +
         '<div class="dim" style="margin-top:6px">' + esc(t('trGuideExtra')) + '</div>' + (g.guide.extra.length ? list(g.guide.extra) : '<div>—</div>') +
-        '<p class="note">The comparison is approximate: the records also include treasures from other sources (enemy drops, crates), so differences do not mean that something was missed. ' + esc(g.guide.note || '') + '</p>';
+        '<p class="note">' + esc(t('trNote')) + '</p>';
       det.append(body); box.append(det);
     }
     card.append(box);

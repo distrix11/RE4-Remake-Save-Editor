@@ -691,6 +691,7 @@ function mergeStacks(S) {
   for (const it of m.items) {
     const cap = it.cat === 'ammo' ? STACK_CAP[it.name] : undefined;
     if (!cap || cap <= 1 || !it.count || !it.count.editable) continue;
+    if (Number(it.count.value) >= cap) continue; // full, or above the normal maximum (set by hand): nothing to add, and nothing may be lost
     const k = String(it.itemId.value);
     if (!groups.has(k)) groups.set(k, { cap, list: [] });
     groups.get(k).list.push(it);
@@ -1568,7 +1569,7 @@ function files(S) {
     const needsRepair = unlocked && ((spec.riskKind === 'ch1-house' && beforeHouse) || (spec.riskKind === 'ch1-radio2' && beforeHouse));
     counts[spec.cat].total++;
     if (unlocked) counts[spec.cat].unlocked++;
-    items.push({ id: docId, cat: spec.cat, unlocked, read, storyRisk, needsRepair });
+    items.push({ id: docId, cat: spec.cat, unlocked, read, storyRisk, needsRepair, storyLinked: !!spec.riskKind });
   }
   const unlocked = items.filter((x) => x.unlocked).length;
   const storyRiskLocked = items.filter((x) => x.storyRisk && !x.unlocked).length;
@@ -1618,7 +1619,7 @@ function setFiles(S, action, target) {
   };
 
   const list = files(S);
-  let changed = 0, skippedStoryRisk = 0;
+  let changed = 0, skippedStoryRisk = 0, keptStory = 0;
   if (action === 'unlock-story' || action === 'unlock-all') {
     const wantCat = action === 'unlock-story' ? 'story' : (['story', 'radio', 'quest'].includes(target) ? target : null);
     for (const it of list.items) {
@@ -1637,7 +1638,10 @@ function setFiles(S, action, target) {
     const wantCat = ['story', 'radio', 'quest'].includes(target) ? target : null;
     for (const it of list.items) {
       if (wantCat && it.cat !== wantCat) continue;
-      if (it.unlocked && applyOne(it.id, false)) changed++;
+      if (!it.unlocked) continue;
+      // #10001 and #10002 are flags of the story itself: locking them would take back a scene the player has already passed
+      if (it.storyLinked && !it.needsRepair) { keptStory++; continue; }
+      if (applyOne(it.id, false)) changed++;
     }
   } else if (action === 'toggle') {
     const docId = Number(target);
@@ -1646,12 +1650,15 @@ function setFiles(S, action, target) {
     if (it.storyRisk && !it.unlocked) {
       throw new Error('This Chapter 1 radio log (#' + docId + ') is tied to Chapter 1 progression/objectives and cannot be unlocked early on Chapter 1. Play through Chapter 1 to unlock it naturally.');
     }
+    if (it.unlocked && it.storyLinked && !it.needsRepair) {
+      throw new Error('This radio log (#' + docId + ') is a flag of the story itself: locking it would take back a scene you have already passed, so it stays unlocked.');
+    }
     if (applyOne(it.id, !it.unlocked)) changed = 1;
   } else {
     throw new Error('Unknown files action');
   }
   const after = files(S);
-  return { ok: true, changed, skippedStoryRisk, unlocked: after.unlocked, total: after.total };
+  return { ok: true, changed, skippedStoryRisk, keptStory, unlocked: after.unlocked, total: after.total };
 }
 
 // ---- tutorials (TutorialManager) -------------------------------------------

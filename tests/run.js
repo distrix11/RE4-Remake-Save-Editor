@@ -3,7 +3,7 @@
 //
 // Part 1 needs nothing and also runs on GitHub: encryption round trip, number limits, item sizes, catalogue, changelog.
 // Part 2 runs the editor on TEMPORARY COPIES of real saves (the files in the game folder are never written). It needs a save folder
-// <Steam>/userdata/<account>/2050650/remote/win64_save: given with --saves, or the one in app/config.json. Without one it is skipped.
+// <Steam>/userdata/<account>/2050650/remote/win64_save: given with --saves, or the one in app/config.json, or the newest one of Steam. Without one it is skipped.
 // Save files are tied to a Steam account and must never be added to the repository.
 const fs = require('fs');
 const os = require('os');
@@ -133,6 +133,28 @@ function offline() {
   const enKeys = Object.keys(enLoc);
   const phOf = (s) => ([...String(s).matchAll(/\{[a-zA-Z0-9_]+\}/g)].map((m) => m[0]).sort().join(','));
   const tagOf = (s) => ([...String(s).matchAll(/<\/?[a-zA-Z][a-zA-Z0-9]*\b[^>]*>/g)].map((m) => m[0]).sort().join(','));
+  // every text the window asks for exists (a missing one shows its key to the user)
+  const pubDir = path.join(ROOT, 'app', 'public');
+  const askedKeys = new Set(fs.readdirSync(pubDir).filter((f) => /\.(js|html)$/.test(f)).flatMap((f) => {
+    const src = fs.readFileSync(path.join(pubDir, f), 'utf8');
+    return [...src.matchAll(/\bt\('([A-Za-z0-9_]+)'\s*[,)]/g), ...src.matchAll(/data-i18n(?:-title|-ph)?="([^"]+)"/g)].map((m) => m[1]);
+  }));
+  const noText = [...askedKeys].filter((k) => !(k in enLoc));
+  check('i18n: every text used by the window exists (' + askedKeys.size + ')', askedKeys.size > 500 && !noText.length, noText.join());
+  // names put together from a key and a value
+  const pageSrc = Object.fromEntries(fs.readdirSync(pubDir).filter((f) => f.endsWith('.js')).map((f) => [f, fs.readFileSync(path.join(pubDir, f), 'utf8')]));
+  const builtKeys = [
+    ...['weapon', 'throw', 'ammo', 'heal', 'acc', 'special', 'charm', 'money', 'other'].map((k) => 'cat_' + k),
+    ...['fire', 'ammo', 'reload', 'rapid', 'dura'].map((k) => 'upg_' + k),
+    ...[...pageSrc['case3d.js'].matchAll(/^  \d+: \{ name: '(\w+)', c1/gm)].map((m) => 'skin_' + m[1].toLowerCase()),
+    ...[...pageSrc['app.js'].matchAll(/mult = [\d.]+; name = '([^']+)'/g)].map((m) => 'gem_' + m[1].toLowerCase().replace(/[^a-z]/g, '')),
+  ];
+  const noBuilt = builtKeys.filter((k) => !(k in enLoc));
+  check('i18n: names of categories, upgrades, case looks and gem bonuses exist (' + builtKeys.length + ')', builtKeys.length === 29 && !noBuilt.length, noBuilt.join());
+  // no English sentence written straight into the window: it would stay English in every language
+  const hard = Object.entries(pageSrc).flatMap(([f, src]) => src.split('\n').flatMap((line, i) =>
+    (!/textContent = '(?:GitHub|Nexus Mods)'/.test(line) && /(?:toast|sure|ask)\(\s*['"`][A-Z]|\.(?:title|textContent|placeholder) = ['"`][A-Z][a-z]|\b(?:title|text|label): ['"`][A-Z][a-z]|(?:title|placeholder)="[A-Z][a-z]|['"`>][A-Z][a-z]+ [a-z]+ [a-z]+/.test(line.replace(/(^|\s)\/\/.*$/, '')) ? [f + ':' + (i + 1)] : [])));
+  check('i18n: no English text written into the scripts of the window', !hard.length, hard.join(' '));
   for (const code of langCodes) {
     const p = path.join(locDir, code + '.json');
     let ok = false, detail = '';
@@ -158,9 +180,10 @@ function offline() {
 }
 
 // ---------------------------------------------------------------- part 2: the editor on copies of real saves
+const detected = () => { const f = require('../app/steam').detectSaveDirs(); return f.length ? f[0].dir : null; };
 function saveFolder() {
   const i = process.argv.indexOf('--saves'); if (i > 0) return process.argv[i + 1];
-  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'config.json'), 'utf8')).saveDir || null; } catch { return null; }
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'config.json'), 'utf8')).saveDir || detected(); } catch { return detected(); }
 }
 async function online() {
   const src = saveFolder();
@@ -321,14 +344,16 @@ async function online() {
         check('files & documents: unlock all story files', !f1.error && f1.files && f1.files.counts.story.unlocked === f1.files.counts.story.total, f1.error);
         const f2 = await api('files', { name: main, action: 'unlock-all' });
         const fdf = await api('diff', { name: main });
-        const ft = await api('files', { name: main, action: 'toggle', target: 10001 });
+        const fl = await api('files', { name: main, action: 'toggle', target: 10001 }); // a story flag: cannot be locked again
+        const ft = await api('files', { name: main, action: 'toggle', target: 10003 });
         const fu = await api('undo', { name: main });
-        check('files & documents: unlock all, Hunnigan #1 (10001) toggle, diff and undo',
+        check('files & documents: unlock all, Hunnigan #1 (10001) kept, toggle, diff and undo',
           !f2.error && h1 && h1.unlocked === true && h1.storyRisk === false &&
           f2.files.unlocked === f2.files.total - f2.files.storyRiskLocked &&
           (beforeF === f2.files.unlocked || fdf.changes.some((c) => /Files & documents/i.test(c.text))) &&
-          ft.files.items.find((x) => x.id === 10001).unlocked === false &&
-          fu.files.items.find((x) => x.id === 10001).unlocked === true,
+          /flag of the story/.test(fl.error || '') &&
+          ft.files.items.find((x) => x.id === 10003).unlocked === false &&
+          fu.files.items.find((x) => x.id === 10003).unlocked === true,
           f2.error || ft.error);
         await api('revert', { name: main });
       }
@@ -575,6 +600,66 @@ async function online() {
           });
         }
         check('v1.5.0 POST /api/resign-batch re-signs multiple saves into valid zip preserving headerWord3', rbOk, rb.error);
+      }
+
+      // v1.6.1: nothing may be lost by run stats, merge stacks, files reset and installing re-signed saves
+      {
+        const INV = require('../app/inventory'), EXT = require('../app/extras'), { parse, writeValue } = require('../app/parser');
+        const load = (n) => { const buf = LIME.unpack(fs.readFileSync(path.join(src, n)), account); return { name: n, buf, parsed: parse(buf) }; };
+        const srcSlots = fs.readdirSync(src).filter((x) => /Slot\.bin$/.test(x));
+        const chapters = (S) => JSON.stringify(INV.gameStats(S).chapters);
+        for (const n of srcSlots) {
+          const S = load(n), rs = EXT.runStats(S); if (!rs) continue;
+          const was = Buffer.from(S.buf), chWas = chapters(S);
+          const same = EXT.setRunStats(S, { deaths: String(rs.deaths), damage: String(rs.damage), kills: String(rs.kills), accuracy: rs.accuracy === null ? undefined : String(rs.accuracy) });
+          const untouched = !same.changed && S.buf.equals(was);
+          const up = EXT.setRunStats(S, { deaths: rs.deaths + 3, damage: rs.damage, kills: rs.kills, accuracy: rs.accuracy === null ? undefined : rs.accuracy });
+          const kept = chapters(S) === chWas && up.runStats.deaths === rs.deaths + 3 && up.runStats.hitSuccess === rs.hitSuccess;
+          const half = Math.floor(rs.kills / 2);
+          const down = EXT.setRunStats(S, { kills: half }), zero = EXT.setRunStats(S, { deaths: 0, damage: 0 });
+          check('v1.6.1 ' + n + ': run stats keep the chapters', untouched && kept && down.runStats.kills === half && zero.runStats.deaths === 0 && zero.runStats.damage === 0);
+          const want = Number(/\d+/.exec(n)[0]) >= 100 ? 'separateWays' : 'main';
+          check('v1.6.1 ' + n + ': recognised as ' + want, EXT.saveKind(S) === want, EXT.saveKind(S));
+        }
+        for (const n of srcSlots.filter((x) => Number(/\d+/.exec(x)[0]) < 100)) {
+          const S = load(n); const get = () => INV.files(S).items.filter((x) => x.storyLinked && !x.needsRepair && x.unlocked).map((x) => x.id).join();
+          const was = get(), r = INV.setFiles(S, 'reset-all');
+          check('v1.6.1 ' + n + ': files reset keeps the story flags', get() === was && r.unlocked === r.keptStory, was + ' -> ' + get());
+        }
+        const M = load(v15Slot); INV.setCaseSize(M, 4);
+        const ID = '112800000', stacks = () => INV.model(M)[0].items.filter((i) => String(i.itemId.value) === ID).map((i) => Number(i.count.value));
+        const setAll = (v) => INV.model(M)[0].items.filter((i) => String(i.itemId.value) === ID).forEach((i, k) => writeValue(M.buf, M.parsed.nodes[i.count.id], String(v[k] || 1)));
+        while (stacks().length < 3) INV.addItem(M, { itemId: ID, count: 1 });
+        setAll([999, 2, 3]); const total = stacks().reduce((a, x) => a + x, 0);
+        INV.mergeStacks(M);
+        check('v1.6.1 merge stacks loses no ammo', stacks().includes(999) && stacks().reduce((a, x) => a + x, 0) === total, stacks().join());
+
+        // a pack larger than the old 25 MB limit
+        const big = srcSlots.map((n) => ({ n, d: fs.readFileSync(path.join(src, n)) })).sort((a, b) => b.d.length - a.d.length)[0];
+        const pack = []; for (let i = 0, sz = 0; sz < 27e6; i++) { const data = big.d.toString('base64'); sz += data.length; pack.push({ fileName: 'data' + String(i + 1).padStart(3, '0') + 'Slot.bin', data }); }
+        const bp = await api('resign-batch', { files: pack, fromSteamId: account, toSteamId: '22222222' });
+        check('v1.6.1 batch re-sign takes a pack over 25 MB', !bp.error && bp.count === pack.length, bp.error);
+        const tooBig = await api('set', { name: v15Slot, value: 'x'.repeat(26e6) }).catch((e) => ({ error: 'no answer: ' + e.message }));
+        check('v1.6.1 too much data gets a clear answer', /Too much data/.test(tooBig.error || ''), tooBig.error);
+
+        const mainN = srcSlots.find((x) => Number(/\d+/.exec(x)[0]) < 100), swN = srcSlots.find((x) => Number(/\d+/.exec(x)[0]) >= 100);
+        const b64 = (n) => fs.readFileSync(path.join(src, n)).toString('base64');
+        const inst = (from, to, more) => api('resign', { data: b64(from), fileName: from, fromSteamId: account, targetSlot: to, force: true, ...more });
+        const tries = [];
+        if (mainN && swN) tries.push([swN, mainN], [mainN, swN]);
+        if (mainN && fs.existsSync(path.join(src, 'data00-1.bin'))) tries.push(['data00-1.bin', mainN], [mainN, 'data00-1.bin']);
+        for (const [from, to] of tries) {
+          const h = hash(to), a = await inst(from, to);
+          const u = await api('restore-upload', { name: to, data: b64(from), force: true });
+          const bt = await api('resign-batch', { files: [{ fileName: to, data: b64(from) }], fromSteamId: account, install: true, force: true });
+          check('v1.6.1 ' + from + ' is refused in ' + to, [a, u, bt].every((r) => /does not belong in/.test(r.error || '')) && hash(to) === h, a.error || 'installed');
+        }
+        if (mainN) {
+          const o = await api('open', { name: mainN }), h = hash(mainN);
+          await api('set', { name: mainN, id: o.overview.ptas.id, value: String((Number(o.overview.ptas.value) + 1) % 1000) });
+          const a = await inst(mainN, mainN), same = hash(mainN) === h, b = await inst(mainN, mainN, { dropEdits: true });
+          check('v1.6.1 install asks before it drops unsaved edits', Array.isArray(a.dirty) && same && b.installed === true, a.error || b.error);
+        }
       }
 
       // v1.6.0: equipped weapon/knife selector, unlock crafting recipes, clear slot NEW dots, compare two slots

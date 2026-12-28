@@ -86,7 +86,7 @@ async function downloadAndApply(assetUrl, expectedVersion, targetRoot, workDir) 
     const res = await fetch(assetUrl, {
       headers: { 'User-Agent': 'RE4-Save-Editor-updater' },
       redirect: 'follow',
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.timeout(15 * 60 * 1000), // about 40 MB: slow connections need minutes
     });
     if (!res.ok) throw new Error('Download failed (HTTP ' + res.status + ')');
     const buf = Buffer.from(await res.arrayBuffer());

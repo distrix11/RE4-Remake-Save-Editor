@@ -127,7 +127,7 @@ function renderOverviewExtras(root) {
       const row = document.createElement('div'); row.className = 'splus-edit';
       const hpIn = document.createElement('input'); hpIn.type = 'number'; hpIn.min = '1'; hpIn.max = '5000'; hpIn.value = p.hp; hpIn.title = 'HP';
       const sep = document.createElement('span'); sep.className = 'dim'; sep.textContent = '/';
-      const maxIn = document.createElement('input'); maxIn.type = 'number'; maxIn.min = '100'; maxIn.max = '5000'; maxIn.value = p.maxHp; maxIn.title = 'Max HP';
+      const maxIn = document.createElement('input'); maxIn.type = 'number'; maxIn.min = '100'; maxIn.max = '5000'; maxIn.value = p.maxHp; maxIn.title = t('healthTitle');
       const bSet = document.createElement('button'); bSet.className = 'sm'; bSet.textContent = t('applyBtn');
       bSet.onclick = async () => {
         try {
@@ -747,7 +747,7 @@ async function exportAllSavesZip() {
   try {
     const res = await fetch('/api/export-all-zip');
     if (!res.ok) {
-      let msg = 'Backup export failed';
+      let msg = t('backupExportFailed');
       try { const j = await res.json(); if (j && j.error) msg = j.error; } catch { /* ignore */ }
       throw new Error(msg);
     }
@@ -844,17 +844,23 @@ function openResignModal() {
       };
       if (isBatch()) {
         const install = targetSel.value === 'install';
-        const run = (force) => api('resign-batch', {
+        const run = (force, dropEdits) => api('resign-batch', {
           files: picked.map((p) => ({ fileName: p.fileName, data: p.data })),
           fromSteamId: fromIn.value.trim(),
           toSteamId: install ? '' : toIn.value.trim(),
           install,
           force,
+          dropEdits,
         });
-        let r = await run(false);
+        let forced = false;
+        let r = await run(false, false);
         if (r.running) {
-          if (!(await sure(t('gameRunningTitle'), t('gameRunningWriteText'), t('writeAnyway'), { danger: true }))) { syncBtn(); stEl.textContent = ''; return; }
-          r = await run(true);
+          if (!(await sure(t('gameRunningBanner'), t('gameRunningHint'), t('writeAnyway'), { danger: true }))) { syncBtn(); stEl.textContent = ''; return; }
+          forced = true; r = await run(true, false);
+        }
+        if (r.dirty) {
+          if (!(await sure(t('unsavedTitleDlg'), r.dirty.map((n) => t('unsavedLeaveText', { name: slotTitle(n) })).join('\n'), t('discardBtn'), { danger: true }))) { syncBtn(); stEl.textContent = ''; return; }
+          r = await run(forced, true);
         }
         if (r.installed) {
           toast(t('toastResignBatchInstalled', { n: r.count }), 'ok');
@@ -869,11 +875,16 @@ function openResignModal() {
       } else {
         const targetSlot = targetSel.value;
         const p0 = picked[0];
-        const run = (force) => api('resign', { data: p0.data, fileName: p0.fileName, fromSteamId: fromIn.value.trim(), toSteamId: targetSlot ? '' : toIn.value.trim(), targetSlot, force });
-        let r = await run(false);
+        const run = (force, dropEdits) => api('resign', { data: p0.data, fileName: p0.fileName, fromSteamId: fromIn.value.trim(), toSteamId: targetSlot ? '' : toIn.value.trim(), targetSlot, force, dropEdits });
+        let forced = false;
+        let r = await run(false, false);
         if (r.running) {
-          if (!(await sure(t('gameRunningTitle'), t('gameRunningWriteText'), t('writeAnyway'), { danger: true }))) { syncBtn(); stEl.textContent = ''; return; }
-          r = await run(true);
+          if (!(await sure(t('gameRunningBanner'), t('gameRunningHint'), t('writeAnyway'), { danger: true }))) { syncBtn(); stEl.textContent = ''; return; }
+          forced = true; r = await run(true, false);
+        }
+        if (r.dirty) {
+          if (!(await sure(t('unsavedTitleDlg'), r.dirty.map((n) => t('unsavedLeaveText', { name: slotTitle(n) })).join('\n'), t('discardBtn'), { danger: true }))) { syncBtn(); stEl.textContent = ''; return; }
+          r = await run(forced, true);
         }
         if (r.installed) {
           toast(t('toastResignInstalled', { name: slotTitle(r.targetSlot) }), 'ok');
@@ -1126,8 +1137,8 @@ function buildPaletteCommands() {
   if (cur) add(t('cmdGrpTabs'), 'home', t('allSlotsTitle'), '', 'home start slots', () => goHome());
   if (data && data.isSlot) {
     add(t('cmdGrpTabs'), 'coin', t('tabOverview'), '', 'money ptas spinel health challenges stats s+', () => { tab = 'money'; render(); });
-    add(t('cmdGrpTabs'), 'case', t('tabInventory'), 'List', 'inventory weapons items ammo', () => { tab = 'inv'; ui.view = 'list'; render(); });
-    add(t('cmdGrpTabs'), 'grid', t('tabInventory') + ' (3D Case)', '', 'case 3d grid attache', () => { tab = 'inv'; ui.inv = 0; ui.view = '3d'; render(); });
+    add(t('cmdGrpTabs'), 'case', t('tabInventory'), t('viewList'), 'inventory weapons items ammo', () => { tab = 'inv'; ui.view = 'list'; render(); });
+    add(t('cmdGrpTabs'), 'grid', t('tabInventory') + ' (' + t('viewCase') + ')', '', 'case 3d grid attache', () => { tab = 'inv'; ui.inv = 0; ui.view = '3d'; render(); });
     if (data.quests && data.quests.length) add(t('cmdGrpTabs'), 'quest', t('tabQuests'), '', 'merchant requests', () => { tab = 'quests'; render(); });
     if (data.treasures) add(t('cmdGrpTabs'), 'treasure', t('tabTreasures'), '', 'treasures gems', () => { tab = 'treasures'; render(); });
     if (data.files) add(t('cmdGrpTabs'), 'file', t('tabFiles'), '', 'files documents radio notes', () => { tab = 'files'; render(); });
@@ -1226,7 +1237,7 @@ function buildPaletteCommands() {
         const key = inv.index + ':' + nm;
         if (seen.has(key)) continue;
         seen.add(key);
-        add(t('cmdGrpItems'), it.cat || 'box', nm, INV_TITLES[inv.index] || '', 'item weapon ' + it.itemId.value, () => {
+        add(t('cmdGrpItems'), it.cat || 'box', nm, invTitle(inv.index), 'item weapon ' + it.itemId.value, () => {
           tab = 'inv'; ui.inv = inv.index; ui.view = 'list'; ui.cat = 'all'; ui.q = nm; render();
         });
       }
@@ -1266,7 +1277,7 @@ function openCommandPalette() {
     const item = filtered[selIdx];
     if (!item) return;
     close();
-    try { item.run(); } catch (e) { toast(e.message, 'err'); }
+    Promise.resolve().then(() => item.run()).catch((e) => toast(e.message, 'err'));
   };
   const draw = () => {
     const q = inp.value.trim().toLowerCase();

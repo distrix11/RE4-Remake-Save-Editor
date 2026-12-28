@@ -21,7 +21,7 @@ async function confirmSave(target) {
     for (const c of r.changes) { const d = document.createElement('div'); d.className = 'dchg'; d.innerHTML = ic(c.icon) + '<span>' + esc(c.text) + '</span>'; box.append(d); }
     // the game would delete items that overlap or stick out: say so at the top
     const bad = target === 'game' ? caseClashes() : [];
-    if (bad.length) { const d = document.createElement('div'); d.className = 'dchg warn'; d.innerHTML = ic('close') + '<span><b>The game will delete:</b> ' + esc([...new Set(bad.map((i) => itemName(i) || 'item #' + i.itemId.value))].join(', ')) + ' (they overlap or stick out of the case). Close this and press "Sort the case" first to keep them.</span>'; box.prepend(d); }
+    if (bad.length) { const d = document.createElement('div'); d.className = 'dchg warn'; d.innerHTML = ic('close') + '<span>' + esc(t('willDelete', { names: [...new Set(bad.map((i) => itemName(i) || '#' + i.itemId.value))].join(', ') })) + '</span>'; box.prepend(d); }
     $('#diffNote').textContent = target === 'game' ? t('diffNoteGame') : t('diffNoteOut');
     $('#diffGo').innerHTML = ic('save') + (target === 'game' ? t('writeToGame') : t('exportBtn'));
     diffTarget = target; $('#diffModal').classList.add('on');
@@ -41,15 +41,15 @@ function renderCaseBar(root, inv) {
   sel.innerHTML = inv.sizes.map((s) => `<option value="${s.level}">${s.w}×${s.h}${s.level === 0 ? ' ' + esc(t('starting')) : ''}</option>`).join('');
   sel.value = inv.size.value;
   sel.onchange = async () => {
-    try { const r = await api('case-size', { name: cur, level: sel.value }); applyFresh(r); render(); toast('Case size changed', 'ok'); }
+    try { const r = await api('case-size', { name: cur, level: sel.value }); applyFresh(r); render(); toast(t('toastCaseSize'), 'ok'); }
     catch (e) { toast(e.message, 'err'); sel.value = inv.size.value; }
   };
   const skinLab = document.createElement('span'); skinLab.className = 'dim'; skinLab.textContent = t('caseLook');
-  const skinSel = document.createElement('select'); skinSel.title = 'The skin of your attaché case. A skin you do not own yet is unlocked (added to the recipes, cases and charms inventory).';
-  skinSel.innerHTML = [[124176000, 'Silver'], [124177600, 'Black'], [124179200, 'Leather'], [124192000, 'Gold'], [124193600, 'Classic']].map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
+  const skinSel = document.createElement('select'); skinSel.title = t('caseSkinHint');
+  skinSel.innerHTML = [[124176000, 'Silver'], [124177600, 'Black'], [124179200, 'Leather'], [124192000, 'Gold'], [124193600, 'Classic']].map(([id, n]) => `<option value="${id}">${esc(t('skin_' + n.toLowerCase()))}</option>`).join('');
   skinSel.value = String((data.overview && data.overview.caseSkin) || 124176000);
   skinSel.onchange = async () => {
-    try { const r = await api('case-skin', { name: cur, skin: skinSel.value }); applyFresh(r); setButtons(); render(); toast(r.added ? 'Case look changed (the skin was unlocked too)' : 'Case look changed', 'ok'); }
+    try { const r = await api('case-skin', { name: cur, skin: skinSel.value }); applyFresh(r); setButtons(); render(); toast(r.added ? t('toastCaseLookNew') : t('toastCaseLook'), 'ok'); }
     catch (e) { toast(e.message, 'err'); skinSel.value = String((data.overview && data.overview.caseSkin) || 124176000); }
   };
   // compact dropdown for bulk case actions so the case sits higher on screen
@@ -61,9 +61,9 @@ function renderCaseBar(root, inv) {
     b.onclick = async () => { menu.classList.remove('on'); try { const r = await api(op, { name: cur }); applyFresh(r); setButtons(); render(); toast(say(r), r.changed ? 'ok' : ''); } catch (e) { toast(e.message, 'err'); } };
     menu.append(b);
   };
-  act('tools', t('repairKnives'), 'Full durability for the knives in the case', 'repair-knives', (r) => (r.changed ? 'Knives repaired: ' + r.changed : 'No knife needs repair') + (r.unknown ? '\nLeft as they are (full durability not known): ' + r.unknown : ''));
+  act('tools', t('repairKnives'), t('repairKnivesHint'), 'repair-knives', (r) => (r.changed ? t('toastKnives', { n: r.changed }) : t('toastKnivesNone')) + (r.unknown ? '\n' + t('toastKnivesUnknown', { n: r.unknown }) : ''));
   act('shield', t('repairArmor'), t('repairArmorTitle'), 'repair-armor', (r) => (!r.had ? t('toastArmorNone') : r.changed ? t('toastArmorRepaired') : t('toastArmorFull')));
-  act('star', t('upgradeAllWeapons'), 'Every normal upgrade of every weapon in the case to the maximum (4); the exclusive upgrades are not touched', 'upgrade-weapons', (r) => (r.changed ? 'Weapons fully upgraded: ' + r.changed : 'Every weapon is already fully upgraded'));
+  act('star', t('upgradeAllWeapons'), t('upgradeAllHint'), 'upgrade-weapons', (r) => (r.changed ? t('toastUpgradedN', { n: r.changed }) : t('toastUpgradedNone')));
   {
     const bMaxAll = document.createElement('button'); bMaxAll.innerHTML = ic('star') + esc(t('maxWeaponsExclBtn')); bMaxAll.title = t('maxWeaponsExclTitle');
     bMaxAll.onclick = () => { menu.classList.remove('on'); if (typeof maxAllWeaponsExclDo === 'function') maxAllWeaponsExclDo(); };
@@ -81,8 +81,8 @@ function renderCaseBar(root, inv) {
     bNm.onclick = () => { menu.classList.remove('on'); if (typeof clearSlotNewMarksDo === 'function') clearSlotNewMarksDo(); };
     menu.append(bMaxAll, bPrep, bRec, bNm);
   }
-  act('plus', t('fillAmmoStacks'), 'Fill the ammunition and gunpowder stacks of the case to their full size', 'fill-stacks', (r) => (r.changed ? 'Stacks filled: ' + r.changed : 'Nothing to fill'));
-  act('sort', t('mergeStacks'), 'Combine partial ammo and gunpowder stacks of the same type to free up cells', 'merge-stacks', (r) => (r.merged || r.removed ? t('toastMergedStacks', { n: r.removed }) : t('toastNothingMerge')));
+  act('plus', t('fillAmmoStacks'), t('fillHint'), 'fill-stacks', (r) => (r.changed ? t('toastFilled', { n: r.changed }) : t('toastFillNone')));
+  act('sort', t('mergeStacks'), t('mergeHint'), 'merge-stacks', (r) => (r.merged || r.removed ? t('toastMergedStacks', { n: r.removed }) : t('toastNothingMerge')));
   if (typeof exportCaseLoadout === 'function') {
     const be = document.createElement('button'); be.innerHTML = ic('export') + esc(t('loadoutExportBtn'));
     be.onclick = () => { menu.classList.remove('on'); exportCaseLoadout(); };
@@ -104,7 +104,7 @@ function renderCaseBar(root, inv) {
   // Equipped weapon & knife bar (fixed-size in-place EquipInfos selector)
   if (data.equipped && (data.equipped.primaryCandidates.length || data.equipped.knifeCandidates.length)) {
     const eq = data.equipped;
-    const eb = document.createElement('div'); eb.className = 'casebar'; eb.style.marginTop = '-4px';
+    const eb = document.createElement('div'); eb.className = 'toolbar'; eb.style.marginTop = '-4px';
     const mkSel = (label, cands, curItem, slotIdx) => {
       const sp = document.createElement('span'); sp.className = 'dim'; sp.textContent = label;
       const s = document.createElement('select');
@@ -126,39 +126,39 @@ function upgRow(inv, it) {
   const td = document.createElement('td'); td.colSpan = 6;
   const g = document.createElement('div'); g.className = 'ugrid';
   for (const u of it.upg) {
-    const l = document.createElement('div'); l.className = 'upgl'; l.append(Object.assign(document.createElement('span'), { textContent: u.label }));
+    const l = document.createElement('div'); l.className = 'upgl'; l.append(Object.assign(document.createElement('span'), { textContent: upgLabel(u) }));
     const steps = document.createElement('span'); steps.className = 'pips'; const now = Number(u.level.value), max = u.max || 4;
     const set = async (level) => {
       try {
         const r = await api('upgrade', { name: cur, inv: inv.index, idx: it.idx, key: u.key, level });
         if (typeof sfx !== 'undefined') sfx.upgrade();
         applyFresh(r); render();
-        if (r.exclReset) toast('The exclusive upgrade was taken away: it needs every upgrade at the maximum.', '');
+        if (r.exclReset) toast(t('exclTaken'), '');
       } catch (e) { toast(e.message, 'err'); }
     };
     if (u.key === 'excl') {
-      const b = document.createElement('button'); b.className = 'sm' + (now ? ' on' : ''); b.textContent = now ? t('bought') : t('notBought'); b.title = 'Click to switch. It needs every other upgrade at the maximum.';
+      const b = document.createElement('button'); b.className = 'sm' + (now ? ' on' : ''); b.textContent = now ? t('bought') : t('notBought'); b.title = t('exclHint');
       b.onclick = () => set(now ? 0 : 1); steps.append(b);
     } else {
-      for (let v = 1; v <= max; v++) { const p = document.createElement('button'); p.className = 'pip' + (v <= now ? ' on' : ''); p.title = 'Level ' + v + ' (click again to go to ' + (v - 1) + ')'; p.onclick = () => set(v === now ? v - 1 : v); steps.append(p); }
+      for (let v = 1; v <= max; v++) { const p = document.createElement('button'); p.className = 'pip' + (v <= now ? ' on' : ''); p.title = t('pipTitle', { n: v }); p.onclick = () => set(v === now ? v - 1 : v); steps.append(p); }
       steps.append(Object.assign(document.createElement('span'), { className: 'mono dim', textContent: ' ' + now + '/' + max }));
     }
     l.append(steps); g.append(l);
   }
   const bar = document.createElement('div'); bar.className = 'toolbar'; bar.style.margin = '8px 0 0';
-  const full = document.createElement('button'); full.className = 'sm'; full.innerHTML = ic('tools') + esc(t('fullUpgrade')); full.title = 'Every normal upgrade of this weapon to the maximum (4); the exclusive upgrade is not touched';
-  full.onclick = () => structural('upgrade-all', { inv: inv.index, idx: it.idx, level: 4 }, 'Weapon fully upgraded');
-  const reset = document.createElement('button'); reset.className = 'sm ghost'; reset.textContent = t('resetUpgrades'); reset.title = 'Every upgrade back to zero, including the exclusive one';
-  reset.onclick = () => structural('upgrade-all', { inv: inv.index, idx: it.idx, level: 0 }, 'Upgrades reset');
+  const full = document.createElement('button'); full.className = 'sm'; full.innerHTML = ic('tools') + esc(t('fullUpgrade')); full.title = t('fullUpgHint');
+  full.onclick = () => structural('upgrade-all', { inv: inv.index, idx: it.idx, level: 4 }, t('toastUpgraded'));
+  const reset = document.createElement('button'); reset.className = 'sm ghost'; reset.textContent = t('resetUpgrades'); reset.title = t('resetUpgHint');
+  reset.onclick = () => structural('upgrade-all', { inv: inv.index, idx: it.idx, level: 0 }, t('toastUpgReset'));
   bar.append(full, reset);
-  const n = document.createElement('div'); n.className = 'note'; n.textContent = 'Click a step to set the level (4 = fully upgraded, as in real saves; the game resets higher values); click the highest lit step again to go one lower. The exclusive upgrade needs every other upgrade at 4, so lowering one removes it. Some weapons have fewer upgrades.';
+  const n = document.createElement('div'); n.className = 'note'; n.textContent = t('upgNote');
   td.append(g, bar, n); tr.append(td); return tr;
 }
 
 // ---------------------------------------------------------------- copy slot
 $('#bCopy').onclick = async () => {
-  $('#copyFor').textContent = 'Source: ' + slotTitle(cur) + ' (' + cur + ')';
-  const list = $('#copyList'); list.innerHTML = '<div class="empty">Loading…</div>'; $('#copyModal').classList.add('on');
+  $('#copyFor').textContent = t('copySource', { name: slotTitle(cur) + ' (' + cur + ')' });
+  const list = $('#copyList'); list.innerHTML = '<div class="empty">' + esc(t('loading')) + '</div>'; $('#copyModal').classList.add('on');
   try {
     const r = await api('copy-targets', { name: cur });
     list.innerHTML = '';
@@ -168,19 +168,19 @@ $('#bCopy').onclick = async () => {
       const s = summaries[target.name];
       d.innerHTML = '<span>' + esc(slotTitle(target.name)) + '<br><span class="dim" style="font-size:12px">' + (s ? hours(s.playTime) + ' · ' + fmt(s.ptas) + ' PTAS · ' : '') + new Date(target.mtime).toLocaleString(I18N.locale()) + '</span></span>';
       const b = document.createElement('button'); b.className = 'sm'; b.innerHTML = ic('copy') + esc(t('replaceWithThis'));
-      b.onclick = async () => { if (await sure('Replace ' + slotTitle(target.name) + '?', 'Replace ' + slotTitle(target.name) + ' with a copy of ' + slotTitle(cur) + '? The current version of ' + slotTitle(target.name) + ' is saved to backup/auto/ first.', 'Replace ' + slotTitle(target.name), { danger: true })) doCopy(target.name); };
+      b.onclick = async () => { if (await sure(t('copyAskTitle', { to: slotTitle(target.name) }), t('copyAskText', { to: slotTitle(target.name), from: slotTitle(cur) }), t('replaceWithThis'), { danger: true })) doCopy(target.name); };
       d.append(b); list.append(d);
     }
   } catch (e) { list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
 };
 async function doCopy(to, force) {
   try {
-    toast('Copying…');
+    toast(t('copying'));
     const r = await api('copy-slot', { name: cur, to, force });
-    if (r.running) { if (await sure('The game is running', RUNNING, 'Replace anyway')) return doCopy(to, true); return; }
+    if (r.running) { if (await sure(t('gameRunningBanner'), t('gameRunningHint'), t('writeAnyway'))) return doCopy(to, true); return; }
     $('#copyModal').classList.remove('on');
     delete summaries[to];
-    toast('Slot copied.\nThe previous version was saved to: ' + r.backup, 'ok');
+    toast(t('toastSlotCopied') + '\n' + t('backupAt', { path: r.backup }), 'ok');
     await loadFiles(); loadSummaries();
   } catch (e) { toast(e.message, 'err'); }
 }

@@ -15,7 +15,7 @@ It runs on your own computer, opens in your browser or its own window and never 
 > [!NOTE]
 > Version 1.0: every feature was checked in the game (see `docs/TESTING.md`). Please report what you find.
 
-**New in 1.6.0:** **Equipped Weapon & Knife Selector** (choose active weapon/throwable & knife in-place from the Case bar, list, or 3D Case), **1-Click Unlock All Crafting Recipes** (21 Main Story / 16 Separate Ways), **Compare Two Save Slots** side-by-side diff modal, and **Clear Slot Orange `NEW` Dots** + upgraded **Profile `Fix orange dots`** (now also clears Tutorials badges & placeholder rows) — translated across all **14 Languages**. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.6.0)
+**New in 1.6.1 (hotfix):** fixes for **Run Stats**, **Merge stacks**, **Files › Reset all**, the **batch re-signer** and **Compare saves**; **Equip / Unequip** in the right-click menu of the Case view; about 170 more texts translated into all **14 languages**. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.6.1)
 
 ## Features
 

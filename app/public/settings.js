@@ -6,8 +6,7 @@ function showWarnings(list) {
   if (!list || !list.length) { const cb = $('#caseBanner'); if (cb && !(data && data.isSlot)) cb.hidden = true; }
   const el = $('#fmtBanner');
   if (!list || !list.length) { el.hidden = true; return; }
-  el.innerHTML = ic('close') + 'Unrecognised save format. <span>' + esc(list[0]) + (list.length > 1 ? ' (+' + (list.length - 1) + ' more)' : '') +
-    '. The game may have been updated: adding, moving and removing items is disabled to protect your file. Money and simple values can still be edited.</span>';
+  el.innerHTML = ic('close') + '<span>' + esc(t('fmtWarn', { what: list[0] + (list.length > 1 ? ', +' + (list.length - 1) : '') })) + '</span>';
   el.hidden = false;
 }
 
@@ -19,10 +18,10 @@ async function openSettings() {
     $('#setDir').value = s.saveDir || '';
     $('#setVersion').textContent = 'RE4 Save Editor ' + s.version + ' · config file: app/config.json';
     const box = $('#setCands'); box.innerHTML = '';
-    if (!s.candidates.length) box.innerHTML = '<div class="dim" style="font-size:12px">No save folders were found automatically. Use Browse or paste the path.</div>';
+    if (!s.candidates.length) box.innerHTML = '<div class="dim" style="font-size:12px">' + esc(t('noFolders')) + '</div>';
     for (const c of s.candidates) {
       const d = document.createElement('div'); d.className = 'pick' + (c.dir.toLowerCase() === String(s.saveDir || '').toLowerCase() ? ' on' : '');
-      d.innerHTML = '<span><b>Steam account ' + esc(c.account) + '</b><br><span class="dim mono" style="font-size:11px">' + esc(c.dir) + '</span><br><span class="dim" style="font-size:12px">last save ' + new Date(c.mtime).toLocaleString(I18N.locale()) + '</span></span>';
+      d.innerHTML = '<span><b>' + esc(t('steamAccount', { id: c.account })) + '</b><br><span class="dim mono" style="font-size:11px">' + esc(c.dir) + '</span><br><span class="dim" style="font-size:12px">' + esc(t('lastSave', { date: new Date(c.mtime).toLocaleString(I18N.locale()) })) + '</span></span>';
       const b = document.createElement('button'); b.className = 'sm'; b.textContent = t('useBtn'); b.onclick = () => applyFolder(c.dir);
       d.append(b); box.append(d);
     }
@@ -64,14 +63,14 @@ function renderBackupList() {
   if (!shown.length) { list.innerHTML = '<div class="empty">' + esc(t('noBackupsYet')) + '</div>'; return; }
   for (const b of shown) {
     const d = document.createElement('div'); d.className = 'pick';
-    const badge = b.kind === 'checkpoint' ? '<span class="badge-snap">Checkpoint</span>' : '';
+    const badge = b.kind === 'checkpoint' ? '<span class="badge-snap">' + esc(t('checkpointBadge')) + '</span>' : '';
     d.innerHTML = '<span>' + badge + '<b>' + esc(slotTitle(b.file)) + '</b> <span class="dim mono" style="font-size:11px">' + esc(b.file) + '</span><br><span class="dim" style="font-size:12px">' + esc(b.label) + ' · ' + new Date(b.when).toLocaleString(I18N.locale()) + ' · ' + fmtSize(b.size) + '</span></span>';
     const acts = document.createElement('span'); acts.style.whiteSpace = 'nowrap';
     const rs = document.createElement('button'); rs.className = 'sm'; rs.innerHTML = ic('restore') + esc(t('restoreBtn'));
-    rs.onclick = async () => { if (await sure('Restore this backup?', 'Replace the current ' + slotTitle(b.file) + ' with this backup? The current file is saved to backup/auto/ first.', 'Restore')) restoreFromManager(b); };
+    rs.onclick = async () => { if (await sure(t('restoreAskTitle'), t('restoreAskText', { name: slotTitle(b.file) }), t('restoreBtn'))) restoreFromManager(b); };
     acts.append(rs);
     if (b.deletable !== false && !b.protected || b.kind === 'checkpoint') {
-      const del = document.createElement('button'); del.className = 'sm icon danger'; del.title = 'Delete this backup'; del.innerHTML = ic('trash'); del.style.marginLeft = '6px';
+      const del = document.createElement('button'); del.className = 'sm icon danger'; del.title = t('bkDelete'); del.innerHTML = ic('trash'); del.style.marginLeft = '6px';
       del.onclick = async () => { try { await api('backup-delete', { id: b.id, file: b.file }); openBackups(); } catch (e) { toast(e.message, 'err'); } };
       acts.append(del);
     }
@@ -80,11 +79,11 @@ function renderBackupList() {
 }
 async function openBackups() {
   $('#bkModal').classList.add('on');
-  const list = $('#bkList'); list.innerHTML = '<div class="empty">Loading…</div>';
+  const list = $('#bkList'); list.innerHTML = '<div class="empty">' + esc(t('loading')) + '</div>';
   try {
     const r = await api('backups-all');
     bkCache = r.backups || [];
-    $('#bkInfo').textContent = bkCache.length + ' backup files, ' + fmtSize(r.total) + ' in total. Backups are made before every write to the game; the first-run copy and checkpoints are kept during cleanup.';
+    $('#bkInfo').textContent = t('bkInfo', { n: bkCache.length, size: fmtSize(r.total) });
     const sel = $('#bkFilter');
     if (sel) {
       const files = [...new Set(bkCache.map((b) => b.file))].sort();
@@ -99,8 +98,8 @@ async function openBackups() {
 async function restoreFromManager(b, force) {
   try {
     const r = await api('restore', { name: b.file, id: b.id, force });
-    if (r.running) { if (await sure('The game is running', RUNNING, 'Replace anyway')) return restoreFromManager(b, true); return; }
-    toast('Restored ' + b.file + '.\nThe previous version was saved to: ' + r.backup, 'ok');
+    if (r.running) { if (await sure(t('gameRunningBanner'), t('gameRunningHint'), t('writeAnyway'))) return restoreFromManager(b, true); return; }
+    toast(t('toastRestored', { name: slotTitle(b.file) }) + '\n' + t('backupAt', { path: r.backup }), 'ok');
     $('#bkModal').classList.remove('on');
     await loadFiles(); if (cur === b.file) await openFile(cur);
   } catch (e) { toast(e.message, 'err'); }
@@ -111,8 +110,8 @@ $('#bkModal').onclick = (e) => { if (e.target.id === 'bkModal') $('#bkModal').cl
 $('#bkOpen').onclick = () => api('open-folder', { which: 'backups' }).catch((e) => toast(e.message, 'err'));
 $('#bkClean').onclick = async () => {
   const keep = Number($('#bkKeep').value) || 5;
-  if (!(await sure('Delete old backups?', 'Delete all automatic backups except the newest ' + keep + ' of each file? The first-run copy is kept.', 'Delete old backups', { danger: true }))) return;
-  try { const r = await api('backup-cleanup', { keep }); toast('Removed ' + r.removed + ' old backup files.', 'ok'); openBackups(); } catch (e) { toast(e.message, 'err'); }
+  if (!(await sure(t('bkCleanTitle'), t('bkCleanText', { n: keep }), t('del'), { danger: true }))) return;
+  try { const r = await api('backup-cleanup', { keep }); toast(t('toastBkCleaned', { n: r.removed }), 'ok'); openBackups(); } catch (e) { toast(e.message, 'err'); }
 };
 
 // ---------------------------------------------------------------- theme, animations & language

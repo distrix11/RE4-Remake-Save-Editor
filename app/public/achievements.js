@@ -55,7 +55,7 @@ function drawAchievements(holder, r) {
   if (!list.length) card.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>';
   holder.append(card);
   const note = document.createElement('p'); note.className = 'note';
-  note.textContent = 'For achievements without a hint (bosses, Frugalist, Silent Stranger, Minimalist, Revolution Wind-up, S+ ranks, etc.) the save has no suitable data: the game tracks them on the fly.';
+  note.textContent = t('achNote');
   holder.append(note);
 }
 
