@@ -185,12 +185,91 @@ export function makeExtra(THREE) {
     if (arrow) { const a = add(g, new THREE.ConeGeometry(0.4, 0.55, 4), M(0x7fd05a, 0.2, 0.4, { emissive: 0x2a6a10, emissiveIntensity: 0.5 }), 0, 1.45, 0); cyl(g, 0.14, 0.5, M(0x7fd05a, 0.2, 0.4), 0, 0.95, 0, 12); } g.userData.view = [0.45, -0.5]; return g; };
   B.case_silver = caseBox(0xc3cacf, 0xe9edf0); B.case_black = caseBox(0x2a2d31, 0x8c949a); B.case_leather = caseBox(0x8e2c26, 0xc9ad6a); B.case_gold = caseBox(0xe8c24a, 0xfff0a8); B.case_classic = caseBox(0x7a7550, 0xc9ad6a); B.case_upgrade = caseBox(0xc3cacf, 0xe9edf0, true);
 
-  // ---------- charms (keychain figures): 12 colour variants, chosen by name in itemart.js
-  const CH = [0xc9a24a, 0x4fae3f, 0xd23b32, 0x2a56d0, 0x8a3fc9, 0xe08a20, 0x3fb8c8, 0xe0e0e0, 0x8a5a33, 0xd860a0, 0x6a7a3a, 0x1d1d22];
-  CH.forEach((c, i) => { B['charm_' + i] = () => { const g = new THREE.Group(); torus(g, 0.35, 0.06, steel, 0, 1.15, 0, 0, 0, 0); torus(g, 0.2, 0.04, steel, 0, 0.78, 0, 0, Math.PI / 2, 0);
-    const base = M(c, 0.35, 0.3); cyl(g, 0.8, 0.22, base, 0, 0, 0, 36).rotation.x = Math.PI / 2; torus(g, 0.8, 0.06, gold, 0, 0, 0.11);
-    const f = i % 3; if (f === 0) sph(g, 0.4, M(0xf0d8b8, 0, 0.5), 0, 0.05, 0.25, 1, 1.1, 0.7); else if (f === 1) { add(g, new THREE.OctahedronGeometry(0.45, 0), M(0xf0f0f0, 0.3, 0.3), 0, 0, 0.25); } else { add(g, new THREE.ConeGeometry(0.4, 0.9, 5), M(0xf0f0f0, 0.3, 0.3), 0, 0, 0.25).rotation.x = Math.PI / 2 * 0.0; }
-    g.userData.view = [0.2, -0.45]; return g; }; });
+  // ---------- charms: one small keychain figure for each (shapes of our own); the key is made of the item name, see itemart.js
+  const mt = (c, r = 0.6) => M(c, 0, r);
+  const SKIN = 0xe2b48c, PALE = 0xc9b79a;
+  const ring = (g, y = 1.62) => { torus(g, 0.2, 0.045, steel, 0, y + 0.2, 0); cyl(g, 0.035, 0.2, steel, 0, y - 0.05, 0, 10); };
+  const PROP = {
+    axe: (p) => { cyl(p, 0.05, 1.5, wood, 0, 0, 0, 10); box(p, 0.42, 0.34, 0.08, steel, 0.2, 0.55, 0); },
+    pitchfork: (p) => { cyl(p, 0.05, 1.8, wood, 0, 0, 0, 10); box(p, 0.5, 0.06, 0.06, steel, 0, 0.85, 0); [-0.22, 0, 0.22].forEach((x) => cyl(p, 0.03, 0.45, steel, x, 1.05, 0, 8)); },
+    torch: (p) => { cyl(p, 0.06, 1.1, wood, 0, 0, 0, 10); add(p, new THREE.ConeGeometry(0.2, 0.55, 14), M(0xff9a1f, 0, 0.5, { emissive: 0xff5a00, emissiveIntensity: 0.9 }), 0, 0.8, 0); },
+    sickle: (p) => { cyl(p, 0.05, 0.7, wood, 0, 0, 0, 10); torus(p, 0.32, 0.05, steel, -0.05, 0.62, 0, 0, 0, -0.6, 3.6); },
+    knife: (p) => { cyl(p, 0.06, 0.35, dwood, 0, 0, 0, 10); add(p, new THREE.ConeGeometry(0.1, 0.8, 4), steel, 0, 0.55, 0); },
+    chainsaw: (p) => { box(p, 0.5, 0.42, 0.3, red, 0, 0, 0); box(p, 0.24, 1.2, 0.08, steel, 0, 0.75, 0); for (let i = 0; i < 6; i++) [-0.14, 0.14].forEach((x) => box(p, 0.06, 0.08, 0.1, dark, x, 0.35 + i * 0.18, 0)); },
+    scythe: (p) => { cyl(p, 0.05, 2, dwood, 0, 0.1, 0, 10); torus(p, 0.62, 0.06, steel, -0.1, 0.55, 0, 0, 0, 0.7, 1.7); },
+    shield: (p) => { const o = cyl(p, 0.55, 0.1, wood, 0, 0, 0, 32); o.rotation.x = Math.PI / 2; torus(p, 0.55, 0.06, brass, 0, 0, 0); sph(p, 0.14, brass, 0, 0, 0.08); },
+    bowgun: (p) => { box(p, 0.14, 1.1, 0.16, dwood, 0, 0, 0); torus(p, 0.5, 0.05, dark, 0, 0.1, 0, 0, 0, 0.35, 2.45); cyl(p, 0.03, 1.1, steel, 0, 0.35, 0.1, 8); },
+    staff: (p) => { cyl(p, 0.05, 2, gold, 0, 0.1, 0, 10); sph(p, 0.2, gold, 0, 1.2, 0); [-1, 1].forEach((k) => torus(p, 0.28, 0.04, gold, k * 0.28, 1.2, 0, 0, 0, k > 0 ? 1.6 : 0, 1.6)); },
+    dynamite: (p) => { [-0.13, 0, 0.13].forEach((x) => cyl(p, 0.08, 0.6, red, x, 0, 0, 14)); box(p, 0.46, 0.1, 0.2, dark, 0, 0, 0); cyl(p, 0.02, 0.25, cream, 0, 0.4, 0, 8); sph(p, 0.07, M(0xffc040, 0, 0.4, { emissive: 0xff8000, emissiveIntensity: 1 }), 0, 0.54, 0); },
+    rod: (p) => { cyl(p, 0.06, 1.1, dark, 0, 0, 0, 12); cyl(p, 0.09, 0.4, M(0x59c8ff, 0.1, 0.3, { emissive: 0x1090ff, emissiveIntensity: 0.9 }), 0, 0.65, 0, 12); },
+    hammer: (p) => { cyl(p, 0.06, 1.5, wood, 0, 0, 0, 10); box(p, 0.8, 0.42, 0.42, steel, 0, 0.8, 0); },
+    minigun: (p) => { cyl(p, 0.26, 0.5, dark, 0, -0.35, 0, 20); for (let i = 0; i < 6; i++) cyl(p, 0.055, 1.2, steel, Math.cos(i * 1.047) * 0.15, 0.4, Math.sin(i * 1.047) * 0.15, 10); cyl(p, 0.24, 0.08, dark, 0, 0.8, 0, 20); },
+    handgun: (p) => { box(p, 0.16, 0.7, 0.16, dark, 0, 0.2, 0); box(p, 0.34, 0.16, 0.14, black, 0.16, -0.08, 0); },
+    shotgun: (p) => { cyl(p, 0.06, 1.5, dark, 0, 0.35, 0, 12); cyl(p, 0.09, 0.4, wood, 0, 0.35, 0.02, 12); box(p, 0.18, 0.55, 0.12, wood, 0.06, -0.5, 0); },
+    rocket: (p) => { cyl(p, 0.17, 1.7, olive, 0, 0.1, 0, 20); add(p, new THREE.ConeGeometry(0.22, 0.45, 20), red, 0, 1.15, 0); },
+    grapple: (p) => { box(p, 0.2, 0.6, 0.18, dark, 0, 0, 0); box(p, 0.34, 0.16, 0.14, black, 0.16, -0.24, 0); cyl(p, 0.04, 0.4, steel, 0, 0.45, 0, 10); [-0.7, 0, 0.7].forEach((r) => { const h = add(p, new THREE.ConeGeometry(0.06, 0.4, 8), gold, -Math.sin(r) * 0.16, 0.75, 0); h.rotation.z = r; }); },
+  };
+  const figure = (o) => () => {
+    const g = new THREE.Group(), skin = mt(o.skin || SKIN), top = mt(o.top), legs = mt(o.legs || 0x3a3530), w = o.wide || 1;
+    if (o.robe || o.skirt) add(g, new THREE.CylinderGeometry(0.32 * w, 0.62 * w, 1.15, 28), mt(o.skirt || o.top), 0, -0.85, 0);
+    else [-0.2, 0.2].forEach((x) => { cyl(g, 0.17, 0.75, legs, x * w, -1, 0, 16); sph(g, 0.2, mt(0x231d18), x * w, -1.38, 0.08, 1, 0.6, 1.35); });
+    add(g, new THREE.CylinderGeometry(0.4 * w, 0.38 * w, 0.85, 28), top, 0, -0.3, 0);
+    [-1, 1].forEach((k) => { const arm = cyl(g, 0.13, 0.75, top, k * 0.52 * w, -0.3, 0.12, 14); arm.rotation.z = k * 0.35; arm.rotation.x = -0.35; sph(g, 0.14, skin, k * 0.65 * w, -0.62, 0.28); });
+    if (o.vest) box(g, 0.5 * w, 0.72, 0.12, mt(o.vest), 0, -0.3, 0.36);
+    sph(g, 0.62, skin, 0, 0.62, 0, 1, 0.98, 0.95);
+    if (o.sack) { sph(g, 0.67, mt(0xb59a6a, 0.9), 0, 0.64, 0, 1, 1.05, 0.98); torus(g, 0.4, 0.05, dwood, 0, 0.12, 0, Math.PI / 2); }
+    if (o.wrap) [0.35, 0.55, 0.78, 0.98].forEach((y, i) => torus(g, 0.6 - Math.abs(y - 0.62) * 0.45, 0.07, mt(0xe6dcc6, 0.9), 0, y, 0, Math.PI / 2 + (i % 2 ? 0.12 : -0.12)));
+    const eye = o.eye ? M(o.eye, 0, 0.4, { emissive: o.eye, emissiveIntensity: 0.8 }) : black;
+    [-0.22, 0.22].forEach((x) => sph(g, 0.075, eye, x, 0.62, o.sack || o.wrap ? 0.64 : 0.56));
+    if (o.hair) { const hm = mt(o.hair, 0.5); const cap = add(g, new THREE.SphereGeometry(0.68, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.46), hm, 0, 0.68, -0.05); cap.rotation.x = -0.32;
+      if (o.long) sph(g, 0.6, hm, 0, 0.4, -0.22, 1.08, 1.15, 0.72); if (o.fringe) sph(g, 0.3, hm, 0.22, 0.98, 0.4, 1.3, 0.55, 0.6); if (o.bun) sph(g, 0.24, hm, 0, 1.2, -0.3); }
+    if (o.beard) sph(g, 0.36, mt(o.beard), 0, 0.3, 0.32, 1.1, 0.8, 0.8);
+    if (o.cap) { cyl(g, 0.66, 0.18, mt(o.cap), 0, 1.08, 0, 32); cyl(g, 0.5, 0.26, mt(o.cap), 0, 1.2, 0, 32); }
+    if (o.beret) { const b = sph(g, 0.6, mt(o.beret), 0.08, 1.08, 0, 1.1, 0.4, 1.05); b.rotation.z = -0.2; }
+    if (o.scarf) { add(g, new THREE.SphereGeometry(0.69, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.55), mt(o.scarf), 0, 0.66, -0.08).rotation.x = -0.35; sph(g, 0.16, mt(o.scarf), 0, 0.02, 0.32); }
+    if (o.hood) { const h = add(g, new THREE.SphereGeometry(0.76, 30, 20, 0, Math.PI * 2, 0, Math.PI * 0.62), mt(o.hood), 0, 0.64, -0.1); h.rotation.x = -0.55; torus(g, 0.42, 0.13, mt(o.hood), 0, 0.02, 0, Math.PI / 2); if (o.peak) add(g, new THREE.ConeGeometry(0.34, 0.6, 20), mt(o.hood), 0, 1.42, -0.2).rotation.x = -0.25; }
+    if (o.helmet) { add(g, new THREE.SphereGeometry(0.72, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5), mt(o.helmet, 0.45), 0, 0.72, 0); torus(g, 0.71, 0.05, mt(o.helmet), 0, 0.74, 0, Math.PI / 2); }
+    if (o.mask) box(g, 0.7, 0.26, 0.2, mt(o.mask), 0, 0.36, 0.5);
+    if (o.horns) { sph(g, 0.5, cream, 0, 0.85, 0.22, 1, 0.95, 0.8); sph(g, 0.26, cream, 0, 0.42, 0.55, 1, 1.1, 0.7); [-1, 1].forEach((k) => { const h = add(g, new THREE.ConeGeometry(0.14, 0.75, 14), cream, k * 0.72, 1.12, 0.1); h.rotation.z = -k * 0.85; sph(g, 0.1, black, k * 0.2, 0.85, 0.6); }); }
+    if (o.pack) { box(g, 1.05, 1.2, 0.5, mt(o.pack), 0, -0.1, -0.55); const r = cyl(g, 0.2, 1.3, leather, 0, 0.62, -0.62, 18); r.rotation.z = Math.PI / 2; }
+    if (o.prop) { const p = new THREE.Group(); PROP[o.prop](p); place(g, p, 0.78 * w, -0.4 + (o.py || 0), 0.42, 0.1, 0, o.tilt === undefined ? -0.25 : o.tilt); if (o.ps) p.scale.setScalar(o.ps); }
+    if (o.left) { const p = new THREE.Group(); PROP[o.left](p); place(g, p, -0.72 * w, -0.45, 0.5); }
+    if (o.gold) torus(g, 0.44, 0.06, gold, 0, -0.68, 0, Math.PI / 2);
+    ring(g, 1.62 + (o.peak ? 0.2 : 0)); g.userData.view = [0.12, -0.35]; return g;
+  };
+  const zealot = (x) => figure({ skin: PALE, top: 0x2b2430, robe: true, hood: 0x2b2430, eye: 0xff4030, ...x });
+  const soldier = (x) => figure({ skin: PALE, top: 0x59633f, legs: 0x3f472e, vest: 0x2c3024, helmet: 0x4c5636, eye: 0xff4030, ...x });
+  const hung = (make, s, y = 0, view = [0.15, -0.4]) => () => { const g = new THREE.Group(); const m = make(); m.scale.multiplyScalar(s); m.position.y += y; g.add(m); ring(g, 1.25); g.userData.view = view; return g; };
+  Object.assign(B, {
+    charm_don_jose: figure({ top: 0x7a5230, vest: 0x4a3220, cap: 0x4e3b28, beard: 0x3b2a1c, prop: 'axe' }),
+    charm_don_diego: figure({ top: 0x8d8d84, vest: 0x57513f, hair: 0x9a948a, beard: 0xa39d92, prop: 'pitchfork' }),
+    charm_don_esteban: figure({ top: 0x66743c, legs: 0x4e4334, beret: 0x2f3524, prop: 'torch' }),
+    charm_don_manuel: figure({ top: 0x3f5f86, vest: 0x2c3c52, hair: 0x241a14, beard: 0x241a14, prop: 'sickle' }),
+    charm_isabel: figure({ top: 0x8f3b3b, skirt: 0x4b3a4e, hair: 0x4a3324, bun: true, prop: 'knife' }),
+    charm_maria: figure({ top: 0x4f6b6a, skirt: 0x7a6a4c, scarf: 0xb9a37c, prop: 'pitchfork' }),
+    charm_dr_salvador: figure({ top: 0x5b6d7d, vest: 0x8a7550, sack: true, prop: 'chainsaw', wide: 1.12 }),
+    charm_bella_sisters: () => { const g = new THREE.Group(); [[-0.75, 0xa98fae, 0x5e4a66], [0.75, 0x9db08c, 0x4f5f44]].forEach(([x, top, skirt], i) => { const f = figure({ top, skirt, wrap: true, hair: 0x2e241c, prop: i ? 'chainsaw' : null, ps: 0.7 })(); f.scale.setScalar(0.78); f.position.x = x; g.add(f); }); g.userData.view = [0.12, -0.3]; return g; },
+    charm_don_pedro: figure({ top: 0x6b4a3a, vest: 0x3c2a20, horns: true, prop: 'hammer', wide: 1.2 }),
+    charm_zealot_w_scythe: zealot({ prop: 'scythe', tilt: 0 }), charm_zealot_w_shield: zealot({ prop: 'shield', top: 0x4a2530, hood: 0x4a2530, tilt: 0 }), charm_zealot_w_bowgun: zealot({ prop: 'bowgun', top: 0x28323f, hood: 0x28323f, tilt: 0 }),
+    charm_leader_zealot: zealot({ top: 0xa5262c, hood: 0xa5262c, peak: true, gold: true, prop: 'staff', tilt: 0 }),
+    charm_soldier_w_dynamite: soldier({ prop: 'dynamite', ps: 1.2, tilt: -0.1 }), charm_soldier_w_stun_rod: soldier({ prop: 'rod', mask: 0x23261d }), charm_soldier_w_hammer: soldier({ prop: 'hammer', wide: 1.15, top: 0x6a5a40 }),
+    charm_j_j: figure({ skin: 0xb98a66, top: 0x59633f, legs: 0x3f472e, beret: 0xb02a26, prop: 'minigun', wide: 1.35, tilt: 0 }),
+    charm_leon_w_handgun: figure({ top: 0x5f4a38, legs: 0x2c3440, vest: 0x2a3440, hair: 0xc79a55, fringe: true, prop: 'handgun', tilt: 0 }),
+    charm_leon_w_shotgun: figure({ top: 0x2f3b4a, legs: 0x2b2b2e, vest: 0x191c20, hair: 0xc79a55, fringe: true, prop: 'shotgun', tilt: 0 }),
+    charm_leon_w_rocket_launcher: figure({ top: 0x232a33, legs: 0x4a4438, vest: 0x5f4a38, hair: 0xc79a55, fringe: true, prop: 'rocket', tilt: 0 }),
+    charm_merchant: figure({ top: 0x3b3550, robe: true, hood: 0x4a4270, mask: 0x6a5fa0, pack: 0x6b4a2a, eye: 0xffc84a, prop: 'torch' }),
+    charm_ashley_graham: figure({ top: 0xd9823a, skirt: 0x8f6a45, vest: 0xe8dcc6, hair: 0xe9c877, long: true, fringe: true }),
+    charm_luis_sera: figure({ top: 0x6a3f28, legs: 0x2d2a2a, vest: 0xd9d2c0, hair: 0x33211a, long: true, beard: 0x33211a, prop: 'handgun', tilt: 0 }),
+    charm_ada_wong: figure({ skin: 0xf0cfae, top: 0xb01f2e, skirt: 0x97182a, hair: 0x15131a, long: true, fringe: true, prop: 'handgun', tilt: 0 }),
+    charm_ada_wong_special: figure({ skin: 0xf0cfae, top: 0xb01f2e, legs: 0x1c1a20, vest: 0x1c1a20, hair: 0x15131a, long: true, fringe: true, prop: 'grapple', ps: 1.25, tilt: 0, gold: true }),
+    charm_chicken: () => { const g = new THREE.Group(), w = mt(0xf4f0e4); sph(g, 0.85, w, 0, -0.35, 0, 1.1, 0.95, 0.9); sph(g, 0.45, w, 0.55, 0.55, 0); cyl(g, 0.34, 0.7, w, 0.42, 0.15, 0).rotation.z = -0.3; add(g, new THREE.ConeGeometry(0.14, 0.35, 14), M(0xf0a020, 0, 0.4), 1.08, 0.52, 0).rotation.z = -Math.PI / 2; [0.35, 0.55, 0.75].forEach((x, i) => sph(g, 0.14, red, x, 1.0 - Math.abs(i - 1) * 0.06, 0)); sph(g, 0.12, red, 0.92, 0.25, 0, 0.8, 1.3, 0.8); [-1, 1].forEach((k) => { sph(g, 0.065, black, 0.78, 0.65, k * 0.34); sph(g, 0.5, mt(0xe3dcc8), -0.1, -0.3, k * 0.62, 1.1, 0.75, 0.4); cyl(g, 0.05, 0.4, M(0xf0a020, 0, 0.4), 0.05, -1.3, k * 0.25, 8); }); [0.2, 0.5, 0.8].forEach((r) => { const f = sph(g, 0.4, w, -0.98, 0.0 + r * 0.35, 0, 1.2, 0.35, 0.4); f.rotation.z = -r; }); ring(g, 1.3); g.userData.view = [0.12, -0.45]; return g; },
+    charm_black_bass: hung(() => B.bass(), 0.95, 0.15, [0.1, -0.25]), charm_rhinoceros_beetle: hung(() => B.beetle(), 0.95, 0, [0.6, -0.5]),
+    charm_iluminados_emblem: () => { const g = new THREE.Group(); cyl(g, 1, 0.16, M(0x4a1518, 0.3, 0.5), 0, 0, 0, 48).rotation.x = Math.PI / 2; torus(g, 1, 0.09, gold, 0, 0, 0); sph(g, 0.2, gold, 0, 0, 0.12); for (let i = 0; i < 6; i++) { const r = i * Math.PI / 3; const l = add(g, new THREE.ConeGeometry(0.1, 0.72, 10), gold, -Math.sin(r) * 0.48, Math.cos(r) * 0.48, 0.12); l.rotation.z = r; } torus(g, 0.55, 0.045, gold, 0, 0, 0.12); ring(g, 1.12); g.userData.view = [0.12, -0.4]; return g; },
+    charm_striker: () => { const g = new THREE.Group(), p = new THREE.Group(); box(p, 1.1, 0.42, 0.3, dark, -0.1, 0.05, 0); const d = cyl(p, 0.44, 0.36, black, 0.1, -0.2, 0, 32); d.rotation.x = Math.PI / 2; torus(p, 0.3, 0.05, steel, 0.1, -0.2, 0.2); cyl(p, 0.09, 1.1, steel, 0.95, 0.12, 0, 18).rotation.z = Math.PI / 2; const h = box(p, 0.22, 0.6, 0.2, black, -0.5, -0.4, 0); h.rotation.z = -0.25; box(p, 0.7, 0.1, 0.12, steel, -0.8, 0.25, 0); box(p, 0.1, 0.5, 0.14, steel, -1.15, 0.05, 0); p.rotation.z = 0.35; g.add(p); ring(g, 0.75); g.userData.view = [0.2, -0.35]; return g; },
+    charm_cute_bear: () => { const g = new THREE.Group(), b = mt(0xb07a48, 0.9), l = mt(0xe6c79c, 0.9); sph(g, 0.72, b, 0, -0.65, 0, 1, 1, 0.9); sph(g, 0.46, l, 0, -0.65, 0.34, 1, 1.05, 0.72); sph(g, 0.68, b, 0, 0.42, 0); [-1, 1].forEach((k) => { sph(g, 0.24, b, k * 0.52, 0.98, 0); sph(g, 0.14, l, k * 0.52, 0.98, 0.15); sph(g, 0.24, b, k * 0.72, -0.4, 0.25, 0.85, 1.3, 0.9); sph(g, 0.28, b, k * 0.42, -1.25, 0.25, 1, 0.85, 1.35); sph(g, 0.075, black, k * 0.24, 0.52, 0.62); const bow = add(g, new THREE.ConeGeometry(0.17, 0.32, 14), red, k * 0.2, -0.1, 0.62); bow.rotation.z = k * Math.PI / 2; }); sph(g, 0.26, l, 0, 0.27, 0.54, 1.1, 0.85, 0.8); sph(g, 0.09, black, 0, 0.36, 0.76); ring(g, 1.2); g.userData.view = [0.1, -0.3]; return g; },
+    charm_green_herb_deluxe_charm: () => { const g = new THREE.Group(), lf = mt(0x3f9a3a, 0.5), lf2 = mt(0x5cb84a, 0.5); add(g, new THREE.CylinderGeometry(0.62, 0.45, 0.7, 28), M(0xb5653a, 0, 0.7), 0, -0.95, 0); torus(g, 0.62, 0.08, M(0xc97a4a, 0, 0.7), 0, -0.6, 0, Math.PI / 2); for (let i = 0; i < 9; i++) { const p = new THREE.Group(); sph(p, 0.36, i % 2 ? lf : lf2, 0, 0.75, 0, 0.72, 1.7, 0.22); p.rotation.order = 'YXZ'; p.rotation.y = i * 0.698; p.rotation.x = i % 3 === 0 ? 0.25 : 0.8; p.position.y = -0.6; g.add(p); } ring(g, 1.05); g.userData.view = [0.3, -0.35]; return g; },
+    charm_handgun_ammo_pre_order_charm: () => { const g = new THREE.Group(); box(g, 1.7, 1.1, 0.95, M(0x9a2622, 0.05, 0.6), 0, -0.5, 0); box(g, 1.74, 0.26, 0.99, cream, 0, -0.42, 0); [-0.5, 0, 0.5].forEach((x) => { cyl(g, 0.17, 0.6, brass, x, 0.25, 0, 20); sph(g, 0.17, M(0xc98a5a, 0.7, 0.3), x, 0.55, 0, 1, 1.4, 1); }); ring(g, 0.95); g.userData.view = [0.3, -0.45]; return g; },
+  });
   // ---------- ammunition boxes, gunpowder and resources: colours and shapes as in the game, labels and pictograms of our own
   const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   const printed = (tex) => new THREE.MeshStandardMaterial({ map: tex, metalness: 0, roughness: 0.55 });

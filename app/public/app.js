@@ -2,7 +2,8 @@
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 let cfg = null, cur = null, data = null, tab = 'money';
-const ui = { inv: 0, q: '', cat: 'all', sort: 'game', dir: 1, view: 'list', sel: null, upg: {}, questFilter: 'all', tutFilter: 'all', fileCat: 'all', fileFilter: 'all' };
+const savedView = () => { try { return localStorage.getItem('re4-inv-view') === 'list' ? 'list' : '3d'; } catch { return '3d'; } }; // the Case view comes first; the choice is remembered
+const ui = { inv: 0, q: '', cat: 'all', sort: 'game', dir: 1, view: savedView(), sel: null, upg: {}, questFilter: 'all', tutFilter: 'all', fileCat: 'all', fileFilter: 'all' };
 const DIRTY_ROUTES = new Set(['quick-slot', 'to-storage', 'from-storage', 'lib-to-storage', 'gem', 'gems', 'gems-all', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete']); // repair-knives, fill-stacks, merge-stacks report "dirty" only when they change something
 const LS = 'RE4_item_names';
 const userNames = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } })();
@@ -18,7 +19,7 @@ async function api(path, body) {
   const j = await r.json();
   if (j.error) throw new Error(j.error);
   if (DIRTY_ROUTES.has(path) && data) { data.dirty = true; updateDirty(); }
-  if (['repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'tutorials', 'files', 'health', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'merchant-upgrades', 'profile-unlocks', 'profile-reward', 'challenge-fix', 'run-stats', 'playthrough', 'mercenaries', 'loadout-import'].includes(path) && j.changed && data) { data.dirty = true; updateDirty(); }
+  if (['repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'tutorials', 'files', 'health', 'armor', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'charm-equip', 'merchant-upgrades', 'profile-unlocks', 'profile-reward', 'challenge-fix', 'run-stats', 'playthrough', 'mercenaries', 'loadout-import'].includes(path) && j.changed && data) { data.dirty = true; updateDirty(); }
   if (path === 'merge-stacks' && (j.merged || j.removed) && data) data.dirty = true;
   if (j.undo !== undefined && data) data.undo = j.undo;
   if (j.redo !== undefined && data) data.redo = j.redo;
@@ -314,21 +315,30 @@ function render() {
   view.style.minHeight = view.offsetHeight + 'px'; // no jump while the page is rebuilt
   view.innerHTML = '';
   const list = data.isSlot
-    ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ...(data.quests && data.quests.length ? [['quests', t('tabQuests')]] : []), ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ...(data.files ? [['files', t('tabFiles')]] : []), ...((data.charms || data.gallery) ? [['extras', t('tabExtras')]] : []), ['achievements', t('tabAchievements')], ['tree', t('tabAdvanced')]]
+    ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ['run', t('tabRun')], ...(data.quests && data.quests.length ? [['quests', t('tabQuestsShort')]] : []), ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ...(data.files ? [['files', t('tabFiles')]] : []), ...((data.charms || data.gallery) ? [['extras', t('tabExtras')]] : []), ['achievements', t('tabAchievements')], ['tree', t('tabAdvanced')]]
     : [...(data.profile ? [['profile', t('tabProfile')]] : []), ...(data.mercenaries ? [['mercenaries', t('tabMercenaries')]] : []), ...(data.tutorials ? [['tutorials', t('tabTutorials')]] : []), ['tree', t('tabFileData')]];
   const tabs = document.createElement('div'); tabs.className = 'tabs';
   for (const [k, t] of list) {
     const b = document.createElement('button'); b.className = 'tab' + (tab === k ? ' on' : ''); b.innerHTML = ic(TAB_ICON[k]) + '<span>' + esc(t) + '</span>';
     b.onclick = () => { tab = k; render(); }; tabs.append(b);
   }
-  view.append(tabs);
+  view.append(tabs); fitTabs(tabs);
   const body = document.createElement('div'); view.append(body);
   fx.view(body, [cur, tab, tab === 'inv' ? ui.inv + ui.view : ''].join('|'));
-  if (tab === 'money') renderMoney(body); else if (tab === 'inv') renderInventory(body); else if (tab === 'quests') renderQuests(body); else if (tab === 'treasures') renderTreasures(body); else if (tab === 'files') renderFiles(body); else if (tab === 'extras') renderExtrasTab(body); else if (tab === 'achievements') renderAchievements(body); else if (tab === 'profile') renderProfile(body); else if (tab === 'mercenaries') renderMercenariesTab(body); else if (tab === 'tutorials') renderTutorials(body); else if (!cfg.advancedAccepted) renderAdvancedGate(body); else renderTree(body);
+  if (tab === 'money') renderMoney(body); else if (tab === 'run') renderRun(body); else if (tab === 'inv') renderInventory(body); else if (tab === 'quests') renderQuests(body); else if (tab === 'treasures') renderTreasures(body); else if (tab === 'files') renderFiles(body); else if (tab === 'extras') renderExtrasTab(body); else if (tab === 'achievements') renderAchievements(body); else if (tab === 'profile') renderProfile(body); else if (tab === 'mercenaries') renderMercenariesTab(body); else if (tab === 'tutorials') renderTutorials(body); else if (!cfg.advancedAccepted) renderAdvancedGate(body); else renderTree(body);
   view.style.minHeight = ''; window.scrollTo(0, y);
 }
 
-// ---------------------------------------------------------------- overview (money + slot stats + S+ rank tracker)
+// the tabs stay in one row: closer together first, then with the picture above the name
+function fitTabs(el) {
+  const wraps = () => el.lastElementChild && el.lastElementChild.offsetTop > el.firstElementChild.offsetTop + 4;
+  el.classList.remove('tight', 'stack');
+  if (wraps()) el.classList.add('tight');
+  if (wraps()) el.classList.add('stack');
+}
+window.addEventListener('resize', () => { const el = document.querySelector('.tabs'); if (el) fitTabs(el); });
+
+// ---------------------------------------------------------------- overview (money + slot stats)
 function fmtHM(hoursFloat) {
   const mins = Math.max(0, Math.floor(hoursFloat * 60));
   return hm(mins);
@@ -401,6 +411,51 @@ function renderMoney(root) {
   }
   root.append(info);
 
+  // Tutorials quick card: cleanly separates Profile lessons (data00-1.bin) from Slot HUD popups
+  const hasProfile = cfg && cfg.files && cfg.files.some((f) => f.name === 'data00-1.bin');
+  if (data.tutorials || hasProfile) {
+    const tc = document.createElement('div'); tc.className = 'card';
+    tc.innerHTML = '<h3>' + ic('book') + esc(t('tabTutorials')) + '</h3>';
+    const grid2 = document.createElement('div'); grid2.className = 'splus-grid';
+    if (hasProfile) {
+      const pt = data.profileTutorials;
+      const pctP = pt && pt.total ? Math.round((100 * pt.unlocked) / pt.total) : 0;
+      const boxP = document.createElement('div'); boxP.className = 'splus-box';
+      boxP.innerHTML = '<div class="rowtop"><span class="dim">' + esc(t('tutorialsProfileTitle')) + '</span>' +
+        (pt ? '<span class="tag ' + (pt.locked === 0 ? 'st-done' : '') + '">' + esc(t('tutorialsProgress', { unlocked: pt.unlocked, total: pt.total })) + '</span>' : '') + '</div>' +
+        (pt ? '<div class="bar" style="margin-bottom:10px"><i style="width:' + pctP + '%"></i></div>' : '') +
+        '<p class="note" style="margin:0 0 10px">' + esc(t('tutorialsProfileNote')) + '</p>';
+      const bProf = document.createElement('button'); bProf.className = 'sm pri'; bProf.innerHTML = ic('book') + esc(t('openProfileTutorials'));
+      bProf.title = t('startProfileTutorialsHint');
+      bProf.onclick = () => switchFile('data00-1.bin');
+      boxP.append(bProf);
+      grid2.append(boxP);
+    }
+    if (data.tutorials) {
+      const tut = data.tutorials;
+      const pctS = tut.total ? Math.round((100 * tut.unlocked) / tut.total) : 0;
+      const boxS = document.createElement('div'); boxS.className = 'splus-box';
+      boxS.innerHTML = '<div class="rowtop"><span class="dim">' + esc(t('tutorialsSlotTitle')) + '</span>' +
+        '<span class="tag ' + (tut.locked === 0 ? 'st-done' : '') + '">' + esc(t('tutorialsSlotProgress', { unlocked: tut.unlocked, total: tut.total })) + '</span></div>' +
+        '<div class="bar" style="margin-bottom:10px"><i style="width:' + pctS + '%"></i></div>' +
+        '<p class="note" style="margin:0 0 10px">' + esc(t('tutorialsSlotNote')) + '</p>';
+      const bAll = document.createElement('button'); bAll.className = 'sm'; bAll.innerHTML = ic('check') + esc(t('markAllSlotTutorials'));
+      bAll.disabled = tut.locked === 0 && !(tut.dirtyUnused > 0);
+      bAll.onclick = () => tutorialDo('unlock-all');
+      boxS.append(bAll);
+      grid2.append(boxS);
+    }
+    tc.append(grid2);
+    root.append(tc);
+  }
+  if (typeof renderHealthCard === 'function') renderHealthCard(root);
+}
+
+// ---------------------------------------------------------------- playthrough tab (S+ rank, challenges, run stats, difficulty, castellans)
+function renderRun(root) {
+  const o = data.overview, si = o.slotInfo, g = data.stats;
+  const diffName = o.difficultyName || (si && si.difficultyText) || (o.difficulty ? 'code ' + o.difficulty.value : '—');
+  const savesVal = si && si.saves != null ? si.saves : (o.saveCount ? Number(o.saveCount.value) : (g ? g.saves : null));
   // S+ Rank Tracker (with inline play time & save count editors)
   if (g && o.difficulty) {
     const sw = g.mode === 'separateWays' || isSW(data.name);
@@ -493,45 +548,8 @@ function renderMoney(root) {
     sp.insertAdjacentHTML('beforeend', '<p class="note">' + esc(isNgPlus ? t('splusNgPlus') : t('splusNote')) + ' ' + esc(t('splusEditNote')) + (data.playthrough ? ' ' + esc(t('ptNote')) : '') + '</p>');
     root.append(sp);
   }
-
-  // Tutorials quick card: cleanly separates Profile lessons (data00-1.bin) from Slot HUD popups
-  const hasProfile = cfg && cfg.files && cfg.files.some((f) => f.name === 'data00-1.bin');
-  if (data.tutorials || hasProfile) {
-    const tc = document.createElement('div'); tc.className = 'card';
-    tc.innerHTML = '<h3>' + ic('book') + esc(t('tabTutorials')) + '</h3>';
-    const grid2 = document.createElement('div'); grid2.className = 'splus-grid';
-    if (hasProfile) {
-      const pt = data.profileTutorials;
-      const pctP = pt && pt.total ? Math.round((100 * pt.unlocked) / pt.total) : 0;
-      const boxP = document.createElement('div'); boxP.className = 'splus-box';
-      boxP.innerHTML = '<div class="rowtop"><span class="dim">' + esc(t('tutorialsProfileTitle')) + '</span>' +
-        (pt ? '<span class="tag ' + (pt.locked === 0 ? 'st-done' : '') + '">' + esc(t('tutorialsProgress', { unlocked: pt.unlocked, total: pt.total })) + '</span>' : '') + '</div>' +
-        (pt ? '<div class="bar" style="margin-bottom:10px"><i style="width:' + pctP + '%"></i></div>' : '') +
-        '<p class="note" style="margin:0 0 10px">' + esc(t('tutorialsProfileNote')) + '</p>';
-      const bProf = document.createElement('button'); bProf.className = 'sm pri'; bProf.innerHTML = ic('book') + esc(t('openProfileTutorials'));
-      bProf.title = t('startProfileTutorialsHint');
-      bProf.onclick = () => switchFile('data00-1.bin');
-      boxP.append(bProf);
-      grid2.append(boxP);
-    }
-    if (data.tutorials) {
-      const tut = data.tutorials;
-      const pctS = tut.total ? Math.round((100 * tut.unlocked) / tut.total) : 0;
-      const boxS = document.createElement('div'); boxS.className = 'splus-box';
-      boxS.innerHTML = '<div class="rowtop"><span class="dim">' + esc(t('tutorialsSlotTitle')) + '</span>' +
-        '<span class="tag ' + (tut.locked === 0 ? 'st-done' : '') + '">' + esc(t('tutorialsSlotProgress', { unlocked: tut.unlocked, total: tut.total })) + '</span></div>' +
-        '<div class="bar" style="margin-bottom:10px"><i style="width:' + pctS + '%"></i></div>' +
-        '<p class="note" style="margin:0 0 10px">' + esc(t('tutorialsSlotNote')) + '</p>';
-      const bAll = document.createElement('button'); bAll.className = 'sm'; bAll.innerHTML = ic('check') + esc(t('markAllSlotTutorials'));
-      bAll.disabled = tut.locked === 0 && !(tut.dirtyUnused > 0);
-      bAll.onclick = () => tutorialDo('unlock-all');
-      boxS.append(bAll);
-      grid2.append(boxS);
-    }
-    tc.append(grid2);
-    root.append(tc);
-  }
-  if (typeof renderOverviewExtras === 'function') renderOverviewExtras(root);
+  if (typeof renderRunExtras === 'function') renderRunExtras(root);
+  if (!root.children.length) root.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>';
 }
 
 // ---------------------------------------------------------------- profile tab (data00-1.bin)
@@ -727,12 +745,30 @@ function renderFiles(root) {
     (ui.fileCat === 'all' || x.cat === ui.fileCat) &&
     (ui.fileFilter === 'all' || (ui.fileFilter === 'unlocked' ? x.unlocked : !x.unlocked))
   );
+  if (!filtered.length) { root.insertAdjacentHTML('beforeend', '<div class="card"><div class="empty">' + esc(t('nothingFound')) + '</div></div>'); return; }
+  const region = (it) => fileDocLabel(it.id, 'story');
+  const story = filtered.filter((x) => x.cat === 'story').sort((a, b) => a.id - b.id);
+  const rest = filtered.filter((x) => x.cat !== 'story').sort((a, b) => (a.cat === b.cat ? a.id - b.id : a.cat === 'radio' ? -1 : 1));
+  for (const name of [...new Set(story.map(region))]) {
+    const all = fl.items.filter((x) => x.cat === 'story' && region(x) === name), open = all.filter((x) => x.unlocked).length;
+    const rc = document.createElement('div'); rc.className = 'card';
+    rc.innerHTML = '<h3>' + ic('file') + esc(t('filesStory') + ' · ' + name) + '<span class="sp"></span><span class="tag ' + (open === all.length ? 'st-done' : '') + '">' + open + ' / ' + all.length + '</span></h3>';
+    const chips = document.createElement('div'); chips.className = 'chips';
+    for (const it of story.filter((x) => region(x) === name)) {
+      const b = document.createElement('button'); b.className = 'chip' + (it.unlocked ? ' on' : '');
+      b.innerHTML = ic(it.unlocked ? 'check' : 'circle') + '#' + it.id;
+      b.title = (it.unlocked ? t('tutorialUnlocked') : t('tutorialLocked')) + ' · ' + (it.unlocked ? t('tutorialBtnLock') : t('tutorialBtnUnlock'));
+      b.onclick = () => fileDo('toggle', it.id);
+      chips.append(b);
+    }
+    rc.append(chips); root.append(rc);
+  }
+  if (!rest.length) return;
   const card = document.createElement('div'); card.className = 'card'; card.style.padding = '4px 10px';
-  if (!filtered.length) { card.innerHTML = '<div class="empty">' + esc(t('nothingFound')) + '</div>'; root.append(card); return; }
   const catLbl = { story: t('filesStory'), radio: t('filesRadio'), quest: t('filesQuest') };
   const tEl = document.createElement('table');
   tEl.innerHTML = '<tr><th style="width:56px">#</th><th>' + esc(t('filesColId')) + '</th><th style="width:170px">' + esc(t('filesColCat')) + '</th><th style="width:130px">' + esc(t('tutorialColStatus')) + '</th><th style="width:150px"></th></tr>';
-  filtered.forEach((it, idx) => {
+  rest.forEach((it, idx) => {
     const tr = document.createElement('tr');
     const readable = typeof fileDocLabel === 'function' ? fileDocLabel(it.id, it.cat) : '';
     const idLabel = '#' + it.id + (readable ? ' · ' + readable : '');
@@ -813,8 +849,8 @@ function renderInventory(root) {
   top.append(chips); root.append(top);
   if (inv.index === 'storage') { renderStorage(root); return; }
   if (inv.index >= 4) { const n = document.createElement('p'); n.className = 'note'; n.style.marginTop = '0'; n.textContent = t('otherInvHint'); root.append(n); }
-  if (inv.index === 0 && inv.sizes && inv.size) renderCaseBar(root, inv);
   const view3 = ui.view === '3d' && inv.index === 0 && !!inv.grid;
+  const caseTools = inv.index === 0 && inv.sizes && inv.size ? renderCaseBar(root, inv, view3) : [];
 
   const bar = document.createElement('div'); bar.className = 'toolbar';
   const q = document.createElement('input'); q.placeholder = t('searchPlaceholder'); q.value = ui.q;
@@ -834,7 +870,7 @@ function renderInventory(root) {
     bestAll.onclick = () => optimizeAllTreasures();
     extraBtns.push(bestAll);
   }
-  bar.append(q, sel, sortSel, Object.assign(document.createElement('span'), { className: 'sp' }), ...extraBtns, add);
+  bar.append(q, sel, sortSel, ...caseTools, Object.assign(document.createElement('span'), { className: 'sp' }), ...extraBtns, add);
   root.append(bar);
 
   const holder = document.createElement('div'); root.append(holder);
@@ -1010,7 +1046,7 @@ function drawItems(holder, inv) {
     const nm = itemName(it);
     const upgSum = it.upg ? it.upg.filter((u) => u.key !== 'excl').map((u) => u.level.value).join('/') + (it.upg.some((u) => u.key === 'excl' && Number(u.level.value)) ? ' ★' : '') : '';
     const nameTd = document.createElement('td');
-    nameTd.innerHTML = `<div class="irow">${listIcon(it, nm)}<div><div class="iname ${nm ? '' : 'u'}">${esc(nm || 'Item #' + it.itemId.value)}${it.equipped ? '<span class="badge-snap" style="margin-left:6px">EQ</span>' : ''}${upgSum ? `<span class="upgsummary" title="${esc(t('colUpgrades'))}">${esc(upgSum)}</span>` : ''}</div><div class="dim mono" style="font-size:11px">ID ${it.itemId.value}${it.slot ? ` · cell ${it.slot.x},${it.slot.y}` : ''}</div></div></div>`;
+    nameTd.innerHTML = `<div class="irow">${listIcon(it, nm)}<div><div class="iname ${nm ? '' : 'u'}">${esc(nm || 'Item #' + it.itemId.value)}${it.equipped ? '<span class="badge-snap" style="margin-left:6px">EQ</span>' : ''}${upgSum ? `<span class="upgsummary" title="${esc(t('colUpgrades'))}">${esc(upgSum)}</span>` : ''}</div><div class="dim mono" style="font-size:11px">ID ${it.itemId.value}${it.slot ? ` · ${esc(t('cellPos', { x: it.slot.x, y: it.slot.y }))}` : ''}</div></div></div>`;
     nameTd.querySelector('.iname').style.cursor = 'pointer'; nameTd.querySelector('.iname').title = t('clickToLabel');
     nameTd.querySelector('.iname').onclick = async () => {
       const v = await askPrompt({ title: t('renameItemTitle'), text: t('renameItemText', { id: it.itemId.value }), value: nm || '', ok: t('renameSave') });
@@ -1092,7 +1128,7 @@ function renderQuests(root) {
   bar.append(seg, sumTag, Object.assign(document.createElement('span'), { className: 'sp' }), all); root.append(bar);
   const card = document.createElement('div'); card.className = 'card'; card.style.padding = '4px 10px';
   const tEl = document.createElement('table');
-  tEl.innerHTML = '<tr><th style="width:60px">#</th><th>Request</th><th style="width:120px">Status</th><th class="hide-s" style="width:70px">Tries</th><th style="width:170px"></th></tr>';
+  tEl.innerHTML = '<tr><th style="width:60px">#</th><th>' + esc(t('colRequest')) + '</th><th style="width:120px">' + esc(t('tutorialColStatus')) + '</th><th class="hide-s" style="width:90px">' + esc(t('colTries')) + '</th><th style="width:170px"></th></tr>';
   const label = { done: t('questStatusDone'), part: t('questStatusPart'), todo: t('questStatusTodo') };
   const filtered = data.quests.filter((q) => {
     const st = questState(q);

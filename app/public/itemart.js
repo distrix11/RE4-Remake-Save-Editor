@@ -152,12 +152,12 @@
     ['key', /dungeon key/, 'key_iron'], ['key', /wayshrine/, 'key_rust'], ['key', /scooter/, 'key_scooter'], ['key', /golden sword/, 'sword_gold'], ['key', /iron sword/, 'sword_iron'], ['key', /bloodied sword/, 'sword_blood'], ['key', /rusted sword/, 'sword_rust'],
     ['key', /lithographic stone a/, 'litho_a'], ['key', /lithographic stone b/, 'litho_b'], ['key', /lithographic stone c/, 'litho_c'], ['key', /lithographic stone d/, 'litho_d'], ['key', /boat fuel/, 'boat_fuel'], ['key', /bunch of keys/, 'key_bunch'],
     ['key', /cubic device/, 'cubic_device'], ['key', /lodge/, 'key_lodge'], ['key', /unicorn/, 'unicorn_horn'], ['key', /blue dial/, 'blue_dial'], ['key', /silver token/, 'token_silver'], ['key', /gold token/, 'token_gold'], ['key', /planks/, 'planks'],
-    ['special', /recipe/, 'recipe'], ['special', /body armor/, 'armor'], ['special', /treasure map/, 'map'], ['special', /case upgrade/, 'case_upgrade'], ['special', /silver/, 'case_silver'], ['special', /black/, 'case_black'], ['special', /leather/, 'case_leather'],
+    ['special', /ada wong/, 'charm_ada_wong_special'], ['special', /recipe/, 'recipe'], ['special', /body armor/, 'armor'], ['special', /treasure map/, 'map'], ['special', /case upgrade/, 'case_upgrade'], ['special', /silver/, 'case_silver'], ['special', /black/, 'case_black'], ['special', /leather/, 'case_leather'],
     ['special', /gold/, 'case_gold'], ['special', /classic/, 'case_classic'],
   ];
   const itemPng = (n, cat) => {
     const t = String(n).toLowerCase(); let key = null;
-    if (cat === 'charm') { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; key = 'charm_' + (h % 12); }
+    if (cat === 'charm') { key = 'charm_' + t.replace(/[^a-z0-9]+/g, '_').replace(/_+$/, ''); }
     else { const m = ITEM_PNG.find(([c, re]) => c === cat && re.test(t)); key = m ? m[2] : null; }
     return key ? '<img class="art" alt="" src="icons/items/' + key + '.png">' : null;
   };

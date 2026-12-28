@@ -34,9 +34,10 @@ $('#bOut').onclick = () => confirmSave('output');
 $('#bGame').onclick = () => confirmSave('game');
 
 // ---------------------------------------------------------------- case size + look + quick tools + view toggle
-function renderCaseBar(root, inv) {
+// Case view: one row above the case. List view: only the actions and the switch are returned, for the search row (every row has its own Equip button).
+function renderCaseBar(root, inv, view3) {
   const cb = document.createElement('div'); cb.className = 'invbar';
-  const lab = document.createElement('span'); lab.className = 'dim'; lab.innerHTML = ic('case') + esc(t('caseSize'));
+  const lab = document.createElement('span'); lab.className = 'dim'; lab.textContent = t('caseSize');
   const sel = document.createElement('select');
   sel.innerHTML = inv.sizes.map((s) => `<option value="${s.level}">${s.w}×${s.h}${s.level === 0 ? ' ' + esc(t('starting')) : ''}</option>`).join('');
   sel.value = inv.size.value;
@@ -96,15 +97,15 @@ function renderCaseBar(root, inv) {
   const seg = document.createElement('span'); seg.className = 'seg';
   for (const [k, icon, label] of [['list', 'list', t('viewList')], ['3d', 'case', t('viewCase')]]) {
     const b = document.createElement('button'); b.className = ui.view === k ? 'on' : ''; b.innerHTML = ic(icon) + esc(label);
-    b.onclick = () => { ui.view = k; render(); }; seg.append(b);
+    b.onclick = () => { ui.view = k; try { localStorage.setItem('re4-inv-view', k); } catch { /* ignore */ } render(); }; seg.append(b);
   }
-  cb.append(lab, sel, skinLab, skinSel, mw, Object.assign(document.createElement('span'), { className: 'sp' }), seg);
-  root.append(cb);
+  if (!view3) return [mw, seg];
+  const pair = (l, s) => { const p = document.createElement('label'); p.className = 'pair'; p.append(l, s); return p; }; // the label stays above its list
+  cb.append(pair(lab, sel), pair(skinLab, skinSel));
 
   // Equipped weapon & knife bar (fixed-size in-place EquipInfos selector)
   if (data.equipped && (data.equipped.primaryCandidates.length || data.equipped.knifeCandidates.length)) {
     const eq = data.equipped;
-    const eb = document.createElement('div'); eb.className = 'toolbar'; eb.style.marginTop = '-4px';
     const mkSel = (label, cands, curItem, slotIdx) => {
       const sp = document.createElement('span'); sp.className = 'dim'; sp.textContent = label;
       const s = document.createElement('select');
@@ -112,12 +113,14 @@ function renderCaseBar(root, inv) {
         cands.map((c) => '<option value="' + c.idx + '">' + esc(c.name) + (c.quick ? ' [' + c.quick + ']' : '') + '</option>').join('');
       s.value = curItem ? String(curItem.idx) : '-1';
       s.onchange = () => { if (typeof equipWeaponDo === 'function') equipWeaponDo(slotIdx, Number(s.value)); };
-      eb.append(sp, s);
+      cb.append(pair(sp, s));
     };
     if (eq.primaryCandidates.length) mkSel(t('equipWeaponLabel'), eq.primaryCandidates, eq.primary, 0);
     if (eq.knifeCandidates.length) mkSel(t('equipKnifeLabel'), eq.knifeCandidates, eq.knife, 1);
-    root.append(eb);
   }
+  cb.append(mw, Object.assign(document.createElement('span'), { className: 'sp' }), seg);
+  root.append(cb);
+  return [];
 }
 
 // ---------------------------------------------------------------- weapon upgrades (inline row)

@@ -380,9 +380,21 @@ function removeItem(S, invIdx, idx) {
     if (invIdx === 0) freeQuickSlots(S, guid);
     if (referredTo(S, inv, entry, guid)) throw new Error('Another item refers to this one (for example it is fitted to a weapon). Change that in the game first.');
   }
+  if (invIdx === 1) freeCharmPlace(S, entry);
   arr.items.splice(idx, 1); arr.cnt -= 1;
   rebuild(S);
   return { ok: true };
+}
+// A deleted charm is taken off the case too: its place becomes empty (-1).
+function freeCharmPlace(S, entry) {
+  const idN = F(S, itemObj(S, entry), '_ItemId') || F(S, itemObj(S, entry), 'ItemId'); if (!idN) return;
+  const id = String(readValue(S.buf, idN));
+  const cm = sections(S).find((o) => o.c.endsWith('CharmManager.GameSaveData'));
+  const rec = cm && F(S, cm, 'GameSaveRecordList');
+  for (const nid of (rec && rec.items) || []) {
+    const v = F(S, S.parsed.nodes[nid], 'SelectedCharmHashCode');
+    if (v && String(readValue(S.buf, v)) === id) writeValue(S.buf, v, '-1');
+  }
 }
 // Does anything else of this inventory point to the item of `entry` by its GUID (for example an attachment fitted to a weapon)? That is
 // not ours to empty. Other places are left: the minecart keeps the weapon held before a ride (RailCarSaveData.PrevPlayerWeapon), and the
@@ -1144,21 +1156,49 @@ function knifeMax(it) {
   return t[u ? Number(u.level.value) : 0] || null;
 }
 const BODY_ARMOR_MAX = 1000;
-function repairArmor(S) {
-  let changed = 0, had = false, before = null;
-  for (const inv of model(S)) {
-    for (const it of inv.items) {
-      if (String(it.itemId.value) !== '124001600') continue;
-      had = true;
-      if (!it.durability || !it.durability.editable) continue;
-      before = Number(it.durability.value);
-      if (before < BODY_ARMOR_MAX) {
-        writeValue(S.buf, S.parsed.nodes[it.durability.id], String(BODY_ARMOR_MAX));
-        changed++;
-      }
+const BODY_ARMOR_ID = '124001600';
+const armorItems = (S) => model(S).flatMap((v) => v.items.filter((it) => String(it.itemId.value) === BODY_ARMOR_ID && it.durability && it.durability.editable));
+// The game marks armor and knives that are used up with condition 1 (seen in real saves: durability 0, condition 1). With durability again they are
+// whole, so the mark goes too. Only 1 is touched: 2 means the exclusive upgrade of a weapon.
+function clearBrokenMarks(S) {
+  let n = 0;
+  for (const v of model(S)) {
+    const arr = itemList(S, inventories(S)[v.index]);
+    for (const it of v.items) {
+      if (!it.durability || !(Number(it.durability.value) > 0)) continue;
+      if (String(it.itemId.value) !== BODY_ARMOR_ID && knifeMax(it) === null) continue;
+      const c = F(S, itemObj(S, S.parsed.nodes[arr.items[it.idx]]), '_CurrentCondition');
+      if (c && isEditable(c) && Number(readValue(S.buf, c)) === 1) { writeValue(S.buf, c, '0'); n++; }
     }
   }
-  return { changed, had, before, after: BODY_ARMOR_MAX };
+  return n;
+}
+function armor(S) {
+  if (!model(S)[1]) return null;
+  const it = armorItems(S)[0];
+  return { has: !!it, durability: it ? Number(it.durability.value) : 0, max: BODY_ARMOR_MAX };
+}
+function repairArmor(S) {
+  const list = armorItems(S); let changed = 0;
+  for (const it of list) if (Number(it.durability.value) < BODY_ARMOR_MAX) { writeValue(S.buf, S.parsed.nodes[it.durability.id], String(BODY_ARMOR_MAX)); changed++; }
+  const marks = clearBrokenMarks(S);
+  return { changed: changed || marks, had: list.length > 0, before: list.length ? Number(list[0].durability.value) : null, after: BODY_ARMOR_MAX };
+}
+// action 'add' puts new armor (full) into the save, 'set' writes a durability of 1..1000
+function setArmor(S, action, value) {
+  if (action === 'add') {
+    if (armorItems(S).length) throw new Error('This slot already has Body Armor');
+    addItem(S, { itemId: BODY_ARMOR_ID, count: 1 });
+    repairArmor(S);
+    return { changed: 1, armor: armor(S) };
+  }
+  if (action !== 'set') throw new Error('Unknown armor action');
+  const v = Math.trunc(Number(value));
+  if (!Number.isFinite(v) || v < 1 || v > BODY_ARMOR_MAX) throw new Error('Body Armor durability must be 1 to ' + BODY_ARMOR_MAX);
+  const list = armorItems(S); if (!list.length) throw new Error('This slot does not have Body Armor');
+  let changed = 0;
+  for (const it of list) if (Number(it.durability.value) !== v) { writeValue(S.buf, S.parsed.nodes[it.durability.id], String(v)); changed++; }
+  return { changed: changed + clearBrokenMarks(S), armor: armor(S) };
 }
 function setDifficulty(S, diff) {
   diff = Number(diff);
@@ -1278,6 +1318,7 @@ function repairKnives(S) {
     if (max === null) { if (/Knife/.test(it.name || '')) unknown++; continue; }
     if (Number(it.durability.value) < max) { writeValue(S.buf, S.parsed.nodes[it.durability.id], String(max)); changed++; }
   }
+  changed = Math.max(changed, clearBrokenMarks(S));
   return { changed, unknown };
 }
 // every weapon of the case (and optionally storage) to the maximum level of every normal upgrade; when opts.exclusive is true, also enables Exclusive Upgrade
@@ -1884,6 +1925,6 @@ module.exports = {
   placeNewAt,
   gameStats, rangeStats, weaponStatus,
   treasures,
-  CASE_DIMS, MAX_UPG, DIFFICULTY, BODY_ARMOR_MAX, sortCase, weaponFit, listWeapons, addWeaponFrom, addWeaponFromLibrary, libraryList, exportTemplate, importTemplate, weaponLibrary, caseEntry, itemObj, writeLevel, weaponUpgradeNodes, setCaseSkin, setAllUpgrades, quests, completeQuest, tutorials, setTutorials, SKIP_TUTORIAL_HASHES, files, setFiles, SKIP_FILE_IDS, profile, repairArmor, setDifficulty, setPlayTime, setSaveCount, CATALOG, CATEGORIES, model, overview, addItem, removeItem, duplicateItem,
+  CASE_DIMS, MAX_UPG, DIFFICULTY, BODY_ARMOR_MAX, armor, setArmor, clearBrokenMarks, sortCase, weaponFit, listWeapons, addWeaponFrom, addWeaponFromLibrary, libraryList, exportTemplate, importTemplate, weaponLibrary, caseEntry, itemObj, writeLevel, weaponUpgradeNodes, setCaseSkin, setAllUpgrades, quests, completeQuest, tutorials, setTutorials, SKIP_TUTORIAL_HASHES, files, setFiles, SKIP_FILE_IDS, profile, repairArmor, setDifficulty, setPlayTime, setSaveCount, CATALOG, CATEGORIES, model, overview, addItem, removeItem, duplicateItem,
   moveItem, swapOrMerge, mergeStacks, setCaseSize, storage, caseToStorage, storageToCase, libraryToStorage, setGem, setGems, setGemsAll, GEM_SHAPE, CASE_SKIN_NAMES, KNIFE_MAX, equippedGuids, equippedInfo, setEquipped, isKnifeItem, repairKnives, fillStacks, upgradeAllWeapons, setUpgrade, describeChanges, scalar, sections,
 };

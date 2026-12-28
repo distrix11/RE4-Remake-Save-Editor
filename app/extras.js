@@ -280,6 +280,7 @@ function setGallery(S, action, stageIdx) {
 // ---- 5. Charms & Tokens (CharmManager + Catalog) ---------------------------
 const SILVER_TOKEN_ID = '119286400';
 const GOLD_TOKEN_ID = '119288000';
+const ADA_CHARM_ID = '126880000'; // the charm Ada starts Separate Ways with: a charm like the others, but the editor cannot add it
 const LOTTERY_COMBOS = ['3× Silver', '2× Silver + 1× Gold', '1× Silver + 2× Gold', '3× Gold'];
 
 function charms(S) {
@@ -288,7 +289,7 @@ function charms(S) {
   const ownedIds = new Set();
   if (invs[1] && invs[1].items) {
     for (const it of invs[1].items) {
-      if (it.cat === 'charm') ownedIds.add(String(it.itemId.value));
+      if (it.cat === 'charm' || String(it.itemId.value) === ADA_CHARM_ID) ownedIds.add(String(it.itemId.value));
     }
   }
   let silverTokens = 0, goldTokens = 0;
@@ -311,8 +312,9 @@ function charms(S) {
         const hn = F(S, o, 'SelectedCharmHashCode');
         const id = hn ? String(readValue(S.buf, hn)) : '0';
         const info = INV.CATALOG[id];
-        if (info) equippedSet.add(id);
-        equipped.push({ slot: slotIdx + 1, id: info ? id : null, name: info ? info.n : null });
+        const empty = id === '-1' || id === '0';
+        if (!empty) equippedSet.add(id);
+        equipped.push({ slot: slotIdx + 1, id: empty ? null : id, name: empty ? null : (info ? info.n : '#' + id) });
       });
     }
     const lt = F(S, cm, 'LotteryTable');
@@ -331,7 +333,7 @@ function charms(S) {
     }
   }
   const list = Object.entries(INV.CATALOG)
-    .filter(([, v]) => v.c === 'charm')
+    .filter(([id, v]) => v.c === 'charm' || (id === ADA_CHARM_ID && (ownedIds.has(id) || equippedSet.has(id))))
     .map(([id, v]) => ({
       id,
       name: v.n,
@@ -351,6 +353,36 @@ function charms(S) {
     lottery,
     items: list,
   };
+}
+
+// Hangs a charm on one of the 3 places of the case (slot 1..3); itemId null / '' empties the place, which the game stores as -1.
+// A charm that hangs on another place changes places with this one. A charm that is not owned yet is added to the inventory first.
+function setCharm(S, slot, itemId) {
+  const places = () => {
+    const cm = sec(S, 'CharmManager.GameSaveData');
+    const rec = cm && F(S, cm, 'GameSaveRecordList');
+    return ((rec && rec.items) || []).map((nid) => F(S, S.parsed.nodes[nid], 'SelectedCharmHashCode'));
+  };
+  const n = Number(slot);
+  const at = places();
+  if (!Number.isInteger(n) || n < 1 || n > at.length || !at[n - 1]) throw new Error('No such charm place in this save');
+  const id = itemId === null || itemId === undefined || itemId === '' ? '-1' : String(itemId);
+  const old = String(readValue(S.buf, at[n - 1]));
+  if (old === id || (id === '-1' && old === '0')) return { ok: true, changed: 0, added: false, charms: charms(S) };
+  let added = false;
+  if (id !== '-1') {
+    const it = charms(S).items.find((x) => x.id === id);
+    if (!it) throw new Error('This is not a charm');
+    if (!it.owned && !it.equipped) {
+      if (it.dlc) throw new Error('This charm belongs to a DLC. Add it to the inventory first, if you own the DLC.');
+      INV.addItem(S, { itemId: id, count: 1 }); // rebuilds the tree: the places are read again below
+      added = true;
+    }
+  }
+  const now = places();
+  if (id !== '-1') now.forEach((v, i) => { if (i !== n - 1 && v && String(readValue(S.buf, v)) === id) writeValue(S.buf, v, old); });
+  writeValue(S.buf, now[n - 1], id);
+  return { ok: true, changed: 1, added, charms: charms(S) };
 }
 
 function addAllMissingCharms(S) {
@@ -1861,6 +1893,11 @@ function describeExtraChanges(S, O) {
   if (cO && cN && cO.destroyed !== cN.destroyed) {
     out.push({ icon: 'star', text: `Clockwork Castellans: ${cO.destroyed} → ${cN.destroyed} of 16 destroyed` });
   }
+  const eqO = charms(O).equipped, eqN = charms(S).equipped;
+  if (eqN.some((e, i) => eqO[i] && eqO[i].id !== e.id)) {
+    const line = (l) => l.map((e) => e.name || 'empty').join(', ');
+    out.push({ icon: 'charm', text: `Charms on the case: ${line(eqO)} → ${line(eqN)}` });
+  }
   const gO = gallery(O), gN = gallery(S);
   if (gO && gN && (gO.unlocked !== gN.unlocked || gO.sRanks !== gN.sRanks || gO.allMedals !== gN.allMedals)) {
     out.push({ icon: 'trophy', text: `Shooting Gallery: ${gO.sRanks} → ${gN.sRanks} S-ranks, ${gO.allMedals} → ${gN.allMedals} all-skulls` });
@@ -1925,7 +1962,7 @@ module.exports = {
   gameRank, setGameRank,
   castellans, setCastellans,
   gallery, setGallery,
-  charms, addAllMissingCharms,
+  charms, setCharm, addAllMissingCharms,
   merchantUpgrades, unlockMerchantUpgrades,
   profileUnlocks, setProfileUnlocks,
   exportLoadout, importLoadout,

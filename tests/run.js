@@ -47,6 +47,11 @@ function offline() {
   // every weapon of the library has a size and a picture
   const lib = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'weapons.json'), 'utf8')).weapons;
   const noSize = Object.keys(lib).filter((id) => !fp[id]); check('every library weapon has a case size', !noSize.length, noSize.join(' '));
+  // every charm has its own picture and a line about what it does
+  const charmIds = Object.keys(INV.CATALOG).filter((id) => INV.CATALOG[id].c === 'charm').concat('126880000');
+  const charmSrc = fs.readFileSync(path.join(ROOT, 'app', 'public', 'extras.js'), 'utf8').split('const CHARM_EFFECT = {')[1].split('};')[0];
+  const charmBad = charmIds.filter((id) => !charmSrc.includes(id + ": ['chEff") || !fs.existsSync(path.join(ROOT, 'icons', 'items', 'charm_' + INV.CATALOG[id].n.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/_+$/, '') + '.png')));
+  check('every charm has a picture and a bonus line (' + charmIds.length + ')', charmIds.length === 33 && !charmBad.length, charmBad.join(' '));
   // achievements difficulty labels cover all four difficulties
   const { buildHints } = require('../app/achievements');
   const mockS = { buf: Buffer.alloc(0), parsed: { nodes: [{ k: 'o', f: [['_', 1]] }, { k: 'a', items: [] }], root: 0 } };
@@ -149,6 +154,8 @@ function offline() {
     ...[...pageSrc['case3d.js'].matchAll(/^  \d+: \{ name: '(\w+)', c1/gm)].map((m) => 'skin_' + m[1].toLowerCase()),
     ...[...pageSrc['app.js'].matchAll(/mult = [\d.]+; name = '([^']+)'/g)].map((m) => 'gem_' + m[1].toLowerCase().replace(/[^a-z]/g, '')),
   ];
+  const noEff = [...new Set([...charmSrc.matchAll(/\['(chEff\w+)'/g)].map((m) => m[1]))].filter((k) => !(k in enLoc));
+  check('i18n: texts of the charm bonuses exist', !noEff.length, noEff.join());
   const noBuilt = builtKeys.filter((k) => !(k in enLoc));
   check('i18n: names of categories, upgrades, case looks and gem bonuses exist (' + builtKeys.length + ')', builtKeys.length === 29 && !noBuilt.length, noBuilt.join());
   // no English sentence written straight into the window: it would stay English in every language
@@ -425,6 +432,20 @@ async function online() {
           hu.health[0].hp === p0.hp && hu.health[0].maxHp === p0.maxHp,
           hr.error);
       }
+      // body armor: full, partly worn, broken (condition 1), deleted, added again
+      if (oe.armor) {
+        if (!oe.armor.has) await api('armor', { name: main, action: 'add' });
+        const s1 = await api('armor', { name: main, action: 'set', value: 250 });
+        const badA = await api('armor', { name: main, action: 'set', value: 5000 }).catch((e) => ({ error: e.message }));
+        const rA = await api('repair-armor', { name: main });
+        const at = rA.inventories[1].items.findIndex((i) => String(i.itemId.value) === '124001600');
+        const dA = await api('remove', { name: main, inv: 1, idx: at });
+        const aA = await api('armor', { name: main, action: 'add' });
+        const twice = await api('armor', { name: main, action: 'add' }).catch((e) => ({ error: e.message }));
+        check('body armor: set, limit, repair, delete and add', s1.armor.durability === 250 && !!badA.error && rA.armor.durability === 1000 && !dA.armor.has && aA.armor.has && aA.armor.durability === 1000 && !!twice.error,
+          JSON.stringify([s1.armor, badA.error, rA.armor, dA.armor, aA.armor, twice.error]));
+        await api('revert', { name: main });
+      }
       if (oe.gameRank) {
         const oldAp = oe.gameRank.actionPoint;
         const gr = await api('game-rank', { name: main, actionPoint: 9500, itemPoint: 8000 });
@@ -456,6 +477,28 @@ async function online() {
         check('v1.3.0 Charms add-all missing and undo',
           !ch.error && ch.charms.missingNonDlc === 0 && chu.charms.owned === oe.charms.owned,
           ch.error);
+      }
+      if (oe.charms && oe.charms.equipped.length === 3) {
+        const ids = (r) => r.charms.equipped.map((e) => e.id);
+        const free = oe.charms.items.filter((x) => !x.equipped && !x.dlc);
+        const pick = free.find((x) => !x.owned) || free[0], second = free.find((x) => x.id !== pick.id);
+        const c1 = await api('charm-equip', { name: main, slot: 1, itemId: pick.id });
+        const c2 = await api('charm-equip', { name: main, slot: 2, itemId: second.id });
+        const sw = await api('charm-equip', { name: main, slot: 1, itemId: second.id });
+        const off = await api('charm-equip', { name: main, slot: 3, itemId: null });
+        const cdf = await api('diff', { name: main });
+        const bad = await api('charm-equip', { name: main, slot: 1, itemId: '119286400' }).catch((e) => ({ error: e.message }));
+        const bad4 = await api('charm-equip', { name: main, slot: 4, itemId: pick.id }).catch((e) => ({ error: e.message }));
+        const inv1 = off.inventories[1].items, idx = inv1.findIndex((i) => String(i.itemId.value) === second.id);
+        const del = await api('remove', { name: main, inv: 1, idx });
+        check('charms on the case: put on (added when missing), swap, take off, change list; a deleted charm leaves its place',
+          !c1.error && ids(c1)[0] === pick.id && c1.charms.items.find((x) => x.id === pick.id).owned &&
+          c1.added === !pick.owned && ids(c2)[1] === second.id &&
+          ids(sw)[0] === second.id && ids(sw)[1] === pick.id && ids(off)[2] === null &&
+          cdf.changes.some((c) => /Charms on the case/.test(c.text)) && !!bad.error && !!bad4.error &&
+          !del.error && ids(del)[0] === null && ids(del)[1] === pick.id,
+          JSON.stringify([c1.error, ids(sw), ids(off), bad.error, bad4.error, del.error, del.charms && ids(del)]));
+        await api('revert', { name: main });
       }
       const lex = await api('loadout-export', { name: main });
       const lim = await api('loadout-import', { name: main, loadout: lex.loadout });

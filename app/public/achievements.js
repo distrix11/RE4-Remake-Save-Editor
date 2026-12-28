@@ -65,7 +65,7 @@ function drawStats(holder, r) {
   const acc = g.attempts ? Math.round((100 * g.hit) / g.attempts) + '%' : '—';
   const m = (v, l) => '<div class="metric"><b>' + v + '</b><span>' + l + '</span></div>';
   card.innerHTML = '<h3>' + ic('file') + esc(t('achSlotStats')) + '</h3><div class="metrics">' +
-    m(fmt(g.kills + g.ongoingKills), t('kills')) + m(g.deaths + g.ongoingDeaths, t('deaths')) + m(acc, t('accuracy')) + m(fmt(g.damage), t('damageTaken')) + m(g.saves, t('saves')) +
+    m(fmt(g.kills + g.ongoingKills), t('kills')) + m(g.deaths + g.ongoingDeaths, t('deaths')) + m(acc, t('accuracy')) + m(fmt(g.damage), t('damageTaken')) + m(g.saves, t('savesInChapters')) +
     m(g.chaptersHours.toFixed(1) + ' ' + t('hoursShort'), t('achTimeChapters')) + m(g.clockHours !== null ? g.clockHours.toFixed(1) + ' ' + t('hoursShort') : '—', t('achTimeClock')) + m(g.chapters.length, t('chaptersRecorded')) + '</div>';
   const det = document.createElement('details'); det.style.marginTop = '10px';
   det.innerHTML = '<summary class="dim" style="cursor:pointer;font-size:12px">' + esc(t('achByChapter')) + '</summary>';

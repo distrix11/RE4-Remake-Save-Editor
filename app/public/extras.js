@@ -28,8 +28,116 @@ function fileDocLabel(id, cat) {
   return '';
 }
 
-// ---- Overview Extras: Health, Challenge Runs, Run Stats, DA Rank, Castellans, Merchant Lv.5
-function renderOverviewExtras(root) {
+// ---- Overview: body armor (its durability runs to 1000; at 0 the game marks it as broken)
+function armorBox(ar) {
+  const box = document.createElement('div'); box.className = 'splus-box';
+  const pct = ar.has ? Math.min(100, Math.round((100 * ar.durability) / ar.max)) : 0, broken = ar.has && ar.durability <= 0;
+  const say = async (route, body, text) => {
+    try {
+      const r = await api(route, { name: cur, ...body });
+      applyFresh(r); setButtons(); render();
+      if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+      toast(text, r.changed ? 'ok' : '');
+    } catch (e) { toast(e.message, 'err'); }
+  };
+  box.innerHTML = '<div class="rowtop"><span><b>' + ic('shield') + esc(t('armorTitle')) + '</b></span><span class="tag ' + (pct === 100 ? 'st-done' : broken ? 'st-part' : '') + '">' +
+    (!ar.has ? '—' : broken ? esc(t('armorBroken')) : fmt(ar.durability) + ' / ' + fmt(ar.max)) + '</span></div>' +
+    '<div class="bar hpbar"><i style="width:' + pct + '%;background:' + (pct < 35 ? 'var(--danger)' : pct < 70 ? 'var(--warn)' : 'linear-gradient(90deg,#5d86a8,#9cc4e0)') + '"></i></div>' +
+    '<div class="hpcap"><span>' + (ar.has ? '' : esc(t('toastArmorNone'))) + '</span><span>' + fmt(ar.max) + '</span></div>';
+  const row = document.createElement('div'); row.className = 'splus-edit';
+  if (ar.has) {
+    const inp = document.createElement('input'); inp.type = 'number'; inp.min = '1'; inp.max = String(ar.max); inp.value = ar.durability; inp.title = t('colDurability');
+    const bSet = document.createElement('button'); bSet.className = 'sm'; bSet.textContent = t('applyBtn');
+    bSet.onclick = () => say('armor', { action: 'set', value: inp.value }, t('toastArmorSet', { n: inp.value }));
+    const bFix = document.createElement('button'); bFix.className = 'sm pri'; bFix.innerHTML = ic('tools') + esc(t('repairArmor')); bFix.title = t('repairArmorTitle'); bFix.disabled = pct === 100;
+    bFix.onclick = () => say('repair-armor', {}, t('toastArmorRepaired'));
+    row.append(inp, bSet, bFix);
+  } else {
+    const bAdd = document.createElement('button'); bAdd.className = 'sm pri'; bAdd.innerHTML = ic('plus') + esc(t('armorAddBtn'));
+    bAdd.onclick = () => say('armor', { action: 'add' }, t('toastArmorAdded'));
+    row.append(bAdd);
+  }
+  box.append(row);
+  return box;
+}
+
+// ---- Overview: player health and quick actions
+function renderHealthCard(root) {
+  if (data.health && data.health.length) {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = '<h3>' + ic('heal') + esc(t('healthTitle')) + '</h3>';
+    const grid = document.createElement('div'); grid.className = 'splus-grid';
+    for (const p of data.health) {
+      const pct = p.maxHp ? Math.min(100, Math.round((100 * p.hp) / p.maxHp)) : 0;
+      // the bar runs to the most the game gives: health now, then the empty part of the present maximum, then what can still be gained
+      const scale = Math.max(p.cap || 0, p.maxHp, p.hp, 1), part = (v) => (100 * Math.max(0, v)) / scale, room = Math.max(0, (p.cap || 0) - p.maxHp);
+      const box = document.createElement('div'); box.className = 'splus-box';
+      box.innerHTML = '<div class="rowtop"><span><b>' + esc(p.name) + '</b></span><span class="tag ' + (p.hp >= p.maxHp ? 'st-done' : '') + '">' + fmt(p.hp) + ' / ' + fmt(p.maxHp) + ' HP</span></div>' +
+        '<div class="bar hpbar"><i style="width:' + part(p.hp) + '%;background:' + (pct < 35 ? 'var(--danger)' : pct < 70 ? 'var(--warn)' : 'var(--ok)') + '"></i><i class="lost" style="width:' + part(p.maxHp - p.hp) + '%"></i>' + (room ? '<i class="room" style="width:' + part(room) + '%"></i>' : '') + '</div>' +
+        '<div class="hpcap"><span>' + esc(room ? t('healthRoom', { n: fmt(room) }) : '') + '</span><span>' + fmt(p.cap) + '</span></div>';
+      const row = document.createElement('div'); row.className = 'splus-edit';
+      const hpIn = document.createElement('input'); hpIn.type = 'number'; hpIn.min = '1'; hpIn.max = '5000'; hpIn.value = p.hp; hpIn.title = 'HP';
+      const sep = document.createElement('span'); sep.className = 'dim'; sep.textContent = '/';
+      const maxIn = document.createElement('input'); maxIn.type = 'number'; maxIn.min = '100'; maxIn.max = '5000'; maxIn.value = p.maxHp; maxIn.title = t('healthTitle');
+      const bSet = document.createElement('button'); bSet.className = 'sm'; bSet.textContent = t('applyBtn');
+      bSet.onclick = async () => {
+        try {
+          const r = await api('health', { name: cur, index: p.index, hp: hpIn.value, maxHp: maxIn.value });
+          applyFresh(r); setButtons(); render();
+          if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+          toast(t('toastHealthUpdated', { name: p.name, hp: r.hp, maxHp: r.maxHp }), r.changed ? 'ok' : '');
+        } catch (e) { toast(e.message, 'err'); }
+      };
+      const bHeal = document.createElement('button'); bHeal.className = 'sm'; bHeal.textContent = t('healthFullHeal');
+      bHeal.disabled = p.hp >= p.maxHp;
+      bHeal.onclick = async () => {
+        try {
+          const r = await api('health', { name: cur, index: p.index, action: 'heal' });
+          applyFresh(r); setButtons(); render();
+          if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+          toast(t('toastHealthUpdated', { name: p.name, hp: r.hp, maxHp: r.maxHp }), 'ok');
+        } catch (e) { toast(e.message, 'err'); }
+      };
+      const bMax = document.createElement('button'); bMax.className = 'sm pri'; bMax.textContent = t('healthMaxCap', { cap: p.cap });
+      bMax.disabled = p.hp >= p.cap && p.maxHp >= p.cap;
+      bMax.onclick = async () => {
+        try {
+          const r = await api('health', { name: cur, index: p.index, action: 'max' });
+          applyFresh(r); setButtons(); render();
+          if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+          toast(t('toastHealthUpdated', { name: p.name, hp: r.hp, maxHp: r.maxHp }), 'ok');
+        } catch (e) { toast(e.message, 'err'); }
+      };
+      row.append(hpIn, sep, maxIn, bSet, bHeal, bMax);
+      box.append(row);
+      grid.append(box);
+    }
+    if (data.armor) grid.append(armorBox(data.armor));
+    card.append(grid);
+    const prepBar = document.createElement('div'); prepBar.className = 'quick'; prepBar.style.marginTop = '10px';
+    const bBoss = document.createElement('button'); bBoss.className = 'sm pri'; bBoss.innerHTML = ic('heal') + esc(t('bossPrepBtn')); bBoss.title = t('bossPrepTitle');
+    bBoss.onclick = () => bossPrepDo();
+    const bMaxW = document.createElement('button'); bMaxW.className = 'sm'; bMaxW.innerHTML = ic('star') + esc(t('maxWeaponsExclBtn')); bMaxW.title = t('maxWeaponsExclTitle');
+    bMaxW.onclick = () => maxAllWeaponsExclDo();
+    prepBar.append(bBoss, bMaxW);
+    if (data.recipes && data.recipes.missing > 0) {
+      const bRec = document.createElement('button'); bRec.className = 'sm'; bRec.innerHTML = ic('book') + esc(t('unlockRecipesBtn')) + ' (' + data.recipes.owned + '/' + data.recipes.total + ')'; bRec.title = t('unlockRecipesTitle');
+      bRec.onclick = () => unlockRecipesDo();
+      prepBar.append(bRec);
+    }
+    if (data.slotNewMarks && data.slotNewMarks.unread > 0) {
+      const bNm = document.createElement('button'); bNm.className = 'sm'; bNm.innerHTML = ic('check') + esc(t('clearSlotNewMarksBtn', { n: data.slotNewMarks.unread })); bNm.title = t('clearSlotNewMarksTitle');
+      bNm.onclick = () => clearSlotNewMarksDo();
+      prepBar.append(bNm);
+    }
+    card.append(prepBar);
+    card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('healthNote')) + '</p>');
+    root.append(card);
+  }
+}
+
+// ---- Playthrough tab: challenge runs, run stats, DA rank, Merchant Lv.5, castellans
+function renderRunExtras(root) {
   // 0. Challenge Run Tracker & Fixer + Run Stats Editor
   if (data.challengeRun) {
     const cr = data.challengeRun;
@@ -111,75 +219,6 @@ function renderOverviewExtras(root) {
     quick.append(bZD, bZDm, bAcc);
     card.append(row, quick);
     card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('runStatsNote')) + '</p>');
-    root.append(card);
-  }
-
-  // 1. Player Health (HP / Max HP)
-  if (data.health && data.health.length) {
-    const card = document.createElement('div'); card.className = 'card';
-    card.innerHTML = '<h3>' + ic('heal') + esc(t('healthTitle')) + '</h3>';
-    const grid = document.createElement('div'); grid.className = 'splus-grid';
-    for (const p of data.health) {
-      const pct = p.maxHp ? Math.min(100, Math.round((100 * p.hp) / p.maxHp)) : 0;
-      const box = document.createElement('div'); box.className = 'splus-box';
-      box.innerHTML = '<div class="rowtop"><span><b>' + esc(p.name) + '</b></span><span class="tag ' + (p.hp >= p.maxHp ? 'st-done' : '') + '">' + fmt(p.hp) + ' / ' + fmt(p.maxHp) + ' HP</span></div>' +
-        '<div class="bar" style="margin-bottom:10px"><i style="width:' + pct + '%;background:' + (pct < 35 ? 'var(--danger)' : pct < 70 ? 'var(--warn)' : 'var(--ok)') + '"></i></div>';
-      const row = document.createElement('div'); row.className = 'splus-edit';
-      const hpIn = document.createElement('input'); hpIn.type = 'number'; hpIn.min = '1'; hpIn.max = '5000'; hpIn.value = p.hp; hpIn.title = 'HP';
-      const sep = document.createElement('span'); sep.className = 'dim'; sep.textContent = '/';
-      const maxIn = document.createElement('input'); maxIn.type = 'number'; maxIn.min = '100'; maxIn.max = '5000'; maxIn.value = p.maxHp; maxIn.title = t('healthTitle');
-      const bSet = document.createElement('button'); bSet.className = 'sm'; bSet.textContent = t('applyBtn');
-      bSet.onclick = async () => {
-        try {
-          const r = await api('health', { name: cur, index: p.index, hp: hpIn.value, maxHp: maxIn.value });
-          applyFresh(r); setButtons(); render();
-          if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
-          toast(t('toastHealthUpdated', { name: p.name, hp: r.hp, maxHp: r.maxHp }), r.changed ? 'ok' : '');
-        } catch (e) { toast(e.message, 'err'); }
-      };
-      const bHeal = document.createElement('button'); bHeal.className = 'sm'; bHeal.textContent = t('healthFullHeal');
-      bHeal.disabled = p.hp >= p.maxHp;
-      bHeal.onclick = async () => {
-        try {
-          const r = await api('health', { name: cur, index: p.index, action: 'heal' });
-          applyFresh(r); setButtons(); render();
-          if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
-          toast(t('toastHealthUpdated', { name: p.name, hp: r.hp, maxHp: r.maxHp }), 'ok');
-        } catch (e) { toast(e.message, 'err'); }
-      };
-      const bMax = document.createElement('button'); bMax.className = 'sm pri'; bMax.textContent = t('healthMaxCap', { cap: p.cap });
-      bMax.disabled = p.hp >= p.cap && p.maxHp >= p.cap;
-      bMax.onclick = async () => {
-        try {
-          const r = await api('health', { name: cur, index: p.index, action: 'max' });
-          applyFresh(r); setButtons(); render();
-          if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
-          toast(t('toastHealthUpdated', { name: p.name, hp: r.hp, maxHp: r.maxHp }), 'ok');
-        } catch (e) { toast(e.message, 'err'); }
-      };
-      row.append(hpIn, sep, maxIn, bSet, bHeal, bMax);
-      box.append(row);
-      grid.append(box);
-    }
-    card.append(grid);
-    const prepBar = document.createElement('div'); prepBar.className = 'quick'; prepBar.style.marginTop = '10px';
-    const bBoss = document.createElement('button'); bBoss.className = 'sm pri'; bBoss.innerHTML = ic('heal') + esc(t('bossPrepBtn')); bBoss.title = t('bossPrepTitle');
-    bBoss.onclick = () => bossPrepDo();
-    const bMaxW = document.createElement('button'); bMaxW.className = 'sm'; bMaxW.innerHTML = ic('star') + esc(t('maxWeaponsExclBtn')); bMaxW.title = t('maxWeaponsExclTitle');
-    bMaxW.onclick = () => maxAllWeaponsExclDo();
-    prepBar.append(bBoss, bMaxW);
-    if (data.recipes && data.recipes.missing > 0) {
-      const bRec = document.createElement('button'); bRec.className = 'sm'; bRec.innerHTML = ic('book') + esc(t('unlockRecipesBtn')) + ' (' + data.recipes.owned + '/' + data.recipes.total + ')'; bRec.title = t('unlockRecipesTitle');
-      bRec.onclick = () => unlockRecipesDo();
-      prepBar.append(bRec);
-    }
-    if (data.slotNewMarks && data.slotNewMarks.unread > 0) {
-      const bNm = document.createElement('button'); bNm.className = 'sm'; bNm.innerHTML = ic('check') + esc(t('clearSlotNewMarksBtn', { n: data.slotNewMarks.unread })); bNm.title = t('clearSlotNewMarksTitle');
-      bNm.onclick = () => clearSlotNewMarksDo();
-      prepBar.append(bNm);
-    }
-    card.append(prepBar);
-    card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('healthNote')) + '</p>');
     root.append(card);
   }
 
@@ -291,6 +330,19 @@ async function fixChallengeDo(key) {
   } catch (e) { toast(e.message, 'err'); }
 }
 
+// What the charms do (checked against several public guides). [text, number, item]
+const CHARM_EFFECT = {
+  127200000: ['chEffCraft', 15, 'Handgun Ammo'], 127201600: ['chEffCraft', 15, 'Rifle Ammo'], 127203200: ['chEffCraft', 15, 'Shotgun Ammo'], 127204800: ['chEffCraft', 15, 'Submachine Gun Ammo'],
+  127206400: ['chEffHeal', 30, 'Viper'], 127208000: ['chEffCraft', 15, 'Magnum Ammo'], 127209600: ['chEffCraft', 20, 'Rifle Ammo'], 127211200: ['chEffCraft', 20, 'Magnum Ammo'],
+  127212800: ['chEffHeal', 40, 'Viper'], 127214400: ['chEffCraft', 20, 'Submachine Gun Ammo'], 127216000: ['chEffCraft', 20, 'Shotgun Ammo'], 127217600: ['chEffCraft', 20, 'Bolts'],
+  127219200: ['chEffHeal', 10, 'Green Herb'], 127220800: ['chEffCraft', 30, 'Attachable Mine'], 127222400: ['chEffCraft', 15, 'Bolts'], 127224000: ['chEffCraft', 20, 'Handgun Ammo'],
+  127225600: ['chEffResources', 40], 127227200: ['chEffKnife', 30], 127228800: ['chEffSellAmmo', 40], 127230400: ['chEffRocket', 20], 127232000: ['chEffUpgrade', 5],
+  127233600: ['chEffHeal', 50, 'Green Herb'], 127235200: ['chEffSellWeapon', 20], 127236800: ['chEffArmor', 30], 127238400: ['chEffHeal', 100, 'Chicken Egg'], 127240000: ['chEffHeal', 100, 'Black Bass'],
+  127241600: ['chEffSellHeal', 100], 127243200: ['chEffMelee', 20], 127244800: ['chEffSpeed', 8], 127246400: ['chEffPowder', 1],
+  127360000: ['chEffHeal', 15, 'Green Herb'], 127361600: ['chEffCraft', 30, 'Handgun Ammo'], 126880000: ['chEffShields'],
+};
+const charmEffect = (id) => { const e = CHARM_EFFECT[id]; return e ? t(e[0], { n: e[1], item: e[2] }) : ''; };
+
 // ---- Charms & Shooting Gallery Tab -----------------------------------------
 function renderExtrasTab(root) {
   const ch = data.charms;
@@ -301,14 +353,41 @@ function renderExtrasTab(root) {
   if (ch) {
     const card = document.createElement('div'); card.className = 'card';
     card.innerHTML = '<h3>' + ic('charm') + esc(t('charmsTitle')) + '</h3>';
-    const eqHtml = ch.equipped.length
-      ? '<div class="metrics" style="margin-bottom:12px">' +
-          ch.equipped.map((e) => '<div class="metric"><b>' + esc(e.name || '—') + '</b><span>' + esc(t('charmSlot', { n: e.slot })) + '</span></div>').join('') +
-          '<div class="metric"><b>' + ch.owned + ' / ' + ch.total + '</b><span>' + esc(t('charmsOwned')) + '</span></div>' +
-          '<div class="metric"><b>' + ch.silverTokens + ' / ' + ch.goldTokens + '</b><span>' + esc(t('tokensCount')) + '</span></div>' +
-        '</div>'
-      : '';
-    card.insertAdjacentHTML('beforeend', eqHtml);
+    // the 3 places on the case: owned charms, then those the editor adds on the way (a DLC charm has to be in the inventory already)
+    const charmSelect = (e) => {
+      const opt = (x) => '<option value="' + esc(x.id) + '"' + (x.id === e.id ? ' selected' : '') + ' data-name="' + esc(x.name) + '">' + esc(x.name + (charmEffect(x.id) ? ' — ' + charmEffect(x.id) : '')) + '</option>';
+      const have = ch.items.filter((x) => x.owned || x.equipped), miss = ch.items.filter((x) => !x.owned && !x.equipped && !x.dlc);
+      const lost = e.id && !ch.items.some((x) => x.id === e.id) ? [e] : [];
+      return '<select data-charmslot="' + e.slot + '" aria-label="' + esc(t('charmSlot', { n: e.slot })) + '" style="width:100%">' +
+        '<option value="">' + esc(t('emptyOpt')) + '</option>' + lost.map(opt).join('') +
+        (have.length ? '<optgroup label="' + esc(t('charmOwnedTag')) + '">' + have.map(opt).join('') + '</optgroup>' : '') +
+        (miss.length ? '<optgroup label="' + esc(t('charmMissingTag')) + '">' + miss.map(opt).join('') + '</optgroup>' : '') + '</select>';
+    };
+    if (ch.equipped.length) {
+      const art = (e) => {
+        const it = e.id && ch.items.find((x) => x.id === e.id);
+        const svg = it && typeof itemArt === 'function' ? itemArt(it.name, 'charm', [1, 1], it.id).svg : null;
+        return '<div class="charmart' + (e.id ? '' : ' none') + '">' + (svg || ic(e.id ? 'charm' : 'circle')) + '</div>';
+      };
+      const eq = document.createElement('div'); eq.className = 'card';
+      eq.innerHTML = '<h3>' + ic('case') + esc(t('charmsCaseTitle')) + '</h3><div class="charmplaces">' +
+        ch.equipped.map((e) => '<div class="charmplace">' + art(e) + '<div class="grow"><span>' + esc(t('charmSlot', { n: e.slot })) + '</span>' + charmSelect(e) + '<div class="charmeff">' + esc(e.id ? charmEffect(e.id) : '') + '</div></div></div>').join('') +
+        '</div><p class="note">' + esc(t('charmEquipNote')) + '</p>';
+      root.append(eq);
+      eq.querySelectorAll('select[data-charmslot]').forEach((s) => {
+        s.onchange = async () => {
+          const slot = Number(s.dataset.charmslot), id = s.value, name = s.selectedOptions[0].dataset.name;
+          try {
+            const r = await api('charm-equip', { name: cur, slot, itemId: id || null });
+            applyFresh(r); setButtons(); render();
+            toast(id ? t('toastCharmOn', { name, n: slot }) : t('toastCharmOff', { n: slot }), 'ok');
+          } catch (err) { toast(err.message, 'err'); render(); }
+        };
+      });
+    }
+    card.insertAdjacentHTML('beforeend', '<div class="metrics" style="margin-bottom:12px">' +
+      '<div class="metric"><b>' + ch.owned + ' / ' + ch.total + '</b><span>' + esc(t('charmsOwned')) + '</span></div>' +
+      '<div class="metric"><b>' + ch.silverTokens + ' / ' + ch.goldTokens + '</b><span>' + esc(t('tokensCount')) + '</span></div></div>');
 
     const bar = document.createElement('div'); bar.className = 'toolbar'; bar.style.margin = '0 0 10px';
     const bAllCharms = document.createElement('button'); bAllCharms.className = 'pri'; bAllCharms.innerHTML = ic('plus') + esc(t('addAllCharmsBtn', { n: ch.missingNonDlc }));
@@ -336,7 +415,7 @@ function renderExtrasTab(root) {
 
     if (ch.lottery && ch.lottery.length) {
       const lHtml = '<div class="metrics" style="margin-bottom:10px">' +
-        ch.lottery.map((lt) => '<div class="metric"><b class="mono" style="font-size:13px">' + lt.pulls + ' ' + esc(t('gachaPulls')) + '</b><span>' + esc(lt.combo) + ' · seed 0x' + lt.seed.toString(16).toUpperCase() + '</span></div>').join('') +
+        ch.lottery.map((lt) => '<div class="metric" title="seed 0x' + lt.seed.toString(16).toUpperCase() + '"><b class="mono" style="font-size:13px">' + lt.pulls + ' ' + esc(t('gachaPulls')) + '</b><span>' + esc(lt.combo) + '</span></div>').join('') +
         '</div>';
       card.insertAdjacentHTML('beforeend', lHtml);
     }
@@ -347,14 +426,14 @@ function renderExtrasTab(root) {
     const holder = document.createElement('div');
     const drawCharms = () => {
       const ql = (ui.charmQ || '').trim().toLowerCase();
-      const rows = ch.items.filter((x) => !ql || x.name.toLowerCase().includes(ql) || x.id.includes(ql));
+      const rows = ch.items.filter((x) => !ql || x.name.toLowerCase().includes(ql) || x.id.includes(ql) || charmEffect(x.id).toLowerCase().includes(ql));
       holder.innerHTML = '';
       const tbl = document.createElement('table');
-      tbl.innerHTML = '<tr><th>' + esc(t('charmColName')) + '</th><th style="width:140px">' + esc(t('tutorialColStatus')) + '</th><th style="width:110px"></th></tr>';
+      tbl.innerHTML = '<tr><th>' + esc(t('charmColName')) + '</th><th class="hide-s">' + esc(t('charmColEffect')) + '</th><th style="width:140px">' + esc(t('tutorialColStatus')) + '</th><th style="width:110px"></th></tr>';
       for (const it of rows) {
         const tr = document.createElement('tr');
-        const badges = (it.equipped ? ' <span class="tag st-done">EQ</span>' : '') + (it.dlc ? ' <span class="tag">DLC</span>' : '');
-        tr.innerHTML = '<td><b>' + esc(it.name) + '</b>' + badges + ' <span class="dim mono" style="font-size:11px">#' + it.id + '</span></td>' +
+        const badges = (it.equipped ? ' <span class="tag st-done">' + ic('case') + esc(t('charmOnCaseTag')) + '</span>' : '') + (it.dlc ? ' <span class="tag">DLC</span>' : '');
+        tr.innerHTML = '<td><b>' + esc(it.name) + '</b>' + badges + ' <span class="dim mono" style="font-size:11px">#' + it.id + '</span></td><td class="hide-s">' + esc(charmEffect(it.id)) + '</td>' +
           '<td><span class="tag ' + (it.owned ? 'st-done' : '') + '">' + ic(it.owned ? 'check' : 'circle') + esc(it.owned ? t('charmOwnedTag') : t('charmMissingTag')) + '</span></td>';
         const td = document.createElement('td'); td.className = 'acts';
         if (!it.owned) {
@@ -922,13 +1001,7 @@ function renderMercenariesTab(root) {
   const rosterCard = document.createElement('div'); rosterCard.className = 'card';
   const rw = mc.rewards || { handcannon: false, rpd: false, figuresOwned: 0, figuresTotal: 5, allOwned: false };
   const allDone = mc.allCharasUnlocked && mc.allStagesUnlocked && rw.allOwned;
-  rosterCard.innerHTML = '<h3>' + ic('star') + esc(t('mercRosterTitle')) + '</h3>' +
-    '<div class="metrics" style="margin-bottom:12px">' +
-      '<div class="metric"><b>' + mc.unlockedCharas.length + ' / ' + mc.characters.length + '</b><span>' + esc(t('mercCharasLabel', { done: mc.unlockedCharas.length, total: mc.characters.length })) + '</span></div>' +
-      '<div class="metric"><b>' + mc.unlockedStages.length + ' / ' + mc.stages.length + '</b><span>' + esc(t('mercStagesLabel', { done: mc.unlockedStages.length, total: mc.stages.length })) + '</span></div>' +
-      '<div class="metric"><b style="color:' + (rw.handcannon ? 'var(--ok)' : 'var(--dim)') + '">' + esc(rw.handcannon ? t('rewardsOwned') : t('rewardsLocked')) + '</b><span>' + esc(t('mercHandcannon')) + '</span></div>' +
-      '<div class="metric"><b style="color:' + (rw.rpd ? 'var(--ok)' : 'var(--dim)') + '">' + esc(rw.rpd ? t('rewardsOwned') : t('rewardsLocked')) + '</b><span>' + esc(t('mercRpd')) + '</span></div>' +
-    '</div>';
+  rosterCard.innerHTML = '<h3>' + ic('star') + esc(t('mercRosterTitle')) + '</h3>';
 
   const rbar = document.createElement('div'); rbar.className = 'toolbar'; rbar.style.margin = '0 0 12px';
   const mkRBtn = (label, action, cls, disabled) => {
@@ -978,7 +1051,7 @@ function renderMercenariesTab(root) {
     rosterCard.append(cLabel, cChips, sLabel, sChips);
   }
   rosterCard.insertAdjacentHTML('beforeend',
-    '<div class="dim" style="font-size:12px;margin-top:4px">' + esc(t('mercRewardsSummary', {
+    '<div class="dim" style="font-size:13px;margin-top:4px">' + esc(t('mercRewardsSummary', {
       hc: rw.handcannon ? t('rewardsOwned') : t('rewardsLocked'),
       rpd: rw.rpd ? t('rewardsOwned') : t('rewardsLocked'),
       fig: rw.figuresOwned,
@@ -999,8 +1072,6 @@ function renderMercenariesTab(root) {
     '<div class="metrics" style="margin-bottom:12px">' +
       '<div class="metric"><b>' + mc.cleared + ' / ' + mc.total + '</b><span>' + esc(t('mercCleared')) + '</span></div>' +
       '<div class="metric"><b>' + mc.sPlusCount + ' / ' + mc.total + '</b><span>' + esc(t('mercSPlus')) + '</span></div>' +
-      '<div class="metric"><b style="color:' + (mc.handcannonReady ? 'var(--ok)' : 'var(--dim)') + '">' + esc(mc.handcannonReady ? t('mercReady') : t('mercNotYet')) + '</b><span>' + esc(t('mercHandcannon')) + '</span></div>' +
-      '<div class="metric"><b style="color:' + (mc.rpdReady ? 'var(--ok)' : 'var(--dim)') + '">' + esc(mc.rpdReady ? t('mercReady') : t('mercNotYet')) + '</b><span>' + esc(t('mercRpd')) + '</span></div>' +
     '</div>');
 
   const bar = document.createElement('div'); bar.className = 'toolbar'; bar.style.margin = '0 0 12px';
@@ -1136,7 +1207,8 @@ function buildPaletteCommands() {
   // 1. Tabs & Navigation
   if (cur) add(t('cmdGrpTabs'), 'home', t('allSlotsTitle'), '', 'home start slots', () => goHome());
   if (data && data.isSlot) {
-    add(t('cmdGrpTabs'), 'coin', t('tabOverview'), '', 'money ptas spinel health challenges stats s+', () => { tab = 'money'; render(); });
+    add(t('cmdGrpTabs'), 'coin', t('tabOverview'), '', 'money ptas spinel health', () => { tab = 'money'; render(); });
+    add(t('cmdGrpTabs'), 'clock', t('tabRun'), '', 'playthrough challenges stats s+ rank difficulty castellans merchant', () => { tab = 'run'; render(); });
     add(t('cmdGrpTabs'), 'case', t('tabInventory'), t('viewList'), 'inventory weapons items ammo', () => { tab = 'inv'; ui.view = 'list'; render(); });
     add(t('cmdGrpTabs'), 'grid', t('tabInventory') + ' (' + t('viewCase') + ')', '', 'case 3d grid attache', () => { tab = 'inv'; ui.inv = 0; ui.view = '3d'; render(); });
     if (data.quests && data.quests.length) add(t('cmdGrpTabs'), 'quest', t('tabQuests'), '', 'merchant requests', () => { tab = 'quests'; render(); });
