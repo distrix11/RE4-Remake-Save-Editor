@@ -152,7 +152,7 @@ function offline() {
   const noBuilt = builtKeys.filter((k) => !(k in enLoc));
   check('i18n: names of categories, upgrades, case looks and gem bonuses exist (' + builtKeys.length + ')', builtKeys.length === 29 && !noBuilt.length, noBuilt.join());
   // no English sentence written straight into the window: it would stay English in every language
-  const hard = Object.entries(pageSrc).flatMap(([f, src]) => src.split('\n').flatMap((line, i) =>
+  const hard = Object.entries(pageSrc).flatMap(([f, src]) => src.split(/\r?\n/).flatMap((line, i) =>
     (!/textContent = '(?:GitHub|Nexus Mods)'/.test(line) && /(?:toast|sure|ask)\(\s*['"`][A-Z]|\.(?:title|textContent|placeholder) = ['"`][A-Z][a-z]|\b(?:title|text|label): ['"`][A-Z][a-z]|(?:title|placeholder)="[A-Z][a-z]|['"`>][A-Z][a-z]+ [a-z]+ [a-z]+/.test(line.replace(/(^|\s)\/\/.*$/, '')) ? [f + ':' + (i + 1)] : [])));
   check('i18n: no English text written into the scripts of the window', !hard.length, hard.join(' '));
   for (const code of langCodes) {
