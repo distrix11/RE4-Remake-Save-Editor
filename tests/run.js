@@ -576,6 +576,49 @@ async function online() {
         }
         check('v1.5.0 POST /api/resign-batch re-signs multiple saves into valid zip preserving headerWord3', rbOk, rb.error);
       }
+
+      // v1.6.0: equipped weapon/knife selector, unlock crafting recipes, clear slot NEW dots, compare two slots
+      const o16 = await api('open', { name: v15Slot });
+      if (o16.equipped && o16.equipped.primaryCandidates.length) {
+        const cand = o16.equipped.primaryCandidates.find((c) => !c.equipped) || o16.equipped.primaryCandidates[0];
+        const eq1 = await api('equip-weapon', { name: v15Slot, slot: 0, idx: cand.idx });
+        const eqDiff = await api('diff', { name: v15Slot });
+        const eqUn = await api('equip-weapon', { name: v15Slot, slot: 0, idx: -1 });
+        const eqUndo = await api('undo', { name: v15Slot });
+        await api('revert', { name: v15Slot });
+        check('v1.6.0 equip-weapon switches primary weapon, unequips, diffs and undoes cleanly',
+          !eq1.error && eq1.equipped && eq1.equipped.primary && eq1.equipped.primary.idx === cand.idx &&
+          !eqUn.error && eqUn.equipped && eqUn.equipped.primary === null &&
+          eqUndo.equipped && eqUndo.equipped.primary && eqUndo.equipped.primary.idx === cand.idx &&
+          (o16.equipped.primary && o16.equipped.primary.idx === cand.idx ? true : eqDiff.changes.some((c) => /Equipped weapon/i.test(c.text))),
+          eq1.error || eqUn.error);
+      }
+      if (o16.equipped && o16.equipped.knifeCandidates.length) {
+        const kc = o16.equipped.knifeCandidates[0];
+        const ek1 = await api('equip-weapon', { name: v15Slot, slot: 1, idx: -1 });
+        const ek2 = await api('equip-weapon', { name: v15Slot, slot: 1, idx: kc.idx });
+        await api('revert', { name: v15Slot });
+        check('v1.6.0 equip-weapon unequips and equips knife cleanly',
+          !ek1.error && ek1.equipped && ek1.equipped.knife === null &&
+          !ek2.error && ek2.equipped && ek2.equipped.knife && ek2.equipped.knife.idx === kc.idx,
+          ek1.error || ek2.error);
+      }
+      if (o16.recipes) {
+        const ur = await api('unlock-recipes', { name: v15Slot });
+        await api('revert', { name: v15Slot });
+        check('v1.6.0 unlock-recipes unlocks all missing crafting recipes', !ur.error && ur.recipes && ur.recipes.missing === 0 && ur.recipes.owned === ur.recipes.total, ur.error);
+      }
+      if (o16.slotNewMarks) {
+        const cnm = await api('clear-slot-newmarks', { name: v15Slot });
+        await api('revert', { name: v15Slot });
+        check('v1.6.0 clear-slot-newmarks marks all unread NEW dots as seen', !cnm.error && cnm.slotNewMarks && cnm.slotNewMarks.unread === 0, cnm.error);
+      }
+      if (slots.length >= 2) {
+        const cmp = await api('compare-slots', { slotA: slots[0], slotB: slots[1] });
+        check('v1.6.0 compare-slots returns snapshots for both slots',
+          !cmp.error && cmp.ok && cmp.a && cmp.b && cmp.a.name === slots[0] && cmp.b.name === slots[1] && Array.isArray(cmp.a.weapons),
+          cmp.error);
+      }
     }
     // profile summary, CP (_ExPoint), and tutorial lessons (data00-1.bin)
     if (fs.existsSync(path.join(dir, 'data00-1.bin'))) {

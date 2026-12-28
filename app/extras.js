@@ -479,12 +479,14 @@ function countStuckNewMarks(S) {
       if (!arr || !arr.items) continue;
       for (const nid of arr.items) {
         const o = S.parsed.nodes[nid];
-        if (!o || (o.c && o.c.endsWith('NewMarkRequest_RichTutorial'))) continue;
+        if (!o) continue;
         const chN = F(S, o, '_IsChecked');
         if (chN && Number(readValue(S.buf, chN)) === 0) unreadMarks++;
       }
     }
   }
+  const tut = INV.tutorials(S);
+  if (tut && tut.dirtyUnused) dirtyUnused += tut.dirtyUnused;
   return { dirtyUnused, unreadMarks };
 }
 
@@ -548,7 +550,7 @@ function clearProfileNewMarks(S, cleanDlcToo) {
       if (!arr || !arr.items) continue;
       for (const nid of arr.items) {
         const o = S.parsed.nodes[nid];
-        if (!o || (o.c && o.c.endsWith('NewMarkRequest_RichTutorial'))) continue;
+        if (!o) continue;
         if (setF(o, '_IsChecked', 1)) changed++;
       }
     }
@@ -556,6 +558,21 @@ function clearProfileNewMarks(S, cleanDlcToo) {
     // (especially Separate Ways multi-part sets 2010/2012/2013) so RE4 Remake never spawns stuck orange
     // NEW dots on the Main Story Extras menu on startup.
     changed += ensureCheckedNewMarks(S);
+  }
+  // Also reset any dirty unused developer placeholder tutorials (avoiding blank "仮テクスチャー" rows in Tutorials)
+  const tutSec = sec(S, 'TutorialManager.SystemSaveData');
+  const tutArr = tutSec && F(S, tutSec, 'RichTutorialDispSaveData');
+  if (tutArr && tutArr.items) {
+    for (const nid of tutArr.items) {
+      const o = S.parsed.nodes[nid];
+      const hN = o && F(S, o, 'Hash');
+      const cN = o && F(S, o, 'CurrDispCount');
+      if (!hN || !cN) continue;
+      const h = Number(readValue(S.buf, hN)) >>> 0;
+      if (INV.SKIP_TUTORIAL_HASHES.has(h) && Number(readValue(S.buf, cN)) > 0) {
+        if (setF(o, 'CurrDispCount', 0)) changed++;
+      }
+    }
   }
   return changed;
 }
@@ -1650,6 +1667,130 @@ function setProfileReward(S, bonusId, mode) {
   return { ok: true, changed, profileRewards: profileRewards(S), profileUnlocks: profileUnlocks(S) };
 }
 
+// ---- 15. Crafting Recipes Unlocker (inv[1]) --------------------------------
+const SW_RECIPE_IDS = [
+  '124321600', '124323200', '124324800', '124326400',
+  '124336000', '124337600',
+  '124353600', '124355200', '124356800', '124358400',
+  '124360000', '124361600', '124363200', '124364800', '124366400', '124368000',
+];
+const MAIN_RECIPE_IDS = [
+  '124321600', '124323200', '124324800', '124326400', '124328000',
+  '124329600', '124331200', '124332800', '124334400',
+  '124336000', '124337600',
+  '124353600', '124355200', '124356800', '124358400',
+  '124360000', '124361600', '124363200', '124364800', '124366400', '124368000',
+];
+
+function craftingRecipes(S, isSw) {
+  const m1 = INV.model(S)[1];
+  if (!m1) return null;
+  const ownedSet = new Set((m1.items || []).map((x) => String(x.itemId.value)));
+  const ids = isSw ? SW_RECIPE_IDS : MAIN_RECIPE_IDS;
+  const items = ids.map((id) => ({
+    id,
+    name: (INV.CATALOG[id] && INV.CATALOG[id].n) || ('Recipe #' + id),
+    owned: ownedSet.has(id),
+  }));
+  const owned = items.filter((x) => x.owned).length;
+  return { owned, total: items.length, missing: items.length - owned, items };
+}
+
+function unlockAllRecipes(S, isSw) {
+  const cur = craftingRecipes(S, isSw);
+  if (!cur) throw new Error('Recipe inventory not found in this save');
+  const missing = cur.items.filter((x) => !x.owned);
+  let added = 0;
+  for (const r of missing) {
+    INV.addItem(S, { itemId: r.id, count: 1 });
+    added++;
+  }
+  return { ok: true, changed: added, added, recipes: craftingRecipes(S, isSw) };
+}
+
+// ---- 16. In-Slot Orange NEW Dots Cleaner (NewMarkGuiManagerGameSaveData) ---
+function slotNewMarks(S) {
+  const nm = sec(S, 'NewMarkGuiManagerGameSaveData');
+  const reqs = nm && F(S, nm, 'Requests');
+  if (!reqs || !reqs.items) return null;
+  let unread = 0;
+  for (const nid of reqs.items) {
+    const chk = F(S, S.parsed.nodes[nid], '_IsChecked');
+    if (chk && Number(readValue(S.buf, chk)) === 0) unread++;
+  }
+  return { total: reqs.items.length, unread };
+}
+
+function clearSlotNewMarks(S) {
+  const nm = sec(S, 'NewMarkGuiManagerGameSaveData');
+  const reqs = nm && F(S, nm, 'Requests');
+  if (!reqs || !reqs.items) throw new Error('In-slot NewMark data not found');
+  let changed = 0;
+  for (const nid of reqs.items) {
+    const chk = F(S, S.parsed.nodes[nid], '_IsChecked');
+    if (chk && isEditable(chk) && Number(readValue(S.buf, chk)) === 0) {
+      writeValue(S.buf, chk, '1');
+      changed++;
+    }
+  }
+  return { ok: true, changed, slotNewMarks: slotNewMarks(S) };
+}
+
+// ---- 17. Compare Two Save Slots Snapshot -----------------------------------
+function compareSnapshot(S, isSw) {
+  const ov = INV.overview(S) || {};
+  const invs = INV.model(S) || [];
+  const st = INV.storage(S) || [];
+  const qs = INV.quests(S) || [];
+  const fl = INV.files(S);
+  const tr = INV.treasures(S);
+  const cast = castellans(S);
+  const cr = challengeRun(S, isSw);
+  const rs = runStats(S);
+  const pt = playthrough(S);
+  const hp = playerHealth(S);
+  const gr = gameRank(S);
+  const eq = INV.equippedInfo(S);
+  const rec = craftingRecipes(S, isSw);
+  const toWpn = (it, loc) => ({
+    name: it.name || ('Item #' + it.itemId.value),
+    itemId: String(it.itemId.value),
+    loc,
+    equipped: !!it.equipped,
+    ammo: it.ammo ? Number(it.ammo.value) : null,
+    upg: it.upg ? it.upg.filter((u) => u.key !== 'excl').map((u) => Number(u.level.value)).join('/') : '',
+    excl: !!(it.upg && it.upg.some((u) => u.key === 'excl' && Number(u.level.value) > 0)),
+  });
+  const weapons = [
+    ...((invs[0] && invs[0].items) || []).filter((x) => x.cls === 'WeaponItem').map((x) => toWpn(x, 'case')),
+    ...st.filter((x) => x.cls === 'WeaponItem').map((x) => toWpn(x, 'storage')),
+  ];
+  const questsDone = qs.filter((q) => q.subs.length && q.subs.every((s) => s.completed && Number(s.completed.value) === 1)).length;
+  return {
+    name: S.name,
+    isSw: !!isSw,
+    chapter: ov.chapter ? Number(ov.chapter.value) : null,
+    difficulty: ov.difficultyName || (ov.difficulty ? String(ov.difficulty.value) : '—'),
+    ptas: ov.ptas ? Number(ov.ptas.value) : 0,
+    spinel: ov.spinel ? Number(ov.spinel.value) : 0,
+    playTime: ov.playTime ? Number(ov.playTime.value) : 0,
+    saveCount: ov.saveCount ? Number(ov.saveCount.value) : 0,
+    isNgPlus: pt ? pt.isNgPlus : null,
+    playthrough: pt ? pt.playthrough : null,
+    health: hp || [],
+    daRank: gr ? gr.rank : null,
+    castellans: cast ? { done: cast.done, total: cast.total } : null,
+    requests: { done: questsDone, total: qs.length },
+    files: fl ? { unlocked: fl.unlocked, total: fl.total } : null,
+    treasures: tr ? { held: ((invs[3] && invs[3].items) || []).length, obtained: (tr.obtained || []).length } : null,
+    recipes: rec ? { owned: rec.owned, total: rec.total } : null,
+    equipped: eq ? { primary: eq.primary ? eq.primary.name : null, knife: eq.knife ? eq.knife.name : null } : null,
+    runStats: rs || null,
+    challengeRun: cr ? { violated: cr.violated, total: cr.items.length, items: cr.items.map((x) => ({ key: x.key, label: x.label, ok: x.ok })) } : null,
+    weapons,
+  };
+}
+
 // ---- 14. Pre-save diff descriptions for all new sections -------------------
 function describeExtraChanges(S, O) {
   const out = [];
@@ -1725,6 +1866,15 @@ function describeExtraChanges(S, O) {
       out.push({ icon: 'check', text: `Cleared stuck NEW badges / unused profile slots (${pO.newMarks.dirtyUnused}→${pN.newMarks.dirtyUnused} unused, ${pO.newMarks.unreadMarks}→${pN.newMarks.unreadMarks} marks)` });
     }
   }
+  const nmO = slotNewMarks(O), nmN = slotNewMarks(S);
+  if (nmO && nmN && nmO.unread !== nmN.unread) {
+    out.push({ icon: 'check', text: `Slot NEW badges cleared: ${nmO.unread} → ${nmN.unread} unread` });
+  }
+  const isSwSlot = Number((/^data(\d+)Slot\.bin$/.exec(S.name || '') || [])[1]) >= 100;
+  const recO = craftingRecipes(O, isSwSlot), recN = craftingRecipes(S, isSwSlot);
+  if (recO && recN && recO.owned !== recN.owned) {
+    out.push({ icon: 'book', text: `Crafting recipes: ${recO.owned} → ${recN.owned} of ${recN.total}` });
+  }
   const mcO = mercenaries(O), mcN = mercenaries(S);
   if (mcO && mcN) {
     if (mcO.unlockedCharas.length !== mcN.unlockedCharas.length || mcO.unlockedStages.length !== mcN.unlockedStages.length) {
@@ -1756,6 +1906,9 @@ module.exports = {
   mercenaries, setMercenaries,
   playthrough, setPlaythrough,
   profileRewards, setProfileReward,
+  craftingRecipes, unlockAllRecipes,
+  slotNewMarks, clearSlotNewMarks,
+  compareSnapshot,
   describeExtraChanges,
   SILVER_TOKEN_ID, GOLD_TOKEN_ID,
   MERC_STAGES, MERC_CHARAS, MERC_RANK_LABELS,

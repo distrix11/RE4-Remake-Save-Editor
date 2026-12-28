@@ -168,6 +168,16 @@ function renderOverviewExtras(root) {
     const bMaxW = document.createElement('button'); bMaxW.className = 'sm'; bMaxW.innerHTML = ic('star') + esc(t('maxWeaponsExclBtn')); bMaxW.title = t('maxWeaponsExclTitle');
     bMaxW.onclick = () => maxAllWeaponsExclDo();
     prepBar.append(bBoss, bMaxW);
+    if (data.recipes && data.recipes.missing > 0) {
+      const bRec = document.createElement('button'); bRec.className = 'sm'; bRec.innerHTML = ic('book') + esc(t('unlockRecipesBtn')) + ' (' + data.recipes.owned + '/' + data.recipes.total + ')'; bRec.title = t('unlockRecipesTitle');
+      bRec.onclick = () => unlockRecipesDo();
+      prepBar.append(bRec);
+    }
+    if (data.slotNewMarks && data.slotNewMarks.unread > 0) {
+      const bNm = document.createElement('button'); bNm.className = 'sm'; bNm.innerHTML = ic('check') + esc(t('clearSlotNewMarksBtn', { n: data.slotNewMarks.unread })); bNm.title = t('clearSlotNewMarksTitle');
+      bNm.onclick = () => clearSlotNewMarksDo();
+      prepBar.append(bNm);
+    }
     card.append(prepBar);
     card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('healthNote')) + '</p>');
     root.append(card);
@@ -607,6 +617,113 @@ function importCaseLoadout() {
   inp.click();
 }
 
+// ---- v1.6.0 Quick Actions: Equip Weapon/Knife, Unlock Recipes, Clear Slot NEW Dots, Compare Two Saves ----
+async function equipWeaponDo(slot, idx) {
+  try {
+    const r = await api('equip-weapon', { name: cur, slot, idx });
+    applyFresh(r); setButtons(); render();
+    if (r.changed && typeof sfx !== 'undefined') sfx.select();
+    toast(idx < 0 ? t('toastUnequipped') : t('toastEquipped', { name: r.name || '' }), r.changed ? 'ok' : '');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function unlockRecipesDo() {
+  try {
+    const r = await api('unlock-recipes', { name: cur });
+    applyFresh(r); setButtons(); render();
+    if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+    toast(r.added ? t('toastRecipesUnlocked', { n: r.added }) : t('toastRecipesAlready'), r.added ? 'ok' : '');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function clearSlotNewMarksDo() {
+  try {
+    const r = await api('clear-slot-newmarks', { name: cur });
+    applyFresh(r); setButtons(); render();
+    if (r.changed && typeof sfx !== 'undefined') sfx.select();
+    toast(r.changed ? t('toastSlotNewMarksCleared', { n: r.changed }) : t('toastSlotNewMarksNone'), r.changed ? 'ok' : '');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+function openCompareModal() {
+  const slots = ((cfg && cfg.files) || []).filter((f) => /Slot\.bin$/.test(f.name) || f.name === 'data000.bin');
+  if (slots.length < 2) { toast(t('compareNeedTwo'), 'err'); return; }
+  const m = document.createElement('div'); m.className = 'modal on';
+  const d = document.createElement('div'); d.className = 'dlg'; d.style.width = 'min(880px,100%)';
+  const opts = (def) => slots.map((f) => '<option value="' + esc(f.name) + '"' + (f.name === def ? ' selected' : '') + '>' + esc(slotTitle(f.name)) + ' (' + esc(f.name) + ')</option>').join('');
+  const defA = cur && slots.some((s) => s.name === cur) ? cur : slots[0].name;
+  const defB = (slots.find((s) => s.name !== defA) || slots[1]).name;
+  d.innerHTML =
+    '<header><h3 style="margin:0">' + ic('list') + esc(t('compareTitle')) + '</h3><span class="sp"></span><button class="sm ghost icon" id="cmpClose">' + ic('close') + '</button></header>' +
+    '<div class="body">' +
+      '<div class="grid" style="margin-bottom:12px">' +
+        '<label class="f"><span>' + esc(t('compareSlotA')) + '</span><select id="cmpA">' + opts(defA) + '</select></label>' +
+        '<label class="f"><span>' + esc(t('compareSlotB')) + '</span><select id="cmpB">' + opts(defB) + '</select></label>' +
+      '</div>' +
+      '<div id="cmpBody"><div class="empty">' + esc(t('compareLoading')) + '</div></div>' +
+    '</div>' +
+    '<footer><span class="sp"></span><button id="cmpDone">' + esc(t('close')) + '</button></footer>';
+  m.append(d); document.body.append(m);
+  const close = () => m.remove();
+  d.querySelector('#cmpClose').onclick = close;
+  d.querySelector('#cmpDone').onclick = close;
+  m.onclick = (e) => { if (e.target === m) close(); };
+  const selA = d.querySelector('#cmpA'), selB = d.querySelector('#cmpB'), body = d.querySelector('#cmpBody');
+
+  const load = async () => {
+    body.innerHTML = '<div class="empty">' + esc(t('compareLoading')) + '</div>';
+    try {
+      const r = await api('compare-slots', { slotA: selA.value, slotB: selB.value });
+      const a = r.a, b = r.b;
+      const fmtHp = (arr) => arr.length ? arr.map((p) => p.name + ': ' + fmt(p.hp) + '/' + fmt(p.maxHp)).join(' · ') : '—';
+      const fmtEq = (eq) => eq ? ([eq.primary, eq.knife].filter(Boolean).join(' + ') || '—') : '—';
+      const fmtPt = (x) => x.isNgPlus === null ? '—' : (x.isNgPlus ? t('ptNgPlus', { n: x.playthrough || 2 }) : t('ptNg'));
+      const fmtCh = (c) => c ? (c.violated === 0 ? '✓ ' + c.total + '/' + c.total : (c.total - c.violated) + '/' + c.total + ' (' + c.violated + ' !)') : '—';
+      const rows = [
+        [t('achColChapter'), a.chapter != null ? (a.isSw ? 'SW ' : '') + t('chapterShort', { n: a.chapter }) : '—', b.chapter != null ? (b.isSw ? 'SW ' : '') + t('chapterShort', { n: b.chapter }) : '—'],
+        [t('difficultyLabel'), a.difficulty, b.difficulty],
+        [t('ptLabel'), fmtPt(a), fmtPt(b)],
+        [t('playTime'), hours(a.playTime), hours(b.playTime)],
+        [t('saves'), fmt(a.saveCount), fmt(b.saveCount)],
+        [t('pesetas'), fmt(a.ptas) + ' PTAS', fmt(b.ptas) + ' PTAS'],
+        [t('spinel'), fmt(a.spinel), fmt(b.spinel)],
+        [t('healthTitle'), fmtHp(a.health), fmtHp(b.health)],
+        [t('compareEquippedRow'), fmtEq(a.equipped), fmtEq(b.equipped)],
+        [t('daLabel'), a.daRank != null ? t('daRankBadge', { n: a.daRank }) : '—', b.daRank != null ? t('daRankBadge', { n: b.daRank }) : '—'],
+        [t('castellansTitle'), a.castellans ? a.castellans.done + '/' + a.castellans.total : '—', b.castellans ? b.castellans.done + '/' + b.castellans.total : '—'],
+        [t('tabQuests'), a.requests.done + '/' + a.requests.total, b.requests.done + '/' + b.requests.total],
+        [t('tabFiles'), a.files ? a.files.unlocked + '/' + a.files.total : '—', b.files ? b.files.unlocked + '/' + b.files.total : '—'],
+        [t('compareRecipesRow'), a.recipes ? a.recipes.owned + '/' + a.recipes.total : '—', b.recipes ? b.recipes.owned + '/' + b.recipes.total : '—'],
+        [t('deaths') + ' / ' + t('damageTaken') + ' / ' + t('kills'),
+          a.runStats ? fmt(a.runStats.deaths) + ' / ' + fmt(a.runStats.damage) + ' / ' + fmt(a.runStats.kills) : '—',
+          b.runStats ? fmt(b.runStats.deaths) + ' / ' + fmt(b.runStats.damage) + ' / ' + fmt(b.runStats.kills) : '—'],
+        [t('challengeRunTitle'), fmtCh(a.challengeRun), fmtCh(b.challengeRun)],
+      ];
+      const trHtml = rows.map(([lbl, va, vb]) => {
+        const diff = String(va) !== String(vb);
+        return '<tr' + (diff ? ' style="background:color-mix(in srgb,var(--brass) 10%,transparent)"' : '') + '>' +
+          '<td class="dim" style="width:28%">' + esc(lbl) + '</td>' +
+          '<td style="width:36%' + (diff ? ';font-weight:600' : '') + '">' + esc(va) + '</td>' +
+          '<td style="width:36%' + (diff ? ';font-weight:600' : '') + '">' + esc(vb) + '</td></tr>';
+      }).join('');
+      const wList = (ws) => ws.length
+        ? ws.map((w) => '<div style="padding:3px 0;border-bottom:1px solid var(--line);font-size:12px">' +
+            '<b>' + esc(w.name) + '</b>' +
+            (w.equipped ? ' <span class="badge-snap">EQ</span>' : '') +
+            (w.loc === 'storage' ? ' <span class="tag">' + esc(t('invStorage')) + '</span>' : '') +
+            (w.upg ? ' <span class="upgsummary">' + esc(w.upg + (w.excl ? ' ★' : '')) + '</span>' : '') +
+          '</div>').join('')
+        : '<div class="dim">—</div>';
+      body.innerHTML =
+        '<table class="tbl"><thead><tr><th></th><th>' + esc(slotTitle(a.name)) + '</th><th>' + esc(slotTitle(b.name)) + '</th></tr></thead><tbody>' + trHtml + '</tbody></table>' +
+        '<h4 style="margin:14px 0 8px">' + esc(t('compareWeaponsTitle')) + '</h4>' +
+        '<div class="grid"><div>' + wList(a.weapons) + '</div><div>' + wList(b.weapons) + '</div></div>';
+    } catch (e) { body.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
+  };
+  selA.onchange = load; selB.onchange = load;
+  load();
+}
+
 // ---- v1.5.0 Quick Actions: Max All Weapons (+ Exclusive), Boss Prep, Full Backup ZIP ----
 async function maxAllWeaponsExclDo() {
   try {
@@ -779,6 +896,8 @@ function openResignModal() {
 document.addEventListener('DOMContentLoaded', () => {
   const br = document.getElementById('bResign');
   if (br) br.onclick = () => { const mm = document.getElementById('moreMenu'); if (mm) mm.classList.remove('on'); openResignModal(); };
+  const bcmp = document.getElementById('bCompare');
+  if (bcmp) bcmp.onclick = () => { const mm = document.getElementById('moreMenu'); if (mm) mm.classList.remove('on'); openCompareModal(); };
   const bc = document.getElementById('bCmd');
   if (bc) bc.onclick = () => openCommandPalette();
 });
@@ -1063,6 +1182,12 @@ function buildPaletteCommands() {
       }
       add(t('cmdGrpActions'), 'star', t('maxWeaponsExclBtn'), '', 'max weapons exclusive upgrade all storage', () => maxAllWeaponsExclDo());
       add(t('cmdGrpActions'), 'heal', t('bossPrepBtn'), '', 'boss prep full restock heal armor knives ammo', () => bossPrepDo());
+      if (data.recipes && data.recipes.missing > 0) {
+        add(t('cmdGrpActions'), 'book', t('unlockRecipesBtn'), data.recipes.owned + '/' + data.recipes.total, 'crafting recipes unlock ammo grenade herb', () => unlockRecipesDo());
+      }
+      if (data.slotNewMarks && data.slotNewMarks.unread > 0) {
+        add(t('cmdGrpActions'), 'check', t('clearSlotNewMarksBtn', { n: data.slotNewMarks.unread }), '', 'new dots orange badges clear slot', () => clearSlotNewMarksDo());
+      }
       add(t('cmdGrpActions'), 'export', t('loadoutExportBtn'), '', 'export json build loadout', () => exportCaseLoadout());
       add(t('cmdGrpActions'), 'file', t('loadoutImportBtn'), '', 'import json build loadout', () => importCaseLoadout());
       add(t('cmdGrpActions'), 'edit', t('slotNoteTitle'), getSlotNote(cur) || t('slotNoteAdd'), 'note label rename slot', () => editSlotNote(cur));
@@ -1077,6 +1202,7 @@ function buildPaletteCommands() {
     }
     add(t('cmdGrpActions'), 'star', t('saveCheckpoint'), '', 'checkpoint snapshot backup', () => { const b = $('#bCheckpoint'); if (b) b.click(); });
   }
+  add(t('cmdGrpActions'), 'list', t('compareBtn'), '', 'compare diff two slots saves', () => openCompareModal());
   add(t('cmdGrpActions'), 'export', t('exportAllZipBtn'), '', 'backup export all saves zip archive', () => exportAllSavesZip());
   add(t('cmdGrpActions'), 'key', t('resignBtn'), '', 'resign steamid transfer batch', () => openResignModal());
   add(t('cmdGrpActions'), 'restore', t('manageBackups'), '', 'backups restore', () => openBackups());

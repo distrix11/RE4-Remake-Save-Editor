@@ -441,13 +441,21 @@ function renderInspector(wrap, inv, fits3, refreshSelection) {
   }
   const sb = inv.index === 0 && canStore(sel) && data.storage ? document.createElement('button') : null;
   if (sb) { sb.className = 'sm'; sb.innerHTML = ic('export') + esc(t('toStorage')); sb.onclick = () => { sfx.move(); ui.sel = null; return structural('to-storage', { idx: sel.idx }, nm + ' is in the storage now'); }; }
+  let eqb = null;
+  if (inv.index === 0 && sel.cls === 'WeaponItem' && data.equipped) {
+    const isKnife = /Knife/.test(sel.name || '') || (sel.upg || []).some((u) => u.key === 'dura');
+    const eqSlot = isKnife ? 1 : 0;
+    eqb = document.createElement('button'); eqb.className = 'sm' + (sel.equipped ? ' on' : '');
+    eqb.innerHTML = ic('weapon') + esc(sel.equipped ? t('unequipBtn') : t('equipBtn'));
+    eqb.onclick = () => { if (typeof equipWeaponDo === 'function') equipWeaponDo(eqSlot, sel.equipped ? -1 : sel.idx); };
+  }
   const dup = document.createElement('button'); dup.className = 'sm'; dup.innerHTML = ic('copy') + esc(t('copy'));
   dup.onclick = () => { sfx.select(); structural('dup', { inv: inv.index, idx: sel.idx }, 'Copy created'); };
   if (UNIQUE.includes(sel.cat)) { dup.disabled = true; dup.title = 'There is only one of these in the game: it cannot be copied'; }
   const del = document.createElement('button'); del.className = 'sm danger'; del.innerHTML = ic('trash') + esc(t('del')); del.title = 'Key: Delete';
   del.onclick = async () => { if (await confirmDelete(sel, nm)) { sfx.move(); ui.sel = null; return structural('remove', { inv: inv.index, idx: sel.idx }, 'Removed'); } };
 
-  actRow.append(rot, ...(ub ? [ub, fu, ru] : []), ...(sb ? [sb] : []), dup, del);
+  actRow.append(rot, ...(eqb ? [eqb] : []), ...(ub ? [ub, fu, ru] : []), ...(sb ? [sb] : []), dup, del);
   actRow.append(Object.assign(document.createElement('span'), { className: 'keys', textContent: t('caseKeysHint') }));
   bar.append(topRow, actRow);
   wrap.append(bar);

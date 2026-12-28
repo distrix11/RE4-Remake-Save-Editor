@@ -872,6 +872,8 @@ function putInStorage(S, srcS, itemNodeId) {
 // game stores a weapon it empties its quick slots (ID 0, ItemId -1, ItemCount 0xFFFFFFFF, seen in a real save). An empty equip slot is a
 // GUID of zeros (seen in a real save with no knife equipped): an equipped weapon that is deleted or stored leaves its equip slot empty.
 // Hex GUIDs currently equipped in EquipInfos (active gun, active knife).
+const isKnifeItem = (it) => Boolean(it && (/Knife/.test(it.name || '') || (it.upg || []).some((u) => u.key === 'dura')));
+
 function equippedGuids(S) {
   const out = new Set();
   const inv = inventories(S)[0]; const eq = inv && F(S, inv, 'EquipInfos');
@@ -882,6 +884,118 @@ function equippedGuids(S) {
     if (h && !/^0+$/.test(h)) out.add(h);
   }
   return out;
+}
+function equippedInfo(S) {
+  const inv = inventories(S)[0];
+  const eq = inv && F(S, inv, 'EquipInfos');
+  const m0 = model(S)[0];
+  if (!eq || !eq.items || !m0) return null;
+  const readSlot = (slot) => {
+    const id = eq.items[slot];
+    if (id === undefined) return '';
+    const g = F(S, S.parsed.nodes[id], 'ID');
+    const h = g && g.sz === 16 ? S.buf.subarray(g.off, g.off + 16).toString('hex') : '';
+    return h && !/^0+$/.test(h) ? h : '';
+  };
+  const g0 = readSlot(0), g1 = readSlot(1);
+  const items = m0.items || [];
+  const toCand = (it) => ({
+    idx: it.idx,
+    guid: it.guid,
+    itemId: String(it.itemId.value),
+    name: it.name || ('Item #' + it.itemId.value),
+    cat: it.cat,
+    quick: it.quick || 0,
+    equipped: it.guid === g0 || it.guid === g1,
+  });
+  const weapons = items.filter((it) => it.cls === 'WeaponItem' && it.guid);
+  const primaryCandidates = weapons.filter((it) => !isKnifeItem(it)).map(toCand);
+  const knifeCandidates = weapons.filter((it) => isKnifeItem(it)).map(toCand);
+  const primary = primaryCandidates.find((x) => x.guid === g0) || null;
+  const knife = knifeCandidates.find((x) => x.guid === g1) || null;
+  return { primary, knife, primaryCandidates, knifeCandidates, slots: eq.items.length };
+}
+// Set the equipped primary weapon/throwable (slot 0) or knife (slot 1) to case item idx, or unequip (idx < 0 / null).
+// Syncs ActiveShortcutInfos[0] for primary weapons and ShortcutInfos[EquipType=1] for knives — fixed-size in-place write.
+function setEquipped(S, slot, idx) {
+  const inv = inventories(S)[0];
+  const eq = inv && F(S, inv, 'EquipInfos');
+  if (!eq || !eq.items || eq.items.length < 1) throw new Error('This slot has no EquipInfos');
+  const m0 = model(S)[0];
+  const unequip = idx === null || idx === undefined || idx === '' || Number(idx) < 0;
+  let targetSlot = slot === 0 || slot === 1 || slot === '0' || slot === '1' ? Number(slot) : null;
+  let it = null, guid = null;
+  if (!unequip) {
+    idx = Number(idx);
+    it = m0 && m0.items[idx];
+    if (!it) throw new Error('No such item in the case');
+    if (it.cls !== 'WeaponItem') throw new Error('Only weapons, knives, and grenades can be equipped');
+    const knife = isKnifeItem(it);
+    if (targetSlot === null) targetSlot = knife ? 1 : 0;
+    if (targetSlot === 1 && !knife) throw new Error('Only knives can be equipped in the knife slot');
+    if (targetSlot === 0 && knife) throw new Error('Knives must be equipped in the knife slot');
+    guid = guidOf(S, caseEntry(S, idx));
+    if (!guid) throw new Error('This item has no ID');
+  } else {
+    if (targetSlot !== 0 && targetSlot !== 1) throw new Error('Specify slot 0 (weapon) or 1 (knife) to unequip');
+  }
+  if (targetSlot >= eq.items.length) throw new Error('Equip slot not available in this save');
+  const eqNode = S.parsed.nodes[eq.items[targetSlot]];
+  const idNode = eqNode && F(S, eqNode, 'ID');
+  if (!idNode || idNode.sz !== 16) throw new Error('Invalid EquipInfo ID field');
+
+  const prevHex = S.buf.subarray(idNode.off, idNode.off + 16).toString('hex');
+  const nextHex = unequip ? '0'.repeat(32) : guid.toString('hex');
+  const changed = prevHex !== nextHex;
+
+  if (unequip) S.buf.fill(0, idNode.off, idNode.off + 16);
+  else guid.copy(S.buf, idNode.off);
+
+  // Sync ActiveShortcutInfos[0] for primary weapon (slot 0)
+  const sc = F(S, inv, 'ShortcutInfos');
+  if (targetSlot === 0) {
+    const asi = F(S, inv, 'ActiveShortcutInfos');
+    const a0 = asi && asi.items && asi.items.length ? S.parsed.nodes[asi.items[0]] : null;
+    if (a0) {
+      let matchedSt = null, matchedDir = null;
+      if (!unequip && sc && sc.items) {
+        for (const sid of sc.items) {
+          const so = S.parsed.nodes[sid];
+          const et = F(S, so, 'EquipType');
+          const sg = F(S, so, 'ID');
+          if (et && Number(readValue(S.buf, et)) === 0 && sg && sg.sz === 16 && S.buf.subarray(sg.off, sg.off + 16).equals(guid)) {
+            const stN = F(S, so, 'ShortcutType'), dN = F(S, so, 'Direction');
+            if (stN && dN) { matchedSt = readValue(S.buf, stN); matchedDir = readValue(S.buf, dN); break; }
+          }
+        }
+      }
+      const aSt = F(S, a0, 'ShortcutType'), aDir = F(S, a0, 'ActiveDirection');
+      if (matchedSt !== null && matchedDir !== null) {
+        if (aSt) writeValue(S.buf, aSt, String(matchedSt));
+        if (aDir) writeValue(S.buf, aDir, String(matchedDir));
+      } else if (aDir) {
+        writeValue(S.buf, aDir, '4');
+      }
+    }
+  }
+  // Sync ShortcutInfos entry for knife (EquipType === 1)
+  if (targetSlot === 1 && sc && sc.items) {
+    for (const sid of sc.items) {
+      const so = S.parsed.nodes[sid];
+      const et = F(S, so, 'EquipType');
+      if (!et || Number(readValue(S.buf, et)) !== 1) continue;
+      const sg = F(S, so, 'ID');
+      if (sg && sg.sz === 16) {
+        if (unequip) S.buf.fill(0, sg.off, sg.off + 16);
+        else guid.copy(S.buf, sg.off);
+      }
+      const itIdN = F(S, so, 'ItemId'), cntN = F(S, so, 'ItemCount');
+      if (itIdN) writeValue(S.buf, itIdN, unequip ? '-1' : String(it.itemId.value));
+      if (cntN) writeValue(S.buf, cntN, unequip ? '4294967295' : '1');
+      break;
+    }
+  }
+  return { ok: true, changed, slot: targetSlot, idx: unequip ? -1 : idx, name: it ? it.name : null, equipped: equippedInfo(S) };
 }
 function freeQuickSlots(S, guid) {
   const inv = inventories(S)[0]; const same = (n) => n && n.sz === 16 && S.buf.subarray(n.off, n.off + 16).equals(guid);
@@ -1290,6 +1404,17 @@ function describeChanges(S, origBuf, questName) {
       const lbl = tN.kind === 'profile' ? 'Tutorial lessons (profile)' : 'Slot HUD popups';
       const extra = cleaned > 0 ? `, cleaned ${cleaned} placeholder` : '';
       out.push({ icon: 'book', text: `${lbl}: ${tO.unlocked} → ${tN.unlocked} of ${tN.total} unlocked (${diffItems} changed${extra})` });
+    }
+  }
+  const eqO = equippedInfo(O), eqN = equippedInfo(S);
+  if (eqO && eqN) {
+    const pO = eqO.primary ? eqO.primary.name : 'None', pN = eqN.primary ? eqN.primary.name : 'None';
+    if ((eqO.primary ? eqO.primary.guid : '') !== (eqN.primary ? eqN.primary.guid : '')) {
+      out.push({ icon: 'weapon', text: `Equipped weapon: ${pO} → ${pN}` });
+    }
+    const kO = eqO.knife ? eqO.knife.name : 'None', kN = eqN.knife ? eqN.knife.name : 'None';
+    if ((eqO.knife ? eqO.knife.guid : '') !== (eqN.knife ? eqN.knife.guid : '')) {
+      out.push({ icon: 'weapon', text: `Equipped knife: ${kO} → ${kN}` });
     }
   }
   const fO = files(O), fN = files(S);
@@ -1753,5 +1878,5 @@ module.exports = {
   gameStats, rangeStats, weaponStatus,
   treasures,
   CASE_DIMS, MAX_UPG, DIFFICULTY, BODY_ARMOR_MAX, sortCase, weaponFit, listWeapons, addWeaponFrom, addWeaponFromLibrary, libraryList, exportTemplate, importTemplate, weaponLibrary, caseEntry, itemObj, writeLevel, weaponUpgradeNodes, setCaseSkin, setAllUpgrades, quests, completeQuest, tutorials, setTutorials, SKIP_TUTORIAL_HASHES, files, setFiles, SKIP_FILE_IDS, profile, repairArmor, setDifficulty, setPlayTime, setSaveCount, CATALOG, CATEGORIES, model, overview, addItem, removeItem, duplicateItem,
-  moveItem, swapOrMerge, mergeStacks, setCaseSize, storage, caseToStorage, storageToCase, libraryToStorage, setGem, setGems, setGemsAll, GEM_SHAPE, CASE_SKIN_NAMES, KNIFE_MAX, equippedGuids, repairKnives, fillStacks, upgradeAllWeapons, setUpgrade, describeChanges, scalar, sections,
+  moveItem, swapOrMerge, mergeStacks, setCaseSize, storage, caseToStorage, storageToCase, libraryToStorage, setGem, setGems, setGemsAll, GEM_SHAPE, CASE_SKIN_NAMES, KNIFE_MAX, equippedGuids, equippedInfo, setEquipped, isKnifeItem, repairKnives, fillStacks, upgradeAllWeapons, setUpgrade, describeChanges, scalar, sections,
 };

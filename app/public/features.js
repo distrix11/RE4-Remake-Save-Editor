@@ -69,7 +69,17 @@ function renderCaseBar(root, inv) {
     bMaxAll.onclick = () => { menu.classList.remove('on'); if (typeof maxAllWeaponsExclDo === 'function') maxAllWeaponsExclDo(); };
     const bPrep = document.createElement('button'); bPrep.innerHTML = ic('heal') + esc(t('bossPrepBtn')); bPrep.title = t('bossPrepTitle');
     bPrep.onclick = () => { menu.classList.remove('on'); if (typeof bossPrepDo === 'function') bossPrepDo(); };
-    menu.append(bMaxAll, bPrep);
+    const bRec = document.createElement('button');
+    const recMiss = data.recipes ? data.recipes.missing : 0;
+    bRec.innerHTML = ic('book') + esc(t('unlockRecipesBtn')) + (data.recipes ? ' (' + data.recipes.owned + '/' + data.recipes.total + ')' : '');
+    bRec.title = t('unlockRecipesTitle'); bRec.disabled = data.recipes && recMiss === 0;
+    bRec.onclick = () => { menu.classList.remove('on'); if (typeof unlockRecipesDo === 'function') unlockRecipesDo(); };
+    const bNm = document.createElement('button');
+    const nmUnread = data.slotNewMarks ? data.slotNewMarks.unread : 0;
+    bNm.innerHTML = ic('check') + esc(t('clearSlotNewMarksBtn', { n: nmUnread }));
+    bNm.title = t('clearSlotNewMarksTitle'); bNm.disabled = nmUnread === 0;
+    bNm.onclick = () => { menu.classList.remove('on'); if (typeof clearSlotNewMarksDo === 'function') clearSlotNewMarksDo(); };
+    menu.append(bMaxAll, bPrep, bRec, bNm);
   }
   act('plus', t('fillAmmoStacks'), 'Fill the ammunition and gunpowder stacks of the case to their full size', 'fill-stacks', (r) => (r.changed ? 'Stacks filled: ' + r.changed : 'Nothing to fill'));
   act('sort', t('mergeStacks'), 'Combine partial ammo and gunpowder stacks of the same type to free up cells', 'merge-stacks', (r) => (r.merged || r.removed ? t('toastMergedStacks', { n: r.removed }) : t('toastNothingMerge')));
@@ -90,6 +100,24 @@ function renderCaseBar(root, inv) {
   }
   cb.append(lab, sel, skinLab, skinSel, mw, Object.assign(document.createElement('span'), { className: 'sp' }), seg);
   root.append(cb);
+
+  // Equipped weapon & knife bar (fixed-size in-place EquipInfos selector)
+  if (data.equipped && (data.equipped.primaryCandidates.length || data.equipped.knifeCandidates.length)) {
+    const eq = data.equipped;
+    const eb = document.createElement('div'); eb.className = 'casebar'; eb.style.marginTop = '-4px';
+    const mkSel = (label, cands, curItem, slotIdx) => {
+      const sp = document.createElement('span'); sp.className = 'dim'; sp.textContent = label;
+      const s = document.createElement('select');
+      s.innerHTML = '<option value="-1">' + esc(t('equipNoneOpt')) + '</option>' +
+        cands.map((c) => '<option value="' + c.idx + '">' + esc(c.name) + (c.quick ? ' [' + c.quick + ']' : '') + '</option>').join('');
+      s.value = curItem ? String(curItem.idx) : '-1';
+      s.onchange = () => { if (typeof equipWeaponDo === 'function') equipWeaponDo(slotIdx, Number(s.value)); };
+      eb.append(sp, s);
+    };
+    if (eq.primaryCandidates.length) mkSel(t('equipWeaponLabel'), eq.primaryCandidates, eq.primary, 0);
+    if (eq.knifeCandidates.length) mkSel(t('equipKnifeLabel'), eq.knifeCandidates, eq.knife, 1);
+    root.append(eb);
+  }
 }
 
 // ---------------------------------------------------------------- weapon upgrades (inline row)

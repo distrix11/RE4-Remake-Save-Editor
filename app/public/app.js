@@ -213,7 +213,9 @@ function showStart() {
       : '<div class="l">' + esc(t('reading')) + '</div>';
     return '<button class="slotcard profcard" id="bStartProfile"><span class="picon">' + ic('star') + '</span><span style="flex:1;min-width:0"><span class="t">' + esc(t('profileCardTitle')) + '<small>data00-1.bin</small></span><div class="l">' + esc(t('profileCardDesc')) + '</div>' + tags + '</span></button>';
   })();
-  view.innerHTML = '<div class="starthead"><h2>' + esc(t('yourSaves')) + '</h2><span class="dim">' + esc(t('chooseSlotHint')) + '</span><span class="sp"></span><button class="sm" id="bStartBackupAll" title="' + esc(t('exportAllZipTitle')) + '">' + ic('export') + esc(t('exportAllZipBtn')) + '</button><button class="sm" id="bStartResign">' + ic('key') + esc(t('resignBtn')) + '</button></div>' + profHtml + '<div class="slots">' + slots.map(card).join('') + '</div>';
+  const canCompare = slots.length >= 2;
+  view.innerHTML = '<div class="starthead"><h2>' + esc(t('yourSaves')) + '</h2><span class="dim">' + esc(t('chooseSlotHint')) + '</span><span class="sp"></span>' + (canCompare ? '<button class="sm" id="bStartCompare">' + ic('list') + esc(t('compareBtn')) + '</button>' : '') + '<button class="sm" id="bStartBackupAll" title="' + esc(t('exportAllZipTitle')) + '">' + ic('export') + esc(t('exportAllZipBtn')) + '</button><button class="sm" id="bStartResign">' + ic('key') + esc(t('resignBtn')) + '</button></div>' + profHtml + '<div class="slots">' + slots.map(card).join('') + '</div>';
+  if ($('#bStartCompare')) $('#bStartCompare').onclick = () => { if (typeof openCompareModal === 'function') openCompareModal(); };
   if ($('#bStartBackupAll')) $('#bStartBackupAll').onclick = () => { if (typeof exportAllSavesZip === 'function') exportAllSavesZip(); };
   if ($('#bStartResign')) $('#bStartResign').onclick = () => openResignModal();
   if (hasProfile && $('#bStartProfile')) $('#bStartProfile').onclick = () => openFile('data00-1.bin');
@@ -1027,6 +1029,15 @@ function drawItems(holder, inv) {
     const del = document.createElement('button'); del.className = 'sm icon danger'; del.innerHTML = ic('trash'); del.title = 'Delete';
     del.onclick = async () => { if (await confirmDelete(it, nm)) structural('remove', { inv: inv.index, idx: it.idx }, 'Removed'); };
     if (UNIQUE.includes(it.cat)) { dup.disabled = true; dup.title = 'There is only one of these in the game: it cannot be copied'; }
+    if (inv.index === 0 && it.cls === 'WeaponItem' && data.equipped) {
+      const isKnife = /Knife/.test(it.name || '') || (it.upg || []).some((u) => u.key === 'dura');
+      const eqSlot = isKnife ? 1 : 0;
+      const eb = document.createElement('button'); eb.className = 'sm' + (it.equipped ? ' on' : '');
+      eb.title = it.equipped ? t('unequipBtn') : t('equipBtn');
+      eb.textContent = it.equipped ? t('unequipBtn') : t('equipBtn');
+      eb.onclick = () => { if (typeof equipWeaponDo === 'function') equipWeaponDo(eqSlot, it.equipped ? -1 : it.idx); };
+      a.append(eb, ' ');
+    }
     if (inv.index === 0 && canStore(it) && data.storage) {
       const sb = document.createElement('button'); sb.className = 'sm icon'; sb.title = 'Put into the storage'; sb.innerHTML = ic('export');
       sb.onclick = () => structural('to-storage', { idx: it.idx }, (nm || 'Weapon') + ' is in the storage now'); a.append(sb, ' ');

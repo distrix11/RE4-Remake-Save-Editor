@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.0
+- **Equipped Weapon & Knife Selector (`EquipInfos`)**: choose which primary weapon/throwable and which knife are actively equipped right from the editor — via the new **Equipped** dropdown bar under the Case toolbar, 1-click **Equip / Unequip** buttons in the Inventory list, and the 3D Attaché Case selected-item bar. Syncs `EquipInfos[0..1]`, `ActiveShortcutInfos[0]`, and knife `ShortcutInfos` cleanly in-place with full Undo/Redo and pre-save diff support (verified live in-game).
+- **1-Click Unlock All Crafting Recipes**: adds every missing crafting recipe (Handgun / Shotgun / SMG / Rifle / Magnum Ammo, Bolts, Attachable Mines, Heavy & Flash Grenades, and all 10 Mixed Herb recipes — campaign-aware for Main Story `21` / Separate Ways `16`) straight into your save so you can craft everything from Chapter 1 (available in **Case actions**, **Overview**, and **Command Palette `Ctrl+K`**; verified live in-game).
+- **Compare Two Save Slots (`Compare saves…`)**: new side-by-side comparison modal accessible from the start screen, **More ▾** menu, and **Command Palette (`Ctrl+K`)** — compares chapter, difficulty, NG/NG+, play time, saves, Pesetas, Spinel, HP, equipped gear, Dynamic Difficulty rank, Clockwork Castellans, Merchant requests, files, crafting recipes, run stats, challenge status, and full Case + Storage weapon upgrade lists with differences highlighted.
+- **Clear Orange `NEW` Dots Inside Slot + Improved Profile `Fix orange dots`**:
+  - New **Clear slot orange dots** button in **Case actions**, **Overview**, and **Command Palette (`Ctrl+K`)** marks all unread in-slot `NEW` badges (`NewMarkGuiManagerGameSaveData`: items, shop, crafting) as seen in one click.
+  - Upgraded **Profile › Fix orange dots** (`data00-1.bin`) to also clear unread **Tutorials (`NewMarkRequest_RichTutorial`)** badges and automatically clean up any dirty developer placeholder tutorial entries (`仮テクスチャー` blank rows).
+- **14 Languages Updated**: all 24 new UI strings translated across all 14 locale packs (`693` keys each).
+
+### Details
+- **Backend (`app/inventory.js`, `app/extras.js`, `app/server.js`)**:
+  - Added `INV.equippedInfo`, `INV.setEquipped`, `INV.isKnifeItem`, `EXT.craftingRecipes`, `EXT.unlockAllRecipes`, `EXT.slotNewMarks`, `EXT.clearSlotNewMarks`, and `EXT.compareSnapshot`.
+  - Added `POST /api/equip-weapon`, `POST /api/unlock-recipes`, `POST /api/clear-slot-newmarks`, and `POST /api/compare-slots`; registered all mutating routes (`equip-weapon`, `unlock-recipes`, `clear-slot-newmarks`, `boss-prep`) in `UNDOABLE`.
+  - Expanded automated test suite (`tests/run.js`) to **168 passing checks** (0 failed).
+
 ## 1.5.0
 - **14-Language Localization (Modular JSON Locales)**: expanded the editor from 2 languages to **14 full languages** with automatic browser-language detection (`navigator.languages`), native number/date formatting, and instant switching via **Settings › Language** or **Command Palette (`Ctrl+K`)**:
   - **English**, **Русский**, **Magyar** (Hungarian), **Українська** (Ukrainian), **Español** (Spanish), **Português (Brasil)**, **Deutsch** (German), **Français** (French), **Polski** (Polish), **Italiano** (Italian), **简体中文** (Simplified Chinese), **日本語** (Japanese), **한국어** (Korean), and **Türkçe** (Turkish).

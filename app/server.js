@@ -246,6 +246,9 @@ function fresh(S) {
     treasures: isSlot ? INV.treasures(S) : null,
     files: isSlot ? INV.files(S) : null,
     health: isSlot ? EXT.playerHealth(S) : null,
+    equipped: isSlot ? INV.equippedInfo(S) : null,
+    recipes: isSlot ? EXT.craftingRecipes(S, isSw) : null,
+    slotNewMarks: isSlot ? EXT.slotNewMarks(S) : null,
     gameRank: isSlot ? EXT.gameRank(S) : null,
     castellans: isSlot ? EXT.castellans(S) : null,
     gallery: isSlot ? EXT.gallery(S) : null,
@@ -661,7 +664,7 @@ const routes = {
     const profSum = isSlot ? await profileSummaryData() : null;
     return { name: b.name, isSlot, isAutosave: b.name === 'data000.bin', warnings: S.warnings, size: buf.length, nodes: parsed.nodes.length, root: parsed.root, undo: 0, redo: 0,
       overview: isSlot ? INV.overview(S) : {}, stats: isSlot ? INV.gameStats(S) : null, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null, files: isSlot ? INV.files(S) : null,
-      health: isSlot ? EXT.playerHealth(S) : null, gameRank: isSlot ? EXT.gameRank(S) : null, castellans: isSlot ? EXT.castellans(S) : null, gallery: isSlot ? EXT.gallery(S) : null, charms: isSlot ? EXT.charms(S) : null, merchantUpgrades: isSlot ? EXT.merchantUpgrades(S) : null,
+      health: isSlot ? EXT.playerHealth(S) : null, equipped: isSlot ? INV.equippedInfo(S) : null, recipes: isSlot ? EXT.craftingRecipes(S, isSw) : null, slotNewMarks: isSlot ? EXT.slotNewMarks(S) : null, gameRank: isSlot ? EXT.gameRank(S) : null, castellans: isSlot ? EXT.castellans(S) : null, gallery: isSlot ? EXT.gallery(S) : null, charms: isSlot ? EXT.charms(S) : null, merchantUpgrades: isSlot ? EXT.merchantUpgrades(S) : null,
       challengeRun: isSlot ? EXT.challengeRun(S, isSw) : null, runStats: isSlot ? EXT.runStats(S) : null, playthrough: isSlot ? EXT.playthrough(S) : null,
       tutorials: INV.tutorials(S), profile: !isSlot ? INV.profile(S) : null, profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null, profileRewards: !isSlot ? EXT.profileRewards(S) : null, mercenaries: !isSlot ? EXT.mercenaries(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
   },
@@ -755,6 +758,19 @@ const routes = {
     const r = INV.addWeaponFrom(S, src, Number(b.idx)); S.dirty = true; return { ...r, ...placed(S, n, b.at), ...fresh(S) };
   },
   'POST /api/quick-slot': async (b) => { const S = need(b.name); guard(S); const r = INV.setQuickSlot(S, Number(b.idx), Number(b.key)); S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/equip-weapon': async (b) => { const S = need(b.name); const r = INV.setEquipped(S, b.slot, b.idx); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/unlock-recipes': async (b) => { const S = need(b.name); guard(S); const r = EXT.unlockAllRecipes(S, isSeparateWaysSlot(b.name)); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/clear-slot-newmarks': async (b) => { const S = need(b.name); const r = EXT.clearSlotNewMarks(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/compare-slots': async (b) => {
+    const loadSnap = async (name) => {
+      if (!SAVE_RE.test(name || '') || !isEditableSlot(name)) throw new Error('Invalid slot: ' + name);
+      if (sessions.has(name)) return EXT.compareSnapshot(sessions.get(name), isSeparateWaysSlot(name));
+      const buf = await unpackCached(name);
+      return EXT.compareSnapshot({ name, buf, parsed: readSave(buf, name) }, isSeparateWaysSlot(name));
+    };
+    const [a, bSnap] = await Promise.all([loadSnap(b.slotA), loadSnap(b.slotB)]);
+    return { ok: true, a, b: bSnap };
+  },
   'POST /api/to-storage': async (b) => { const S = need(b.name); guard(S); const r = INV.caseToStorage(S, Number(b.idx)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/from-storage': async (b) => { const S = need(b.name); guard(S); const r = INV.storageToCase(S, Number(b.idx)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/lib-to-storage': async (b) => { const S = need(b.name); guard(S); const r = INV.libraryToStorage(S, String(b.lib), isSeparateWaysSlot(b.name)); S.dirty = true; return { ...r, ...fresh(S) }; },
@@ -888,7 +904,7 @@ function placed(S, n, at) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {};
   return INV.placeNewAt(S, n, at) ? { placedAt: true } : { placedAt: false };
 }
-const UNDOABLE = new Set(['quick-slot', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'tutorials', 'files', 'health', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'merchant-upgrades', 'profile-unlocks', 'profile-reward', 'challenge-fix', 'run-stats', 'playthrough', 'mercenaries', 'loadout-import', 'repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
+const UNDOABLE = new Set(['quick-slot', 'equip-weapon', 'unlock-recipes', 'clear-slot-newmarks', 'boss-prep', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'tutorials', 'files', 'health', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'merchant-upgrades', 'profile-unlocks', 'profile-reward', 'challenge-fix', 'run-stats', 'playthrough', 'mercenaries', 'loadout-import', 'repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
 const UNDO_STEPS = 30;
 async function withUndo(key, body) {
   const S = UNDOABLE.has(key) ? sessions.get(body.name) : null;
