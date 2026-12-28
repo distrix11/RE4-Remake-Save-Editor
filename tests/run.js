@@ -615,8 +615,10 @@ async function online() {
       }
       if (slots.length >= 2) {
         const cmp = await api('compare-slots', { slotA: slots[0], slotB: slots[1] });
-        check('v1.6.0 compare-slots returns snapshots for both slots',
-          !cmp.error && cmp.ok && cmp.a && cmp.b && cmp.a.name === slots[0] && cmp.b.name === slots[1] && Array.isArray(cmp.a.weapons),
+        check('v1.6.0 compare-slots returns snapshots with chapter & castellans for both slots',
+          !cmp.error && cmp.ok && cmp.a && cmp.b && cmp.a.name === slots[0] && cmp.b.name === slots[1] &&
+          Array.isArray(cmp.a.weapons) && cmp.a.chapter !== null &&
+          (!cmp.a.castellans || typeof cmp.a.castellans.done === 'number'),
           cmp.error);
       }
     }

@@ -1769,7 +1769,7 @@ function compareSnapshot(S, isSw) {
   return {
     name: S.name,
     isSw: !!isSw,
-    chapter: ov.chapter ? Number(ov.chapter.value) : null,
+    chapter: ov.slotInfo && ov.slotInfo.chapter != null ? Number(ov.slotInfo.chapter) : null,
     difficulty: ov.difficultyName || (ov.difficulty ? String(ov.difficulty.value) : '—'),
     ptas: ov.ptas ? Number(ov.ptas.value) : 0,
     spinel: ov.spinel ? Number(ov.spinel.value) : 0,
@@ -1779,7 +1779,7 @@ function compareSnapshot(S, isSw) {
     playthrough: pt ? pt.playthrough : null,
     health: hp || [],
     daRank: gr ? gr.rank : null,
-    castellans: cast ? { done: cast.done, total: cast.total } : null,
+    castellans: cast ? { done: cast.destroyed, total: cast.total } : null,
     requests: { done: questsDone, total: qs.length },
     files: fl ? { unlocked: fl.unlocked, total: fl.total } : null,
     treasures: tr ? { held: ((invs[3] && invs[3].items) || []).length, obtained: (tr.obtained || []).length } : null,
