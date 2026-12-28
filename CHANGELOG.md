@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.0
+- **Charms on the attaché case**: choose the three charms that hang on the case right in the editor (**Charms & Gallery** tab). A charm you do not own yet is added to the inventory, and the bonus of every charm is written next to it.
+- **Body armor**: its own bar next to the health on the **Overview** tab, with repair, an exact value and **Add body armor** when a slot has none.
+- **Health bar** now runs to the most the game gives (2500) and shows how far the maximum can still go up.
+- **New Playthrough tab**: S+ rank, challenges, run stats, adaptive difficulty, Merchant upgrade caps and Clockwork Castellans. The Overview is much shorter now.
+- **Clearer window**: tabs in one row with an icon each, the inventory opens with the Case view (your choice is remembered), story files grouped by region, simpler hints without technical names.
+- **Pictures**: every charm has its own 3D figure (33 new ones instead of 12 shared medals).
+- **Fixed**: repairing worn-out body armor (or a worn-out knife) set the durability but left the "broken" mark of the game. Setting the durability by hand clears it too.
+- **Fixed**: a deleted charm is taken off the case as well; a few labels that were still in English are translated.
+
 ## 1.6.1
 - **Run stats**: pressing **Apply** no longer moves the deaths, damage and kills of all chapters into the current one. Totals you did not change are left alone, and a changed total keeps the history of the chapters.
 - **Merge stacks**: ammo stacks above the normal maximum are no longer cut down to it.
