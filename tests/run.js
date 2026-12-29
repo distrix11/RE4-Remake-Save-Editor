@@ -463,6 +463,18 @@ async function online() {
         check('v1.3.0 Clockwork Castellans unlock-all and undo',
           !cr.error && cr.destroyed === 16 && cu.castellans.destroyed === oe.castellans.destroyed,
           cr.error);
+        // the bit number is the chapter number: 1..16, bit 0 is not used by the game
+        const chs = oe.castellans.chapters;
+        const was16 = chs[15].destroyed;
+        const c16 = await api('castellans', { name: main, action: 'toggle', bit: 16 });
+        const o16 = await api('open', { name: main });
+        const u16 = await api('undo', { name: main });
+        const c0 = await api('castellans', { name: main, action: 'toggle', bit: 0 });
+        check('Clockwork Castellans: marks 1..16 are chapters 1..16',
+          chs.length === 16 && chs.every((c, i) => c.chapter === i + 1 && c.bit === i + 1) &&
+          !c16.error && c16.changed === 1 && c16.destroyed === oe.castellans.destroyed + (was16 ? -1 : 1) &&
+          u16.castellans.chapters[15].destroyed === was16 && !!c0.error,
+          JSON.stringify([c16.error, c0.error]));
       }
       if (oe.gallery) {
         const gl = await api('gallery', { name: main, action: 's-rank-all' });
@@ -819,6 +831,48 @@ async function online() {
           mDiff.changes.some((c) => /Mercenaries/i.test(c.text)) &&
           mUndo.mercenaries.cells[1 * 8 + 2].score !== 1234567,
           m1.error || m2.error);
+      }
+      if (o.outfits) {
+        const n0 = 'data00-1.bin';
+        const cells = o.outfits.cells, at = (r, c) => r.outfits.cells.find((x) => x.cell === c);
+        const c0 = cells.find((c) => c.options.some((v) => v.id !== c.id));
+        const pick = c0.options.find((v) => v.id !== c0.id);
+        const k1 = await api('outfit', { name: n0, cell: c0.cell, id: pick.id });
+        const kd = await api('diff', { name: n0 });
+        const k2 = await api('outfit', { name: n0, cell: 3, id: 102 }); // a costume of Leon for the accessory of Ashley
+        const k3 = await api('outfit', { name: n0, cell: 0, id: 101 }); // unused by the game
+        const k4 = await api('outfit', { name: n0, cell: c0.cell, id: 0 });
+        await api('revert', { name: n0 });
+        const k5 = await api('outfit', { name: n0, cell: null });
+        const same = k5.outfits.cells.every((c, i) => c.id === cells[i].id);
+        await api('revert', { name: n0 });
+        check('Outfits: choose, keep after a restart, refuse what does not fit',
+          !k1.error && k1.outfits.kept === true && at(k1, c0.cell).id === pick.id && kd.changes.some((c) => /Outfits/.test(c.text)) &&
+          !!k2.error && !!k3.error && at(k4, c0.cell).id === 0 && k5.outfits.kept === true && same, JSON.stringify([k1.error, k4.error, k5.error]));
+      }
+      if (o.worldFigures) {
+        const n0 = 'data00-1.bin';
+        const f1 = await api('world-figures', { name: n0, action: 'restore-all' });
+        const f2 = await api('world-figures', { name: n0, action: 'break-all' });
+        const fd = await api('world-figures', { name: n0, action: 'break-all' });
+        await api('revert', { name: n0 });
+        // an entry the editor inserts must be the same as the one the game wrote
+        const EXT = require('../app/extras'), LIME = require('../app/lime');
+        const { parse: prs } = require('../app/parser'), { serialize: ser } = require('../app/serializer');
+        const raw = Buffer.from(LIME.unpack(fs.readFileSync(path.join(dir, n0)), Number(path.basename(path.resolve(dir, '..', '..', '..')))));
+        const S1 = { buf: Buffer.from(raw), parsed: prs(raw) };
+        EXT.setWorldFigures(S1, 'break-all');
+        const S2 = { buf: Buffer.from(S1.buf), parsed: prs(S1.buf) };
+        const arr = S2.parsed.nodes.find((n) => n.k === 'a' && n.items.length && S2.parsed.nodes[n.items[0]].c === 'chainsaw.GimmickManager.SystemSaveItem');
+        const lastIdx = arr.items.length - 1; arr.items.splice(lastIdx, 1); arr.cnt -= 1;
+        S2.buf = ser(S2.parsed, S2.buf).buf; S2.parsed = prs(S2.buf);
+        // by fields: the game leaves random bytes in the padding after 1-byte values
+        const { readValue: rv } = require('../app/parser');
+        const fields = (S) => S.parsed.nodes.map((n) => [n.k, n.n, n.fh, n.tag, n.sz, n.et, n.cnt, n.ch, n.k === 'v' ? rv(S.buf, n) : ''].join()).join('|');
+        const less = EXT.worldFigures(S2).broken; EXT.setWorldFigures(S2, 'break-all');
+        check('Clockwork Castellans in the levels: bring back, remove, insert like the game',
+          !f1.error && f1.broken === 0 && f1.worldFigures.broken === 0 && !f2.error && f2.broken >= 13 && fd.changed === 0 &&
+          less === EXT.worldFigures(S1).broken - 1 && S2.buf.length === S1.buf.length && fields(S2) === fields(S1), JSON.stringify([f1.error, f2.error, less, S2.buf.length, S1.buf.length]));
       }
       if (o.profileRewards) {
         const rw1 = await api('profile-reward', { name: 'data00-1.bin', bonusId: 57, mode: 'buy' }); // Cat Ears

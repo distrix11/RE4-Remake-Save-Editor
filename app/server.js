@@ -248,6 +248,8 @@ function fresh(S) {
     profile: !isSlot ? EXT.profile(S) : null,
     profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null,
     profileRewards: !isSlot ? EXT.profileRewards(S) : null,
+    worldFigures: !isSlot ? EXT.worldFigures(S) : null,
+    outfits: !isSlot ? EXT.outfits(S) : null,
     mercenaries: !isSlot ? EXT.mercenaries(S) : null,
     nodes: S.parsed.nodes.length, root: S.parsed.root, dirty: S.dirty,
     undo: (S.undo || []).length, redo: (S.redo || []).length,
@@ -664,7 +666,7 @@ const routes = {
       overview: isSlot ? INV.overview(S) : {}, stats: isSlot ? INV.gameStats(S) : null, inventories: isSlot ? INV.model(S) : [], storage: isSlot ? INV.storage(S) : null, quests: isSlot ? INV.quests(S) : [], treasures: isSlot ? INV.treasures(S) : null, files: isSlot ? INV.files(S) : null,
       health: isSlot ? EXT.playerHealth(S) : null, armor: isSlot ? INV.armor(S) : null, equipped: isSlot ? INV.equippedInfo(S) : null, recipes: isSlot ? EXT.craftingRecipes(S, isSw) : null, slotNewMarks: isSlot ? EXT.slotNewMarks(S) : null, gameRank: isSlot ? EXT.gameRank(S) : null, castellans: isSlot ? EXT.castellans(S) : null, gallery: isSlot ? EXT.gallery(S) : null, charms: isSlot ? EXT.charms(S) : null, merchantUpgrades: isSlot ? EXT.merchantUpgrades(S) : null,
       challengeRun: isSlot ? EXT.challengeRun(S, isSw) : null, runStats: isSlot ? EXT.runStats(S) : null, playthrough: isSlot ? EXT.playthrough(S) : null,
-      tutorials: INV.tutorials(S), profile: !isSlot ? EXT.profile(S) : null, profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null, profileRewards: !isSlot ? EXT.profileRewards(S) : null, mercenaries: !isSlot ? EXT.mercenaries(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
+      tutorials: INV.tutorials(S), profile: !isSlot ? EXT.profile(S) : null, profileUnlocks: !isSlot ? EXT.profileUnlocks(S) : null, profileRewards: !isSlot ? EXT.profileRewards(S) : null, worldFigures: !isSlot ? EXT.worldFigures(S) : null, outfits: !isSlot ? EXT.outfits(S) : null, mercenaries: !isSlot ? EXT.mercenaries(S) : null, profileTutorials: profSum ? profSum.tutorials : null };
   },
   'POST /api/node': async (b) => { const S = need(b.name); return describe(S, b.id); },
   // fields of the normal tabs: values the game itself uses (the Advanced tab only keeps to the type of the field)
@@ -780,6 +782,8 @@ const routes = {
   'POST /api/health': async (b) => { const S = need(b.name); const r = EXT.setPlayerHealth(S, b.index, b.action, b.hp, b.maxHp); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/armor': async (b) => { const S = need(b.name); guard(S); const r = INV.setArmor(S, b.action, b.value); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/game-rank': async (b) => { const S = need(b.name); const r = EXT.setGameRank(S, b.actionPoint, b.itemPoint); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/outfit': async (b) => { const S = need(b.name); const r = EXT.setOutfit(S, b.cell, b.id); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/world-figures': async (b) => { const S = need(b.name); const r = EXT.setWorldFigures(S, b.action); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/castellans': async (b) => { const S = need(b.name); const r = EXT.setCastellans(S, b.action, b.bit); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/gallery': async (b) => { const S = need(b.name); const r = EXT.setGallery(S, b.action, b.stage); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/charms-add-all': async (b) => { const S = need(b.name); guard(S); const r = EXT.addAllMissingCharms(S); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
@@ -910,7 +914,7 @@ function placed(S, n, at) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {};
   return INV.placeNewAt(S, n, at) ? { placedAt: true } : { placedAt: false };
 }
-const UNDOABLE = new Set(['quick-slot', 'equip-weapon', 'unlock-recipes', 'clear-slot-newmarks', 'boss-prep', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'tutorials', 'files', 'health', 'armor', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'charm-equip', 'merchant-upgrades', 'profile-unlocks', 'profile-reward', 'challenge-fix', 'run-stats', 'playthrough', 'mercenaries', 'loadout-import', 'repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
+const UNDOABLE = new Set(['quick-slot', 'equip-weapon', 'unlock-recipes', 'clear-slot-newmarks', 'boss-prep', 'set', 'add', 'remove', 'dup', 'move', 'swap', 'merge-stacks', 'sort', 'case-skin', 'case-size', 'upgrade', 'upgrade-all', 'add-weapon', 'quest-complete', 'tutorials', 'files', 'health', 'armor', 'game-rank', 'castellans', 'world-figures', 'outfit', 'gallery', 'charms-add-all', 'charm-equip', 'merchant-upgrades', 'profile-unlocks', 'profile-reward', 'challenge-fix', 'run-stats', 'playthrough', 'mercenaries', 'loadout-import', 'repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'gem', 'gems', 'gems-all', 'to-storage', 'from-storage', 'lib-to-storage', 'revert'].map((n) => 'POST /api/' + n));
 const UNDO_STEPS = 30;
 async function withUndo(key, body) {
   const S = UNDOABLE.has(key) ? sessions.get(body.name) : null;

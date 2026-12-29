@@ -19,7 +19,7 @@ async function api(path, body) {
   const j = await r.json();
   if (j.error) throw new Error(j.error);
   if (DIRTY_ROUTES.has(path) && data) { data.dirty = true; updateDirty(); }
-  if (['repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'tutorials', 'files', 'health', 'armor', 'game-rank', 'castellans', 'gallery', 'charms-add-all', 'charm-equip', 'merchant-upgrades', 'profile-unlocks', 'profile-reward', 'challenge-fix', 'run-stats', 'playthrough', 'mercenaries', 'loadout-import'].includes(path) && j.changed && data) { data.dirty = true; updateDirty(); }
+  if (['repair-knives', 'repair-armor', 'difficulty', 'play-time', 'save-count', 'fill-stacks', 'upgrade-weapons', 'tutorials', 'files', 'health', 'armor', 'game-rank', 'castellans', 'world-figures', 'outfit', 'gallery', 'charms-add-all', 'charm-equip', 'merchant-upgrades', 'profile-unlocks', 'profile-reward', 'challenge-fix', 'run-stats', 'playthrough', 'mercenaries', 'loadout-import'].includes(path) && j.changed && data) { data.dirty = true; updateDirty(); }
   if (path === 'merge-stacks' && (j.merged || j.removed) && data) data.dirty = true;
   if (j.undo !== undefined && data) data.undo = j.undo;
   if (j.redo !== undefined && data) data.redo = j.redo;

@@ -2,7 +2,7 @@
 // Extended save-editing features for v1.3.0+:
 //   - Player Health (CharacterManager.GameSaveData -> PlayerBaseBackup _HP / _MaxHP)
 //   - Dynamic Difficulty / DA (GameRankSystem.GameSaveData -> ActionPoint / ItemPoint)
-//   - Clockwork Castellans (ScenarioFlagManager -> Doll001 bits 0..15)
+//   - Clockwork Castellans (ScenarioFlagManager -> Doll001 bits 1..16)
 //   - Shooting Gallery (ShootingGalleryManager.GameSaveData -> 12 stages)
 //   - Charms & Gacha info (CharmManager.GameSaveData + catalog charms + tokens)
 //   - Merchant upgrade-cap unlocker (InGameShopManager.GameSaveData -> InGameShopCustomUnlockSaveDatas)
@@ -154,6 +154,11 @@ function dollFlagNode(S) {
   return null;
 }
 
+// The bit number is the chapter number (checked in the game: loading a slot copies its marks
+// into ChapterFigureInfoSave of the shared profile). Bit 0 is not used by the game; versions up
+// to 1.7.1 counted from 0 and could set it, so a reset clears it too.
+// The mark is only the progress: the broken figures themselves are in the profile (worldFigures).
+const CASTELLAN_BITS = 0x1fffe;
 function castellans(S) {
   const gs = INV.gameStats(S);
   if (gs && gs.mode === 'separateWays') return null;
@@ -161,8 +166,8 @@ function castellans(S) {
   if (!fl) return null;
   const word = S.buf.readUInt32LE(fl.off);
   const chapters = [];
-  for (let i = 0; i < 16; i++) {
-    chapters.push({ chapter: i + 1, bit: i, destroyed: ((word >>> i) & 1) === 1 });
+  for (let i = 1; i <= 16; i++) {
+    chapters.push({ chapter: i, bit: i, destroyed: ((word >>> i) & 1) === 1 });
   }
   const destroyed = chapters.filter((x) => x.destroyed).length;
   return { total: 16, destroyed, remaining: 16 - destroyed, chapters };
@@ -174,12 +179,12 @@ function setCastellans(S, action, bit) {
   const old = S.buf.readUInt32LE(fl.off);
   let next = old;
   if (action === 'unlock-all') {
-    next = (old | 0xffff) >>> 0;
+    next = (old | CASTELLAN_BITS) >>> 0;
   } else if (action === 'reset-all') {
-    next = (old & ~0xffff) >>> 0;
+    next = (old & ~(CASTELLAN_BITS | 1)) >>> 0;
   } else if (action === 'toggle') {
     const b = Number(bit);
-    if (!Number.isInteger(b) || b < 0 || b > 15) throw new Error('Invalid chapter index (0..15)');
+    if (!Number.isInteger(b) || b < 1 || b > 16) throw new Error('Invalid chapter (1..16)');
     next = (old ^ (1 << b)) >>> 0;
   } else {
     throw new Error('Unknown castellans action');
@@ -690,6 +695,142 @@ function ensureCheckedNewMarks(S) {
   S.buf = out.buf;
   S.parsed = parsed;
   return missingAcc.length + missingCos.length;
+}
+
+// ---- Chosen outfits (data00-1.bin) -----------------------------------------
+// GuiCostumeManager.SystemSaveData.CostumeSettingList: 12 cells in the order of the menu "Extra".
+// The game writes Kind = -1 into every cell and then does not find them at the next start, so the
+// outfits fall back to the default. With Kind = number of the cell the game reads them and keeps
+// the field when it saves (checked in the game). Cells 4 and 5 (filter, original sounds) and 9 and
+// 11 (accessories of Luis and Wesker, never used) are not offered, only their Kind is set.
+const OUTFIT_CELLS = [
+  { cell: 0, who: 'leon', type: 'costume', items: { 103: 'Jacket', 104: 'Shirt', 102: 'Pinstripe', 105: 'Hero', 106: 'Villain', 107: 'Casual', 108: 'Romantic', 300: 'R.P.D. Uniform' } },
+  { cell: 1, who: 'leon', type: 'accessory', items: { 1001: 'Glasses (Lexington)', 1002: 'Glasses (Square)', 1003: 'Glasses (Round)', 1004: 'Sunglasses (Sporty)', 1005: 'Sunglasses (Frameless)', 1006: 'Sunglasses (Round)', 1007: 'Gas Mask', 1008: 'Face Guard', 1010: 'Skull Mask', 1011: 'Iron Helmet', 1012: 'Surgical Mask', 1014: 'Eye Patch', 1015: 'Knitted Hat', 1016: 'Flight Cap', 1017: 'Chicken Hat', 1018: 'Wolf Tail', 1019: 'Deer Antlers', 1020: 'Cat Ears' } },
+  { cell: 2, who: 'ashley', type: 'costume', items: { 110: 'Jacket', 111: 'No Jacket', 112: 'Armor', 113: 'Casual', 114: 'Romantic' } },
+  { cell: 3, who: 'ashley', type: 'accessory', items: { 1021: 'Hair Color (Red)', 1022: 'Hair Color (Blue)', 1023: 'Glasses (Wellington)', 1024: 'Sunglasses (Cat Eye)', 1025: 'Stylish Mask' } },
+  { cell: 6, who: 'ada', type: 'costume', items: { 201: 'Dress', 202: 'Undercover' } },
+  { cell: 7, who: 'ada', type: 'accessory', items: { 2001: 'Glasses (Rectangular)', 2002: 'Glasses (Windsor)', 2003: 'Glasses (Round)', 2004: 'Sunglasses (Windsor)', 2005: 'Sunglasses (Oversized)', 2006: 'Sunglasses (Browline)', 2007: 'Hair Color (Blonde)', 2011: 'Hair Color (Green)' } },
+  { cell: 8, who: 'luis', type: 'costume', items: { 211: 'Vest' } },
+  { cell: 10, who: 'wesker', type: 'costume', items: { 221: 'Suit' } },
+];
+
+function outfitRecords(S) {
+  const gc = sec(S, 'GuiCostumeManager.SystemSaveData');
+  const arr = gc && F(S, gc, 'CostumeSettingList');
+  if (!arr || !arr.items || arr.items.length !== 12) return null;
+  const recs = arr.items.map((nid) => { const o = S.parsed.nodes[nid]; return { kind: F(S, o, 'Kind'), no: F(S, o, 'SelectNo') }; });
+  if (recs.some((r) => !r.kind || !r.no)) return null;
+  const open = new Set();
+  for (const field of ['saveCostumeDatas', 'saveAccessoryDatas']) {
+    const a = F(S, gc, field);
+    for (const nid of (a && a.items) || []) {
+      const o = S.parsed.nodes[nid], idN = F(S, o, '_ID'), uN = F(S, o, '_IsUnlock');
+      if (idN && uN && Number(readValue(S.buf, uN)) > 0) open.add(Number(readValue(S.buf, idN)));
+    }
+  }
+  return { recs, open };
+}
+
+function outfits(S) {
+  const r = outfitRecords(S);
+  if (!r) return null;
+  return {
+    kept: r.recs.every((x, i) => Number(readValue(S.buf, x.kind)) === i),
+    cells: OUTFIT_CELLS.map((c) => {
+      const id = Number(readValue(S.buf, r.recs[c.cell].no));
+      const names = c.items;
+      const options = Object.keys(names).map(Number).filter((n) => r.open.has(n)).map((n) => ({ id: n, name: names[n] }));
+      return { cell: c.cell, who: c.who, type: c.type, id, name: id === 0 ? 'default' : names[id] || '#' + id, options, closed: Object.keys(names).length - options.length };
+    }),
+  };
+}
+
+// cell = null only makes the game keep the outfits that are chosen already
+function setOutfit(S, cell, id) {
+  const r = outfitRecords(S);
+  if (!r) throw new Error('Outfit data not found in this profile');
+  let changed = 0;
+  const set = (n, v) => { if (Number(readValue(S.buf, n)) !== v) { writeValue(S.buf, n, v); changed++; } };
+  if (cell !== null && cell !== undefined) {
+    const c = OUTFIT_CELLS.find((x) => x.cell === Number(cell));
+    const v = Number(id);
+    if (!c) throw new Error('No such outfit cell');
+    if (v !== 0 && !c.items[v]) throw new Error('This item does not belong here');
+    if (v !== 0 && !r.open.has(v)) throw new Error('This item is not unlocked in the profile');
+    set(r.recs[c.cell].no, v);
+  }
+  r.recs.forEach((x, i) => set(x.kind, i));
+  return { ok: true, changed, outfits: outfits(S) };
+}
+
+// ---- Clockwork Castellans in the levels (data00-1.bin) ---------------------
+// GimmickManager.SystemSaveData.Datas: one entry per figure the game has seen broken, for all slots.
+// IsBroken = 0 brings the figure back (checked in the game). The object ids below come from a real
+// profile; the figures of Chapters 5, 6 and 8 are not known yet, so they cannot be broken from here.
+const FIGURE_IDS = [[11, 3072], [11, 3438], [11, 3440], [11, 3441], [12, 1152], [12, 2199], [12, 2200], [12, 2201],
+  [17, 745], [17, 746], [17, 747], [17, 748], [17, 750]];
+
+function figureEntries(S) {
+  const gm = sec(S, 'GimmickManager.SystemSaveData');
+  const arr = gm && F(S, gm, 'Datas');
+  if (!arr || arr.k !== 'a' || arr.et !== 0x11 || !arr.items) return null;
+  const list = [];
+  for (const nid of arr.items) {
+    const acc = F(S, S.parsed.nodes[nid], 'Accessories');
+    for (const aid of (acc && acc.items) || []) {
+      const o = S.parsed.nodes[aid];
+      if (!o.c || !o.c.endsWith('GmSrRamon.SrRamonData')) continue;
+      const id = F(S, o, 'ID'), brk = F(S, o, 'IsBroken');
+      if (id && brk) list.push({ key: readValue(S.buf, F(S, id, '_Group')) + ':' + readValue(S.buf, F(S, id, '_Index')), brk });
+    }
+  }
+  return { arr, list };
+}
+
+function worldFigures(S) {
+  const e = figureEntries(S);
+  if (!e) return null;
+  return { total: 16, known: FIGURE_IDS.length, broken: e.list.filter((x) => Number(readValue(S.buf, x.brk)) === 1).length };
+}
+
+function setWorldFigures(S, action) {
+  const e = figureEntries(S);
+  if (!e) throw new Error('Clockwork Castellan data not found in this profile');
+  let changed = 0;
+  const set = (v) => { for (const x of e.list) if (Number(readValue(S.buf, x.brk)) !== v) { writeValue(S.buf, x.brk, v); changed++; } };
+  if (action === 'restore-all') set(0);
+  else if (action === 'break-all') {
+    set(1);
+    const have = new Set(e.list.map((x) => x.key));
+    const missing = FIGURE_IDS.filter(([g, i]) => !have.has(g + ':' + i));
+    if (missing.length) {
+      const nodes = S.parsed.nodes;
+      const add = (n) => { n.id = nodes.length; nodes.push(n); return n; };
+      const val = (p, n, fh, tag, sz, v) => { const data = Buffer.alloc(sz); data.writeUIntLE(v, 0, sz); return [n, add({ k: 'v', n, p, fh, tag, sz, data }).id, fh]; };
+      const FH = { id: 1941915881, cat: 448770141, kind: 2575978092, grp: 1632073539, idx: 1961820349, acc: 2466000078, brk: 2920396063 };
+      const ctx = (p, g, i) => {
+        const o = add({ k: 'o', n: 'ID', p, ch: 2677371881, c: 'chainsaw.ContextID', f: [], fh: FH.id });
+        o.f.push(val(o.id, '_Category', FH.cat, 1, 1, 1), val(o.id, '_Kind', FH.kind, 4, 1, 0),
+          val(o.id, '_Group', FH.grp, 7, 4, g), val(o.id, '_Index', FH.idx, 7, 4, i));
+        return ['ID', o.id, FH.id];
+      };
+      for (const [g, i] of missing) {
+        const it = add({ k: 'o', n: '', p: e.arr.id, ch: 851843460, c: 'chainsaw.GimmickManager.SystemSaveItem', f: [] });
+        it.f.push(ctx(it.id, g, i));
+        const acc = add({ k: 'a', n: 'Accessories', p: it.id, fh: FH.acc, et: 0x11, esz: 8, cnt: 1, fl: 1, items: [] });
+        it.f.push(['Accessories', acc.id, FH.acc]);
+        const r = add({ k: 'o', n: '0', p: acc.id, ch: 1549452999, c: 'chainsaw.GmSrRamon.SrRamonData', f: [] });
+        acc.items.push(r.id);
+        r.f.push(ctx(r.id, g, i), val(r.id, 'IsBroken', FH.brk, 2, 1, 1));
+        e.arr.items.push(it.id); e.arr.cnt += 1; changed++;
+      }
+      const out = serialize(S.parsed, S.buf);
+      const parsed = parse(out.buf);
+      if (parsed.trailer !== S.parsed.trailer) throw new Error('Internal error: the file tail changed');
+      S.buf = out.buf; S.parsed = parsed;
+    }
+  } else throw new Error('Unknown figures action');
+  return { ok: true, changed, ...worldFigures(S) };
 }
 
 function profileUnlocks(S) {
@@ -1913,6 +2054,14 @@ function describeExtraChanges(S, O) {
   if (mO && mN && mO.unlocked !== mN.unlocked) {
     out.push({ icon: 'tools', text: `Merchant upgrade caps: ${mO.unlocked} → ${mN.unlocked} of ${mN.total} at Lv. 5` });
   }
+  const oO = outfits(O), oN = outfits(S);
+  if (oO && oN) {
+    const parts = oN.cells.filter((c, i) => c.id !== oO.cells[i].id).map((c) => `${c.who} ${c.type === 'costume' ? 'costume' : 'accessory'}: ${c.name}`);
+    if (parts.length) out.push({ icon: 'star', text: 'Outfits: ' + parts.join(', ') });
+    if (!oO.kept && oN.kept) out.push({ icon: 'star', text: 'Outfits are kept after a restart of the game' });
+  }
+  const wO = worldFigures(O), wN = worldFigures(S);
+  if (wO && wN && wO.broken !== wN.broken) out.push({ icon: 'star', text: `Clockwork Castellans in the levels: ${wO.broken} → ${wN.broken} broken` });
   const pO = profileUnlocks(O), pN = profileUnlocks(S);
   if (pO && pN) {
     if (pO.exShop && pN.exShop && (pO.exShop.unlocked !== pN.exShop.unlocked || pO.exShop.bought !== pN.exShop.bought)) {
@@ -1968,6 +2117,8 @@ module.exports = {
   playerHealth, setPlayerHealth,
   gameRank, setGameRank,
   castellans, setCastellans,
+  worldFigures, setWorldFigures,
+  outfits, setOutfit,
   gallery, setGallery,
   charms, setCharm, addAllMissingCharms,
   merchantUpgrades, unlockMerchantUpgrades,

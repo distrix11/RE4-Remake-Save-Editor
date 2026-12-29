@@ -569,7 +569,72 @@ function renderProfileUnlocks(root) {
   card.append(tbl);
   card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('profileUnlockerNote')) + '</p>');
   root.append(card);
+  renderOutfits(root);
+  renderWorldFigures(root);
   renderProfileRewards(root);
+}
+
+// Outfits chosen in the menu "Extra" of the game
+function renderOutfits(root) {
+  const of = data.outfits;
+  if (!of) return;
+  const card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = '<h3>' + ic('shield') + esc(t('outfitsTitle')) + '</h3><div class="toolbar" style="margin-bottom:8px"><span class="tag ' + (of.kept ? 'st-done' : '') + '">' + ic(of.kept ? 'check' : 'circle') + esc(t(of.kept ? 'outfitsKept' : 'outfitsNotKept')) + '</span></div>';
+  if (!of.kept) {
+    const b = document.createElement('button'); b.className = 'sm pri'; b.innerHTML = ic('check') + esc(t('outfitsKeep'));
+    b.onclick = () => outfitDo(null, null);
+    card.querySelector('.toolbar').append(b);
+  }
+  const who = [...new Set(of.cells.map((c) => c.who))];
+  const sel = (w, type) => {
+    const c = of.cells.find((x) => x.who === w && x.type === type);
+    if (!c) return '—';
+    const known = c.id === 0 || c.options.some((o) => o.id === c.id);
+    return '<select data-outfit="' + c.cell + '" aria-label="' + esc((w === 'ashley' ? t('outfitsAshley') : t('mercChara_' + w)) + ', ' + t(type === 'costume' ? 'outfitsCostume' : 'outfitsAccessory')) + '" style="width:100%">' +
+      '<option value="0"' + (c.id === 0 ? ' selected' : '') + '>' + esc(t(type === 'costume' ? 'outfitsDefault' : 'outfitsNone')) + '</option>' +
+      (known ? '' : '<option value="' + c.id + '" selected disabled>' + esc(c.name) + '</option>') +
+      c.options.map((o) => '<option value="' + o.id + '"' + (o.id === c.id ? ' selected' : '') + '>' + esc(o.name) + '</option>').join('') + '</select>';
+  };
+  card.insertAdjacentHTML('beforeend', '<table><thead><tr><th></th><th>' + esc(t('outfitsCostume')) + '</th><th>' + esc(t('outfitsAccessory')) + '</th></tr></thead><tbody>' +
+    who.map((w) => '<tr><td><b>' + esc(w === 'ashley' ? t('outfitsAshley') : t('mercChara_' + w)) + '</b></td><td>' + sel(w, 'costume') + '</td><td>' + sel(w, 'accessory') + '</td></tr>').join('') + '</tbody></table>');
+  card.querySelectorAll('select[data-outfit]').forEach((s) => { s.onchange = () => outfitDo(Number(s.dataset.outfit), Number(s.value)); });
+  card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('outfitsNote')) + '</p>');
+  root.append(card);
+}
+
+async function outfitDo(cell, id) {
+  try {
+    const r = await api('outfit', { name: cur, cell, id });
+    applyFresh(r); setButtons(); render();
+    toast(t('outfitsKept'), r.changed ? 'ok' : '');
+  } catch (e) { toast(e.message, 'err'); render(); }
+}
+
+// Clockwork Castellans in the levels: shared by all slots
+function renderWorldFigures(root) {
+  const wf = data.worldFigures;
+  if (!wf) return;
+  const card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = '<h3>' + ic('star') + esc(t('figuresTitle')) + '</h3><div class="toolbar" style="margin-bottom:8px"><span class="tag">' + esc(t('figuresProgress', { done: wf.broken, total: wf.total })) + '</span></div>';
+  const bar = document.createElement('div'); bar.className = 'toolbar'; bar.style.margin = '0 0 10px';
+  const btn = (icon, key, action, cls, off) => {
+    const b = document.createElement('button'); b.className = 'sm ' + cls; b.innerHTML = ic(icon) + esc(t(key, { n: wf.known }));
+    b.disabled = off; b.onclick = () => worldFiguresDo(action); bar.append(b);
+  };
+  btn('restore', 'figuresRestore', 'restore-all', 'pri', wf.broken === 0);
+  btn('check', 'figuresBreak', 'break-all', 'ghost', wf.broken >= wf.known);
+  card.append(bar);
+  card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('figuresNote', { n: wf.known })) + '</p>');
+  root.append(card);
+}
+
+async function worldFiguresDo(action) {
+  try {
+    const r = await api('world-figures', { name: cur, action });
+    applyFresh(r); setButtons(); render();
+    if (r.changed && typeof sfx !== 'undefined') sfx.upgrade();
+    toast(t('figuresProgress', { done: r.broken, total: r.total }), r.changed ? 'ok' : '');
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 function renderProfileRewards(root) {
