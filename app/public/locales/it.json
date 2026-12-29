@@ -396,7 +396,7 @@
   "mercRankLabel": "Grado",
   "mercScoreLabel": "Record",
   "mercComboLabel": "Combo max (0–150)",
-  "mercNote": "I pulsanti di massa non abbassano mai un punteggio migliore già ottenuto. I punteggi modificati non vengono inviati alle classifiche online.",
+  "mercNote": "I pulsanti di massa non abbassano mai un punteggio migliore già ottenuto.",
   "mercStage_village": "Villaggio",
   "mercStage_castle": "Castello",
   "mercStage_island": "Isola",
@@ -880,5 +880,7 @@
   "armorBroken": "Rotto",
   "armorAddBtn": "Aggiungi giubbotto",
   "toastArmorAdded": "Giubbotto aggiunto (1000)",
-  "toastArmorSet": "Resistenza del giubbotto: {n}"
+  "toastArmorSet": "Resistenza del giubbotto: {n}",
+  "mercWarnTitle": "Non usare online i punteggi modificati.",
+  "mercWarn": "L'editor modifica solo il tuo file, ma non abbiamo verificato se il gioco invia questi punteggi alle classifiche online. I risultati falsi sono ingiusti verso gli altri giocatori e potrebbero mettere a rischio il tuo account."
 }

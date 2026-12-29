@@ -396,7 +396,7 @@
   "mercRankLabel": "Derece",
   "mercScoreLabel": "Yüksek Skor",
   "mercComboLabel": "Maks. Kombo (0–150)",
-  "mercNote": "Toplu düğmeler daha iyi bir skoru asla düşürmez. Düzenlenen skorlar çevrimiçi sıralamalara gönderilmez.",
+  "mercNote": "Toplu düğmeler daha iyi bir skoru asla düşürmez.",
   "mercStage_village": "Köy",
   "mercStage_castle": "Kale",
   "mercStage_island": "Ada",
@@ -880,5 +880,7 @@
   "armorBroken": "Kırık",
   "armorAddBtn": "Çelik yelek ekle",
   "toastArmorAdded": "Çelik yelek eklendi (1000)",
-  "toastArmorSet": "Çelik yelek dayanıklılığı: {n}"
+  "toastArmorSet": "Çelik yelek dayanıklılığı: {n}",
+  "mercWarnTitle": "Düzenlenen skorları çevrimiçi kullanmayın.",
+  "mercWarn": "Düzenleyici yalnızca kendi dosyanızı değiştirir, ancak oyunun bu skorları çevrimiçi sıralamalara gönderip göndermediğini kontrol etmedik. Sahte sonuçlar diğer oyunculara haksızlıktır ve hesabınızı riske atabilir."
 }

@@ -396,7 +396,7 @@
   "mercRankLabel": "Ranga",
   "mercScoreLabel": "Najlepszy wynik",
   "mercComboLabel": "Maks. combo (0–150)",
-  "mercNote": "Przyciski zbiorcze nigdy nie obniżają lepszego wyniku. Zmienione wyniki nie trafiają do rankingów online.",
+  "mercNote": "Przyciski zbiorcze nigdy nie obniżają lepszego wyniku.",
   "mercStage_village": "Wioska",
   "mercStage_castle": "Zamek",
   "mercStage_island": "Wyspa",
@@ -880,5 +880,7 @@
   "armorBroken": "Zniszczona",
   "armorAddBtn": "Dodaj kamizelkę",
   "toastArmorAdded": "Dodano kamizelkę (1000)",
-  "toastArmorSet": "Wytrzymałość kamizelki: {n}"
+  "toastArmorSet": "Wytrzymałość kamizelki: {n}",
+  "mercWarnTitle": "Nie używaj zmienionych wyników online.",
+  "mercWarn": "Edytor zmienia tylko twój własny plik, ale nie sprawdziliśmy, czy gra wysyła te wyniki do rankingów online. Fałszywe wyniki są tam nieuczciwe wobec innych graczy i mogą narazić twoje konto."
 }

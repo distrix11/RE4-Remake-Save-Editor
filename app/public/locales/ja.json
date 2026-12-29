@@ -396,7 +396,7 @@
   "mercRankLabel": "ランク",
   "mercScoreLabel": "ハイスコア",
   "mercComboLabel": "最大コンボ (0–150)",
-  "mercNote": "一括ボタンが既存のより高い記録を下げることはありません。編集した記録はオンラインランキングに送信されません。",
+  "mercNote": "一括ボタンが既存のより高い記録を下げることはありません。",
   "mercStage_village": "村",
   "mercStage_castle": "古城",
   "mercStage_island": "孤島",
@@ -880,5 +880,7 @@
   "armorBroken": "破損",
   "armorAddBtn": "ボディアーマーを追加",
   "toastArmorAdded": "ボディアーマーを追加しました（1000）",
-  "toastArmorSet": "ボディアーマーの耐久値: {n}"
+  "toastArmorSet": "ボディアーマーの耐久値: {n}",
+  "mercWarnTitle": "編集した記録をオンラインで使わないでください。",
+  "mercWarn": "エディターが変更するのは自分のファイルだけですが、ゲームがこの記録をオンラインランキングに送信するかどうかは確認していません。偽の記録は他のプレイヤーに不公平で、アカウントに影響が出るおそれもあります。"
 }

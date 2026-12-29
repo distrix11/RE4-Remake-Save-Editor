@@ -1457,7 +1457,7 @@ function setMercenaries(S, opts) {
     if (setF(o, 'Rank', rank)) ch = true;
     if (setF(o, 'Score', targetScore)) ch = true;
     if (setF(o, 'MaxCombo', targetCombo)) ch = true;
-    // Never mark editor-written rows as uploaded to Capcom's online leaderboard
+    // Scores the game wrote itself carry SendRanking 1. What 0 does is not checked in the game ("do not send" or "not sent yet"), so the window warns about the online leaderboards.
     if (ch) setF(o, 'SendRanking', 0);
     return ch;
   };

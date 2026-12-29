@@ -396,7 +396,7 @@
   "mercRankLabel": "Rank",
   "mercScoreLabel": "High Score",
   "mercComboLabel": "Max Combo (0–150)",
-  "mercNote": "The bulk buttons never lower a better score you already have. Edited scores are not uploaded to the online leaderboards.",
+  "mercNote": "The bulk buttons never lower a better score you already have.",
   "mercStage_village": "Village",
   "mercStage_castle": "Castle",
   "mercStage_island": "Island",
@@ -880,5 +880,7 @@
   "armorBroken": "Broken",
   "armorAddBtn": "Add body armor",
   "toastArmorAdded": "Body armor added (1000)",
-  "toastArmorSet": "Body armor durability: {n}"
+  "toastArmorSet": "Body armor durability: {n}",
+  "mercWarnTitle": "Do not take edited scores online.",
+  "mercWarn": "The editor changes only your own file, but we have not checked whether the game sends these scores to the online leaderboards. Fake results there are unfair to other players and could put your account at risk."
 }

@@ -396,7 +396,7 @@
   "mercRankLabel": "랭크",
   "mercScoreLabel": "최고 점수",
   "mercComboLabel": "최대 콤보 (0–150)",
-  "mercNote": "일괄 버튼은 이미 있는 더 높은 기록을 낮추지 않습니다. 수정한 기록은 온라인 순위표에 올라가지 않습니다.",
+  "mercNote": "일괄 버튼은 이미 있는 더 높은 기록을 낮추지 않습니다.",
   "mercStage_village": "마을",
   "mercStage_castle": "고성",
   "mercStage_island": "섬",
@@ -880,5 +880,7 @@
   "armorBroken": "파손됨",
   "armorAddBtn": "방탄복 추가",
   "toastArmorAdded": "방탄복을 추가했습니다(1000)",
-  "toastArmorSet": "방탄복 내구도: {n}"
+  "toastArmorSet": "방탄복 내구도: {n}",
+  "mercWarnTitle": "수정한 기록을 온라인에서 사용하지 마세요.",
+  "mercWarn": "편집기는 내 파일만 변경하지만, 게임이 이 기록을 온라인 순위표로 보내는지는 확인하지 않았습니다. 가짜 기록은 다른 플레이어에게 불공평하며 계정이 위험해질 수 있습니다."
 }

@@ -396,7 +396,7 @@
   "mercRankLabel": "Rang",
   "mercScoreLabel": "Highscore",
   "mercComboLabel": "Max. Kombo (0–150)",
-  "mercNote": "Die Sammelknöpfe senken nie einen besseren vorhandenen Rekord. Geänderte Rekorde werden nicht in die Online-Ranglisten hochgeladen.",
+  "mercNote": "Die Sammelknöpfe senken nie einen besseren vorhandenen Rekord.",
   "mercStage_village": "Dorf",
   "mercStage_castle": "Burg",
   "mercStage_island": "Insel",
@@ -880,5 +880,7 @@
   "armorBroken": "Zerstört",
   "armorAddBtn": "Schutzweste hinzufügen",
   "toastArmorAdded": "Schutzweste hinzugefügt (1000)",
-  "toastArmorSet": "Haltbarkeit der Schutzweste: {n}"
+  "toastArmorSet": "Haltbarkeit der Schutzweste: {n}",
+  "mercWarnTitle": "Geänderte Rekorde nicht online verwenden.",
+  "mercWarn": "Der Editor ändert nur deine eigene Datei, aber wir haben nicht geprüft, ob das Spiel diese Rekorde an die Online-Ranglisten sendet. Gefälschte Ergebnisse sind dort unfair gegenüber anderen und könnten dein Konto gefährden."
 }

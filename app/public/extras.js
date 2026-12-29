@@ -1062,7 +1062,7 @@ function renderMercenariesTab(root) {
 
   // Card 2: High Scores & Ranks (4 x 8 grid)
   const card = document.createElement('div'); card.className = 'card';
-  card.innerHTML = '<h3>' + ic('trophy') + esc(t('mercTitle')) + '</h3>';
+  card.innerHTML = '<h3>' + ic('trophy') + esc(t('mercTitle')) + '</h3><p class="warnbox" role="note"><b>' + ic('warn') + esc(t('mercWarnTitle')) + '</b> ' + esc(t('mercWarn')) + '</p>';
   if (!mc.hasHighScores) {
     card.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:0">' + esc(t('mercNoHighScoresYet')) + '</p>');
     root.append(card);

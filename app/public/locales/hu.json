@@ -396,7 +396,7 @@
   "mercRankLabel": "Rang",
   "mercScoreLabel": "Rekord pontszám",
   "mercComboLabel": "Max. kombó (0–150)",
-  "mercNote": "A csoportos gombok sosem rontják a már meglévő jobb eredményt. A módosított eredmények nem kerülnek fel az online ranglistákra.",
+  "mercNote": "A csoportos gombok sosem rontják a már meglévő jobb eredményt.",
   "mercStage_village": "Falu",
   "mercStage_castle": "Kastély",
   "mercStage_island": "Sziget",
@@ -880,5 +880,7 @@
   "armorBroken": "Tönkrement",
   "armorAddBtn": "Golyóálló mellény hozzáadása",
   "toastArmorAdded": "Golyóálló mellény hozzáadva (1000)",
-  "toastArmorSet": "A mellény tartóssága: {n}"
+  "toastArmorSet": "A mellény tartóssága: {n}",
+  "mercWarnTitle": "Ne használd a módosított eredményeket online.",
+  "mercWarn": "A szerkesztő csak a saját fájlodat módosítja, de nem ellenőriztük, hogy a játék elküldi-e ezeket az eredményeket az online ranglistákra. A hamis eredmények ott igazságtalanok másokkal szemben, és veszélyeztethetik a fiókodat."
 }

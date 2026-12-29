@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Mercenaries**: a clear warning about edited scores and the online leaderboards. The old note said that edited scores are not uploaded; this was never checked in the game, so it is gone.
+
 ## 1.7.0
 - **Charms on the attaché case**: choose the three charms that hang on the case right in the editor (**Charms & Gallery** tab). A charm you do not own yet is added to the inventory, and the bonus of every charm is written next to it.
 - **Body armor**: its own bar next to the health on the **Overview** tab, with repair, an exact value and **Add body armor** when a slot has none.

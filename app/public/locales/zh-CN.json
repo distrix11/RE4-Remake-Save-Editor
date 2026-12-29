@@ -396,7 +396,7 @@
   "mercRankLabel": "评价",
   "mercScoreLabel": "最高分",
   "mercComboLabel": "最高连击 (0–150)",
-  "mercNote": "批量按钮不会降低已有的更高成绩。修改过的成绩不会上传到在线排行榜。",
+  "mercNote": "批量按钮不会降低已有的更高成绩。",
   "mercStage_village": "村庄",
   "mercStage_castle": "城堡",
   "mercStage_island": "孤岛",
@@ -880,5 +880,7 @@
   "armorBroken": "已损坏",
   "armorAddBtn": "添加防弹衣",
   "toastArmorAdded": "已添加防弹衣（1000）",
-  "toastArmorSet": "防弹衣耐久度：{n}"
+  "toastArmorSet": "防弹衣耐久度：{n}",
+  "mercWarnTitle": "请勿将修改过的成绩用于在线排行榜。",
+  "mercWarn": "编辑器只会更改你自己的文件，但我们尚未确认游戏是否会把这些成绩发送到在线排行榜。虚假成绩对其他玩家不公平，也可能给你的账号带来风险。"
 }

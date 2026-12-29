@@ -396,7 +396,7 @@
   "mercRankLabel": "Rang",
   "mercScoreLabel": "Meilleur score",
   "mercComboLabel": "Combo max (0–150)",
-  "mercNote": "Les boutons groupés ne baissent jamais un meilleur score existant. Les scores modifiés ne sont pas envoyés aux classements en ligne.",
+  "mercNote": "Les boutons groupés ne baissent jamais un meilleur score existant.",
   "mercStage_village": "Village",
   "mercStage_castle": "Château",
   "mercStage_island": "Île",
@@ -880,5 +880,7 @@
   "armorBroken": "Détruit",
   "armorAddBtn": "Ajouter un gilet pare-balles",
   "toastArmorAdded": "Gilet pare-balles ajouté (1000)",
-  "toastArmorSet": "Durabilité du gilet : {n}"
+  "toastArmorSet": "Durabilité du gilet : {n}",
+  "mercWarnTitle": "N'utilisez pas de scores modifiés en ligne.",
+  "mercWarn": "L'éditeur ne modifie que votre propre fichier, mais nous n'avons pas vérifié si le jeu envoie ces scores aux classements en ligne. De faux résultats y sont injustes pour les autres joueurs et pourraient mettre votre compte en danger."
 }

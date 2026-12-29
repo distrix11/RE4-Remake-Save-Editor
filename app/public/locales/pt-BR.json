@@ -396,7 +396,7 @@
   "mercRankLabel": "Rank",
   "mercScoreLabel": "Recorde",
   "mercComboLabel": "Combo Máx. (0–150)",
-  "mercNote": "Os botões em massa nunca baixam uma pontuação melhor que você já tem. Pontuações editadas não são enviadas aos placares online.",
+  "mercNote": "Os botões em massa nunca baixam uma pontuação melhor que você já tem.",
   "mercStage_village": "Vila",
   "mercStage_castle": "Castelo",
   "mercStage_island": "Ilha",
@@ -880,5 +880,7 @@
   "armorBroken": "Quebrado",
   "armorAddBtn": "Adicionar colete",
   "toastArmorAdded": "Colete adicionado (1000)",
-  "toastArmorSet": "Durabilidade do colete: {n}"
+  "toastArmorSet": "Durabilidade do colete: {n}",
+  "mercWarnTitle": "Não use pontuações editadas online.",
+  "mercWarn": "O editor altera apenas o seu próprio arquivo, mas não verificamos se o jogo envia essas pontuações aos placares online. Resultados falsos são injustos com os outros jogadores e podem colocar sua conta em risco."
 }

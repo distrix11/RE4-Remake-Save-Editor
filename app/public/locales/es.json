@@ -396,7 +396,7 @@
   "mercRankLabel": "Rango",
   "mercScoreLabel": "Puntuación máx.",
   "mercComboLabel": "Combo máx. (0–150)",
-  "mercNote": "Los botones generales nunca bajan una puntuación mejor que ya tengas. Las puntuaciones editadas no se suben a las clasificaciones en línea.",
+  "mercNote": "Los botones generales nunca bajan una puntuación mejor que ya tengas.",
   "mercStage_village": "Pueblo",
   "mercStage_castle": "Castillo",
   "mercStage_island": "Isla",
@@ -880,5 +880,7 @@
   "armorBroken": "Roto",
   "armorAddBtn": "Añadir chaleco antibalas",
   "toastArmorAdded": "Chaleco antibalas añadido (1000)",
-  "toastArmorSet": "Durabilidad del chaleco: {n}"
+  "toastArmorSet": "Durabilidad del chaleco: {n}",
+  "mercWarnTitle": "No uses puntuaciones editadas en línea.",
+  "mercWarn": "El editor solo cambia tu propio archivo, pero no hemos comprobado si el juego envía estas puntuaciones a las clasificaciones en línea. Los resultados falsos son injustos para los demás y podrían poner en riesgo tu cuenta."
 }
