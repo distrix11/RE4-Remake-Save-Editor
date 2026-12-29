@@ -881,6 +881,9 @@
   "armorAddBtn": "Golyóálló mellény hozzáadása",
   "toastArmorAdded": "Golyóálló mellény hozzáadva (1000)",
   "toastArmorSet": "A mellény tartóssága: {n}",
-  "mercWarnTitle": "Ne használd a módosított eredményeket online.",
-  "mercWarn": "A szerkesztő csak a saját fájlodat módosítja, de nem ellenőriztük, hogy a játék elküldi-e ezeket az eredményeket az online ranglistákra. A hamis eredmények ott igazságtalanok másokkal szemben, és veszélyeztethetik a fiókodat."
+  "mercWarnTitle": "Ne küldd el a módosított eredményeket.",
+  "mercWarn": "Maga a szerkesztő semmit sem küld el. Amikor megnyitod az online ranglistákat, a játék megkérdezi, hogy elküldje-e az eredményeidet: válaszd a Nem lehetőséget. A hamis eredmények ott igazságtalanok másokkal szemben, és veszélyeztethetik a fiókodat.",
+  "mercWarnAlt": "A karakterek, pályák és jutalmak feloldásához nem kell eredményt módosítani: használd a lap tetején lévő gombokat.",
+  "mercWarnOk": "Eredmények módosítása",
+  "mercScoreCap": "Ez a határ minden ranghoz elég, és távol tartja a módosított eredményeket az online ranglisták élétől."
 }

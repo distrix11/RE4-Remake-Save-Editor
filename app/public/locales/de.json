@@ -881,6 +881,9 @@
   "armorAddBtn": "Schutzweste hinzufügen",
   "toastArmorAdded": "Schutzweste hinzugefügt (1000)",
   "toastArmorSet": "Haltbarkeit der Schutzweste: {n}",
-  "mercWarnTitle": "Geänderte Rekorde nicht online verwenden.",
-  "mercWarn": "Der Editor ändert nur deine eigene Datei, aber wir haben nicht geprüft, ob das Spiel diese Rekorde an die Online-Ranglisten sendet. Gefälschte Ergebnisse sind dort unfair gegenüber anderen und könnten dein Konto gefährden."
+  "mercWarnTitle": "Geänderte Rekorde offline lassen.",
+  "mercWarn": "Der Editor selbst sendet nichts. Wenn du die Online-Ranglisten öffnest, fragt das Spiel, ob deine Ergebnisse gesendet werden sollen: Lehne ab. Gefälschte Ergebnisse sind dort unfair gegenüber anderen und könnten dein Konto gefährden.",
+  "mercWarnAlt": "Um Charaktere, Stages und Belohnungen freizuschalten, musst du keine Rekorde ändern: Nutze die Knöpfe oben auf dieser Seite.",
+  "mercWarnOk": "Rekorde ändern",
+  "mercScoreCap": "Diese Grenze reicht für jeden Rang und hält geänderte Rekorde von der Spitze der Online-Ranglisten fern."
 }

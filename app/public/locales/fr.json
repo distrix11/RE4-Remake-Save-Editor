@@ -881,6 +881,9 @@
   "armorAddBtn": "Ajouter un gilet pare-balles",
   "toastArmorAdded": "Gilet pare-balles ajouté (1000)",
   "toastArmorSet": "Durabilité du gilet : {n}",
-  "mercWarnTitle": "N'utilisez pas de scores modifiés en ligne.",
-  "mercWarn": "L'éditeur ne modifie que votre propre fichier, mais nous n'avons pas vérifié si le jeu envoie ces scores aux classements en ligne. De faux résultats y sont injustes pour les autres joueurs et pourraient mettre votre compte en danger."
+  "mercWarnTitle": "Gardez les scores modifiés hors ligne.",
+  "mercWarn": "L'éditeur lui-même n'envoie rien. Quand vous ouvrez les classements en ligne, le jeu demande s'il faut envoyer vos résultats : refusez. De faux résultats y sont injustes pour les autres joueurs et pourraient mettre votre compte en danger.",
+  "mercWarnAlt": "Pour débloquer les personnages, les niveaux et les récompenses, inutile de modifier les scores : utilisez les boutons en haut de cet onglet.",
+  "mercWarnOk": "Modifier les scores",
+  "mercScoreCap": "Cette limite suffit pour tous les rangs et garde les scores modifiés loin du sommet des classements en ligne."
 }

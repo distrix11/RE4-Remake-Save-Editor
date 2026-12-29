@@ -1182,6 +1182,9 @@ const MERC_CHARAS = [
   { id: 7, key: 'wesker', name: 'Wesker' },
 ];
 const MERC_RANK_LABELS = { '-1': '—', 0: 'C', 1: 'B', 2: 'A', 3: 'S', 4: 'S+', 5: 'S++' };
+// Scores typed by hand stop here: enough for S++ (1,000,000), but well below the best real runs (about 2,200,000), so an edited score cannot top the online leaderboards.
+// A higher score the player already has is kept.
+const MERC_SCORE_MAX = 1500000;
 const MERC_RANK_PRESETS = {
   0: { score: 25000, combo: 15 },
   1: { score: 60000, combo: 25 },
@@ -1385,6 +1388,7 @@ function mercenaries(S) {
     handcannonReady: stagesWithS.size >= 3 || rewards.handcannon,
     rpdReady: sPlusCount === cells.length || rewards.rpd,
     cells,
+    scoreMax: MERC_SCORE_MAX,
   };
 }
 
@@ -1445,8 +1449,11 @@ function setMercenaries(S, opts) {
     }
     if (upgradeOnly && curRank >= rank) return false;
     const preset = MERC_RANK_PRESETS[rank] || MERC_RANK_PRESETS[3];
+    if (scoreOverride !== undefined && scoreOverride !== null && scoreOverride !== '' && Number(scoreOverride) > Math.max(MERC_SCORE_MAX, curScore)) {
+      throw new Error('The score can be at most ' + Math.max(MERC_SCORE_MAX, curScore).toLocaleString('en-US'));
+    }
     const targetScore = scoreOverride !== undefined && scoreOverride !== null && scoreOverride !== ''
-      ? Math.max(0, Math.min(9999999, Math.trunc(Number(scoreOverride))))
+      ? Math.max(0, Math.trunc(Number(scoreOverride)))
       : (upgradeOnly ? Math.max(curScore, preset.score) : preset.score);
     const targetCombo = comboOverride !== undefined && comboOverride !== null && comboOverride !== ''
       ? Math.max(0, Math.min(150, Math.trunc(Number(comboOverride))))
@@ -1457,7 +1464,7 @@ function setMercenaries(S, opts) {
     if (setF(o, 'Rank', rank)) ch = true;
     if (setF(o, 'Score', targetScore)) ch = true;
     if (setF(o, 'MaxCombo', targetCombo)) ch = true;
-    // Scores the game wrote itself carry SendRanking 1. What 0 does is not checked in the game ("do not send" or "not sent yet"), so the window warns about the online leaderboards.
+    // Scores the game wrote itself carry SendRanking 1. It is also 1 on scores the player refused to send, so 1 does not mean "sent". The game asks before it sends anything when the leaderboards are opened, with 0 and with 1 (checked), so the window asks to refuse there.
     if (ch) setF(o, 'SendRanking', 0);
     return ch;
   };

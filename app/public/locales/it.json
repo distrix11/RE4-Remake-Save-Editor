@@ -881,6 +881,9 @@
   "armorAddBtn": "Aggiungi giubbotto",
   "toastArmorAdded": "Giubbotto aggiunto (1000)",
   "toastArmorSet": "Resistenza del giubbotto: {n}",
-  "mercWarnTitle": "Non usare online i punteggi modificati.",
-  "mercWarn": "L'editor modifica solo il tuo file, ma non abbiamo verificato se il gioco invia questi punteggi alle classifiche online. I risultati falsi sono ingiusti verso gli altri giocatori e potrebbero mettere a rischio il tuo account."
+  "mercWarnTitle": "Tieni offline i punteggi modificati.",
+  "mercWarn": "L'editor non invia nulla. Quando apri le classifiche online, il gioco chiede se inviare i tuoi risultati: scegli No. I risultati falsi sono ingiusti verso gli altri giocatori e potrebbero mettere a rischio il tuo account.",
+  "mercWarnAlt": "Per sbloccare personaggi, livelli e ricompense non serve modificare i punteggi: usa i pulsanti in alto in questa scheda.",
+  "mercWarnOk": "Modifica punteggi",
+  "mercScoreCap": "Questo limite basta per ogni grado e tiene i punteggi modificati lontani dalla vetta delle classifiche online."
 }

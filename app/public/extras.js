@@ -1124,7 +1124,14 @@ function renderMercenariesTab(root) {
   root.append(card);
 }
 
+// Changing scores asks once per start of the editor: the game offers to send them to the online leaderboards.
+let mercWarned = false;
+const MERC_SCORE_ACTIONS = ['set-cell', 'all-s', 'all-s-plus', 'all-s-plus-plus', 'unlock-handcannon'];
 async function mercenariesDo(payload) {
+  if (!mercWarned && MERC_SCORE_ACTIONS.includes(payload.action) && !(payload.rank < 0)) {
+    if (!(await sure(t('mercWarnTitle'), t('mercWarn') + ' ' + t('mercWarnAlt'), t('mercWarnOk')))) return;
+    mercWarned = true;
+  }
   try {
     const r = await api('mercenaries', { name: cur, ...payload });
     applyFresh(r); setButtons(); render();
@@ -1138,14 +1145,16 @@ function openMercCellModal(st, ch, cell) {
   const d = document.createElement('div'); d.className = 'dlg'; d.style.width = 'min(440px,100%)';
   const ranks = [[-1, '—'], [0, 'C'], [1, 'B'], [2, 'A'], [3, 'S'], [4, 'S+'], [5, 'S++']];
   const presets = { 0: [25000, 15], 1: [60000, 25], 2: [120000, 40], 3: [250000, 60], 4: [550000, 110], 5: [1050000, 150] };
+  const top = Math.max(data.mercenaries.scoreMax, cell.cleared ? cell.score : 0);
   d.innerHTML =
     '<header><h3 style="margin:0">' + ic('trophy') + esc(t('mercCellEditTitle', { stage: t('mercStage_' + st.key), chara: t('mercChara_' + ch.key) })) + '</h3><span class="sp"></span><button class="sm ghost icon" id="mcClose">' + ic('close') + '</button></header>' +
     '<div class="body">' +
       '<label class="f"><span>' + esc(t('mercRankLabel')) + '</span><select id="mcRank">' + ranks.map(([v, l]) => '<option value="' + v + '"' + (cell.rank === v ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>' +
       '<div class="grid" style="margin-top:10px">' +
-        '<label class="f"><span>' + esc(t('mercScoreLabel')) + '</span><input class="mono" type="number" id="mcScore" min="0" max="9999999" value="' + (cell.cleared ? cell.score : 0) + '"></label>' +
+        '<label class="f"><span>' + esc(t('mercScoreLabel')) + ' (0–' + fmt(top) + ')</span><input class="mono" type="number" id="mcScore" min="0" max="' + top + '" value="' + (cell.cleared ? cell.score : 0) + '"></label>' +
         '<label class="f"><span>' + esc(t('mercComboLabel')) + '</span><input class="mono" type="number" id="mcCombo" min="0" max="150" value="' + (cell.cleared ? cell.maxCombo : 0) + '"></label>' +
       '</div>' +
+      '<p class="note">' + esc(t('mercScoreCap')) + '</p>' +
     '</div>' +
     '<footer><span class="sp"></span><button id="mcCancel">' + esc(t('cancel')) + '</button><button class="pri" id="mcSave">' + esc(t('applyBtn')) + '</button></footer>';
   m.append(d); document.body.append(m);
@@ -1163,6 +1172,7 @@ function openMercCellModal(st, ch, cell) {
   m.onclick = (e) => { if (e.target === m) close(); };
   d.querySelector('#mcSave').onclick = async () => {
     const rank = Number(rkSel.value);
+    if (Number(scIn.value) > top) { scIn.value = String(top); toast(t('mercScoreCap'), 'err'); scIn.focus(); return; }
     close();
     await mercenariesDo({ action: 'set-cell', stage: st.id, chara: ch.id, rank, score: rank < 0 ? 0 : scIn.value, maxCombo: rank < 0 ? 0 : cbIn.value });
   };

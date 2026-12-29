@@ -881,6 +881,9 @@
   "armorAddBtn": "Add body armor",
   "toastArmorAdded": "Body armor added (1000)",
   "toastArmorSet": "Body armor durability: {n}",
-  "mercWarnTitle": "Do not take edited scores online.",
-  "mercWarn": "The editor changes only your own file, but we have not checked whether the game sends these scores to the online leaderboards. Fake results there are unfair to other players and could put your account at risk."
+  "mercWarnTitle": "Keep edited scores offline.",
+  "mercWarn": "The editor itself sends nothing. When you open the online leaderboards, the game asks whether to send your results: choose No. Fake results there are unfair to other players and could put your account at risk.",
+  "mercWarnAlt": "To open characters, stages and rewards you do not need to change scores: use the buttons at the top of this tab.",
+  "mercWarnOk": "Change scores",
+  "mercScoreCap": "The limit is enough for any rank and keeps edited scores away from the top of the online leaderboards."
 }

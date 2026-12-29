@@ -881,6 +881,9 @@
   "armorAddBtn": "Dodaj kamizelkę",
   "toastArmorAdded": "Dodano kamizelkę (1000)",
   "toastArmorSet": "Wytrzymałość kamizelki: {n}",
-  "mercWarnTitle": "Nie używaj zmienionych wyników online.",
-  "mercWarn": "Edytor zmienia tylko twój własny plik, ale nie sprawdziliśmy, czy gra wysyła te wyniki do rankingów online. Fałszywe wyniki są tam nieuczciwe wobec innych graczy i mogą narazić twoje konto."
+  "mercWarnTitle": "Nie wysyłaj zmienionych wyników.",
+  "mercWarn": "Sam edytor niczego nie wysyła. Gdy otwierasz rankingi online, gra pyta, czy wysłać wyniki: wybierz Nie. Fałszywe wyniki są tam nieuczciwe wobec innych graczy i mogą narazić twoje konto.",
+  "mercWarnAlt": "Aby odblokować postacie, etapy i nagrody, nie trzeba zmieniać wyników: użyj przycisków u góry tej karty.",
+  "mercWarnOk": "Zmień wyniki",
+  "mercScoreCap": "Ten limit wystarcza na każdą rangę i trzyma zmienione wyniki z dala od szczytu rankingów online."
 }

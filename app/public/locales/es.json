@@ -881,6 +881,9 @@
   "armorAddBtn": "Añadir chaleco antibalas",
   "toastArmorAdded": "Chaleco antibalas añadido (1000)",
   "toastArmorSet": "Durabilidad del chaleco: {n}",
-  "mercWarnTitle": "No uses puntuaciones editadas en línea.",
-  "mercWarn": "El editor solo cambia tu propio archivo, pero no hemos comprobado si el juego envía estas puntuaciones a las clasificaciones en línea. Los resultados falsos son injustos para los demás y podrían poner en riesgo tu cuenta."
+  "mercWarnTitle": "No envíes puntuaciones editadas.",
+  "mercWarn": "El editor no envía nada. Al abrir las clasificaciones en línea, el juego pregunta si quieres enviar tus resultados: elige No. Los resultados falsos son injustos para los demás y podrían poner en riesgo tu cuenta.",
+  "mercWarnAlt": "Para desbloquear personajes, escenarios y recompensas no hace falta cambiar puntuaciones: usa los botones de arriba en esta pestaña.",
+  "mercWarnOk": "Cambiar puntuaciones",
+  "mercScoreCap": "Este límite basta para cualquier rango y mantiene las puntuaciones editadas lejos de lo más alto de las clasificaciones."
 }

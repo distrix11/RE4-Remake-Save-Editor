@@ -881,6 +881,9 @@
   "armorAddBtn": "Adicionar colete",
   "toastArmorAdded": "Colete adicionado (1000)",
   "toastArmorSet": "Durabilidade do colete: {n}",
-  "mercWarnTitle": "Não use pontuações editadas online.",
-  "mercWarn": "O editor altera apenas o seu próprio arquivo, mas não verificamos se o jogo envia essas pontuações aos placares online. Resultados falsos são injustos com os outros jogadores e podem colocar sua conta em risco."
+  "mercWarnTitle": "Não envie pontuações editadas.",
+  "mercWarn": "O editor em si não envia nada. Quando você abre os placares online, o jogo pergunta se deve enviar seus resultados: escolha Não. Resultados falsos são injustos com os outros jogadores e podem colocar sua conta em risco.",
+  "mercWarnAlt": "Para desbloquear personagens, fases e recompensas não é preciso mudar pontuações: use os botões no topo desta aba.",
+  "mercWarnOk": "Alterar pontuações",
+  "mercScoreCap": "Este limite basta para qualquer rank e mantém as pontuações editadas longe do topo dos placares online."
 }

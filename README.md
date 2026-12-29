@@ -15,6 +15,8 @@ It runs on your own computer, opens in your browser or its own window and never 
 > [!NOTE]
 > Version 1.0: every feature was checked in the game (see `docs/TESTING.md`). Please report what you find.
 
+**New in 1.7.1:** protection for **The Mercenaries** scores: a score limit, a question before scores are changed and a clear advice for the online leaderboards. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.7.1)
+
 **New in 1.7.0:** choose the three **charms on the attaché case** and see what each one does; a **body armor** bar with repair and adding; a new **Playthrough** tab and a shorter Overview; the inventory opens with the **Case view**; story files by region; 33 new charm pictures. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.7.0)
 
 ## Features

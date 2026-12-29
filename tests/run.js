@@ -807,6 +807,8 @@ async function online() {
 
         const m1 = await api('mercenaries', { name: 'data00-1.bin', action: 'all-s-plus' });
         const m2 = await api('mercenaries', { name: 'data00-1.bin', action: 'set-cell', stage: 1, chara: 2, rank: 5, score: 1234567, maxCombo: 150 });
+        const mHuge = await api('mercenaries', { name: 'data00-1.bin', action: 'set-cell', stage: 1, chara: 2, rank: 5, score: 1500001, maxCombo: 150 }).catch((e) => ({ error: e.message }));
+        check('mercenaries: unreal scores are refused', /at most 1,500,000/.test(mHuge.error || ''), mHuge.error);
         const mDiff = await api('diff', { name: 'data00-1.bin' });
         const mUndo = await api('undo', { name: 'data00-1.bin' });
         await api('revert', { name: 'data00-1.bin' });

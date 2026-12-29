@@ -881,6 +881,9 @@
   "armorAddBtn": "Çelik yelek ekle",
   "toastArmorAdded": "Çelik yelek eklendi (1000)",
   "toastArmorSet": "Çelik yelek dayanıklılığı: {n}",
-  "mercWarnTitle": "Düzenlenen skorları çevrimiçi kullanmayın.",
-  "mercWarn": "Düzenleyici yalnızca kendi dosyanızı değiştirir, ancak oyunun bu skorları çevrimiçi sıralamalara gönderip göndermediğini kontrol etmedik. Sahte sonuçlar diğer oyunculara haksızlıktır ve hesabınızı riske atabilir."
+  "mercWarnTitle": "Düzenlenen skorları göndermeyin.",
+  "mercWarn": "Düzenleyicinin kendisi hiçbir şey göndermez. Çevrimiçi sıralamaları açtığınızda oyun sonuçlarınızı gönderip göndermeyeceğini sorar: Hayır'ı seçin. Sahte sonuçlar diğer oyunculara haksızlıktır ve hesabınızı riske atabilir.",
+  "mercWarnAlt": "Karakterleri, bölümleri ve ödülleri açmak için skorları değiştirmeniz gerekmez: bu sekmenin üstündeki düğmeleri kullanın.",
+  "mercWarnOk": "Skorları değiştir",
+  "mercScoreCap": "Bu sınır her rütbe için yeterlidir ve düzenlenen skorları çevrimiçi sıralamaların zirvesinden uzak tutar."
 }
