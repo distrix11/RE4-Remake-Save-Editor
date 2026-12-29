@@ -15,6 +15,8 @@ It runs on your own computer, opens in your browser or its own window and never 
 > [!NOTE]
 > Version 1.0: every feature was checked in the game (see `docs/TESTING.md`). Please report what you find.
 
+**New in 1.8.0:** choose the **outfits** of Leon, Ashley, Ada, Luis and Wesker, and the game no longer forgets them after a restart; bring back broken **Clockwork Castellans**; the Castellan marks now match the right chapters. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.8.0)
+
 **New in 1.7.1:** protection for **The Mercenaries** scores: a score limit, a question before scores are changed and a clear advice for the online leaderboards. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.7.1)
 
 **New in 1.7.0:** choose the three **charms on the attaché case** and see what each one does; a **body armor** bar with repair and adding; a new **Playthrough** tab and a shorter Overview; the inventory opens with the **Case view**; story files by region; 33 new charm pictures. [Release notes](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.7.0)
@@ -22,7 +24,7 @@ It runs on your own computer, opens in your browser or its own window and never 
 ## Features
 
 - <img src="icons/items/gold_bar.png" height="26" align="top"> **Overview & Playthrough**: Pesetas and Spinel, **Player Health (HP / Max HP)** and **Body armor** (repair, exact value, add), **Difficulty switcher**; on the **Playthrough** tab the **Challenge Run Tracker & Fixer** (Frugalist / Minimalist / Silent Stranger / Professional Agent + Separate Ways), **Run Stats Editor** (Deaths, Damage, Kills, Accuracy %), **Dynamic Difficulty (DA)**, **Clockwork Castellans (16/16)**, **Merchant Lv. 5 upgrade caps**, and an **S+ Rank Tracker** with inline **Play time**, **Save count**, and **New Game ↔ New Game+** conversion.
-- <img src="icons/items/token_gold.png" height="26" align="top"> **Profile, Mercenaries & Extra Content (`data00-1.bin`)**: dedicated start-screen Profile card, **CP** editor, **Selective Rewards Unlocker** (individually unlock Cat Ears, Ashley Armor, Chicken Hat, Gas Mask, bonus weapons, etc.) + bulk **Profile Unlocker**, **The Mercenaries Editor** (4 stages × 8 characters ranks/scores/combos for Handcannon & R.P.D. Leon), and **Unlock all tutorial lessons**.
+- <img src="icons/items/token_gold.png" height="26" align="top"> **Profile, Mercenaries & Extra Content (`data00-1.bin`)**: dedicated start-screen Profile card, **CP** editor, **Selective Rewards Unlocker** (individually unlock Cat Ears, Ashley Armor, Chicken Hat, Gas Mask, bonus weapons, etc.) + bulk **Profile Unlocker**, **The Mercenaries Editor** (4 stages × 8 characters ranks/scores/combos for Handcannon & R.P.D. Leon), **Outfits** of Leon, Ashley, Ada, Luis and Wesker that stay after a restart of the game, broken **Clockwork Castellans** brought back, and **Unlock all tutorial lessons**.
 - <img src="icons/items/case_gold.png" height="26" align="top"> **Inventory** (attaché case, key items, treasures, recipes/charms, storage):
   search, category filter, sorting; edit counts, ammo, durability and item IDs;
   **add** items from a catalog of ~220 items (grenades and eggs included, gems in the sockets of treasures), **duplicate**, **delete** (equipped weapons too);

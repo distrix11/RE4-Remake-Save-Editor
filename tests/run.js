@@ -856,6 +856,24 @@ async function online() {
         const f2 = await api('world-figures', { name: n0, action: 'break-all' });
         const fd = await api('world-figures', { name: n0, action: 'break-all' });
         await api('revert', { name: n0 });
+        // a chosen outfit that is not unlocked must not be handed to the game
+        {
+          const EX = require('../app/extras'), LM = require('../app/lime'), { parse: pp, readValue: rr, writeValue: ww } = require('../app/parser');
+          const bb = Buffer.from(LM.unpack(fs.readFileSync(path.join(dir, n0)), Number(path.basename(path.resolve(dir, '..', '..', '..')))));
+          const S0 = { buf: bb, parsed: pp(bb) }, nd = S0.parsed.nodes;
+          const fld = (x, k) => nd[x.f.find((e) => e[0] === k)[1]];
+          const recs = nd.filter((x) => x.c === 'chainsaw.GuiCostumeManager.SystemSaveData.Record');
+          const music = recs.length === 12 ? rr(bb, fld(recs[5], 'SelectNo')) : 0;
+          if (recs.length === 12) { ww(bb, fld(recs[0], 'SelectNo'), 101); EX.setOutfit(S0, null); }
+          if (recs.length === 12) {
+            EX.setProfileReward(S0, 57, 'buy'); // Cat Ears
+            const worn = EX.setOutfit(S0, 1, 1020).outfits.cells[1].id;
+            EX.setProfileReward(S0, 57, 'lock');
+            check('Outfits: a reward locked again is taken off', worn === 1020 && EX.outfits(S0).cells[1].id === 0);
+          }
+          check('Outfits: a choice that is not unlocked goes back to the default', recs.length !== 12 ||
+            (rr(bb, fld(recs[0], 'SelectNo')) === 0 && rr(bb, fld(recs[5], 'SelectNo')) === music && EX.outfits(S0).kept));
+        }
         // an entry the editor inserts must be the same as the one the game wrote
         const EXT = require('../app/extras'), LIME = require('../app/lime');
         const { parse: prs } = require('../app/parser'), { serialize: ser } = require('../app/serializer');

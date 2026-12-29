@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0
+- **Outfits that stay**: a new block on the profile page (`data00-1.bin`) to choose the costumes and accessories of Leon, Ashley, Ada, Luis and Wesker. The game itself forgets this choice after every restart; once it is saved from the editor, the game keeps it, and later changes in its own menu too. Only items unlocked in your profile are offered.
+- **Clockwork Castellans in the levels**: the figures themselves can now be brought back after you broke them, for all slots at once, and 13 of the 16 can be broken from the editor. The figures of Chapters 5, 6 and 8 are not known to the editor yet.
+- **Fixed: Castellan progress marks** were shifted by one chapter, so **Mark all 16** missed Chapter 16. The note next to them now says clearly what the marks do and what they do not.
+
 ## 1.7.1
 - **Mercenaries, online leaderboards**: when you open the leaderboards, the game asks whether to send your results. The tab now says so and asks you to refuse with edited scores, and the editor asks once before it changes scores. The old note that edited scores are never uploaded is gone.
 - **Mercenaries, score limit**: a score can be set up to 1,500,000 (enough for S++; it was 9,999,999), so edited scores stay away from the top of the leaderboards. Higher scores you already have are kept.

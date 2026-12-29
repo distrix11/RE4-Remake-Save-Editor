@@ -745,6 +745,12 @@ function outfits(S) {
   };
 }
 
+// After something was locked again: the game must not keep wearing it
+function dropLockedOutfits(S) {
+  const o = outfits(S);
+  if (o && o.kept) setOutfit(S, null);
+}
+
 // cell = null only makes the game keep the outfits that are chosen already
 function setOutfit(S, cell, id) {
   const r = outfitRecords(S);
@@ -759,7 +765,13 @@ function setOutfit(S, cell, id) {
     if (v !== 0 && !r.open.has(v)) throw new Error('This item is not unlocked in the profile');
     set(r.recs[c.cell].no, v);
   }
-  r.recs.forEach((x, i) => set(x.kind, i));
+  // From now on the game reads every cell. A choice that is not unlocked here (a profile from another
+  // account, for example) was ignored before, so it goes back to the default. 4 and 5 are not outfits.
+  r.recs.forEach((x, i) => {
+    const no = Number(readValue(S.buf, x.no));
+    if (i !== 4 && i !== 5 && no !== 0 && !r.open.has(no)) set(x.no, 0);
+    set(x.kind, i);
+  });
   return { ok: true, changed, outfits: outfits(S) };
 }
 
@@ -1024,6 +1036,7 @@ function setProfileUnlocks(S, kind, action) {
   } else {
     throw new Error('Unknown profile unlock category');
   }
+  dropLockedOutfits(S);
   return { ok: true, changed, profileUnlocks: profileUnlocks(S), profileRewards: profileRewards(S) };
 }
 
@@ -1871,6 +1884,7 @@ function setProfileReward(S, bonusId, mode) {
     }
   }
   if (changed && mode === 'buy') changed += clearProfileNewMarks(S, false);
+  dropLockedOutfits(S);
   return { ok: true, changed, profileRewards: profileRewards(S), profileUnlocks: profileUnlocks(S) };
 }
 
