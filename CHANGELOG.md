@@ -1,7 +1,14 @@
 # Changelog
 
+## 1.8.1
+- **Fixed: names of outfits**. In 1.8.0 Leon's **Jacket**, **Shirt** and **Pinstripe** were mixed up, Ada's **blonde** and **green** hair were swapped, and Leon's Foam Mask was called Surgical Mask. Every name of Leon's and Ada's accessories is now matched with the menu of the game.
+- **All accessories of Leon and Ada** can be chosen: added Flight Helmet and Surgical Mask for Leon, and Countess Set, Wolf Set, Cat Set, Bear Hat, Chicken Hat and Cute Bear Earring for Ada.
+- **Fixed: "Unlock all" for accessories and costumes**. The game locked them again at the next start, because they were not marked as bought in the Extra Content Shop. Now they are, without spending CP. If you used these buttons before, press them once more.
+- **Fixed: the "Leon (Pinstripe)" reward** unlocked the wrong costume.
+- **Correction**: we wrote that the game forgets your outfits after a restart. That was our mistake: the game keeps them by itself. The note and the button about it are gone.
+
 ## 1.8.0
-- **Outfits that stay**: a new block on the profile page (`data00-1.bin`) to choose the costumes and accessories of Leon, Ashley, Ada, Luis and Wesker. The game itself forgets this choice after every restart; once it is saved from the editor, the game keeps it, and later changes in its own menu too. Only items unlocked in your profile are offered.
+- **Outfits**: a new block on the profile page (`data00-1.bin`) to choose the costumes and accessories of Leon, Ashley, Ada, Luis and Wesker. Only items unlocked in your profile are offered.
 - **Clockwork Castellans in the levels**: the figures themselves can now be brought back after you broke them, for all slots at once, and 13 of the 16 can be broken from the editor. The figures of Chapters 5, 6 and 8 are not known to the editor yet.
 - **Fixed: Castellan progress marks** were shifted by one chapter, so **Mark all 16** missed Chapter 16. The note next to them now says clearly what the marks do and what they do not.
 

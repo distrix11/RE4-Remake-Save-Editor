@@ -579,12 +579,7 @@ function renderOutfits(root) {
   const of = data.outfits;
   if (!of) return;
   const card = document.createElement('div'); card.className = 'card';
-  card.innerHTML = '<h3>' + ic('shield') + esc(t('outfitsTitle')) + '</h3><div class="toolbar" style="margin-bottom:8px"><span class="tag ' + (of.kept ? 'st-done' : '') + '">' + ic(of.kept ? 'check' : 'circle') + esc(t(of.kept ? 'outfitsKept' : 'outfitsNotKept')) + '</span></div>';
-  if (!of.kept) {
-    const b = document.createElement('button'); b.className = 'sm pri'; b.innerHTML = ic('check') + esc(t('outfitsKeep'));
-    b.onclick = () => outfitDo(null, null);
-    card.querySelector('.toolbar').append(b);
-  }
+  card.innerHTML = '<h3>' + ic('shield') + esc(t('outfitsTitle')) + '</h3>';
   const who = [...new Set(of.cells.map((c) => c.who))];
   const sel = (w, type) => {
     const c = of.cells.find((x) => x.who === w && x.type === type);
@@ -606,7 +601,8 @@ async function outfitDo(cell, id) {
   try {
     const r = await api('outfit', { name: cur, cell, id });
     applyFresh(r); setButtons(); render();
-    toast(t('outfitsKept'), r.changed ? 'ok' : '');
+    const c = r.outfits.cells.find((y) => y.cell === cell);
+    toast(t('outfitsTitle') + ': ' + (c.id ? c.name : t(c.type === 'costume' ? 'outfitsDefault' : 'outfitsNone')), r.changed ? 'ok' : '');
   } catch (e) { toast(e.message, 'err'); render(); }
 }
 

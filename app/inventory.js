@@ -408,7 +408,7 @@ function referredTo(S, inv, entry, guid) {
   return refs;
 }
 function duplicateItem(S, invIdx, idx) {
-  const m = model(S)[invIdx]; const it = m.items[idx]; if (!it) throw new Error('No such item');
+  const m = model(S)[invIdx]; const it = m && m.items[idx]; if (!it) throw new Error('No such item');
   if (STORAGE_ONLY.has(String(it.itemId.value))) throw new Error(STORAGE_ONLY_MSG);
   const spot = findSpot(m, it.fp);
   const arr = itemList(S, inventories(S)[invIdx]);

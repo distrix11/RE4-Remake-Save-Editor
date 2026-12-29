@@ -463,6 +463,13 @@ const VALID_ACCESSORY_IDS = new Set([
   1001, 1002, 1003, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1024,
   2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017,
 ]);
+// Extra Content Shop entries of these costumes and accessories. At every start the game locks what is
+// not bought there (checked in the game), so opening an item means marking its purchase as well.
+const SHOP_COSTUMES = new Set([17, 18, 19, 27, 28, 29, 363, 364, 365, 366, 424]);
+const SHOP_ACCESSORIES = new Set([
+  38, 39, 40, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 62,
+  370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383,
+]);
 // Exact RSZ class/field hashes for NewMarkGuiManagerSystemSaveData.Requests entries
 const NM_ACC_SPEC = { ch: 1055804745, c: 'chainsaw.NewMarkRequest_ExShopAccessoryCommon', idName: 'AccessoryId', idFh: 1514826601, cat: 20 };
 const NM_COS_SPEC = { ch: 3613796620, c: 'chainsaw.NewMarkRequest_ExShopCostumeCommon', idName: 'CostumeId', idFh: 3261686881, cat: 30 };
@@ -698,18 +705,18 @@ function ensureCheckedNewMarks(S) {
 }
 
 // ---- Chosen outfits (data00-1.bin) -----------------------------------------
-// GuiCostumeManager.SystemSaveData.CostumeSettingList: 12 cells in the order of the menu "Extra".
-// The game writes Kind = -1 into every cell and then does not find them at the next start, so the
-// outfits fall back to the default. With Kind = number of the cell the game reads them and keeps
-// the field when it saves (checked in the game). Cells 4 and 5 (filter, original sounds) and 9 and
-// 11 (accessories of Luis and Wesker, never used) are not offered, only their Kind is set.
+// GuiCostumeManager.SystemSaveData.CostumeSettingList: 12 cells in the order of the menu "Extra";
+// the game reads and writes them itself, only SelectNo matters. Cells 4 and 5 (filter, original
+// sounds) and 9 and 11 (accessories of Luis and Wesker, never used) are not offered. The names were
+// matched with the menu of the game, whose order is not always the order of the numbers. 2010, 2012
+// and 2013 are parts of Ada's sets: the game shows them as None, a set is chosen by its own number.
 const OUTFIT_CELLS = [
-  { cell: 0, who: 'leon', type: 'costume', items: { 103: 'Jacket', 104: 'Shirt', 102: 'Pinstripe', 105: 'Hero', 106: 'Villain', 107: 'Casual', 108: 'Romantic', 300: 'R.P.D. Uniform' } },
-  { cell: 1, who: 'leon', type: 'accessory', items: { 1001: 'Glasses (Lexington)', 1002: 'Glasses (Square)', 1003: 'Glasses (Round)', 1004: 'Sunglasses (Sporty)', 1005: 'Sunglasses (Frameless)', 1006: 'Sunglasses (Round)', 1007: 'Gas Mask', 1008: 'Face Guard', 1010: 'Skull Mask', 1011: 'Iron Helmet', 1012: 'Surgical Mask', 1014: 'Eye Patch', 1015: 'Knitted Hat', 1016: 'Flight Cap', 1017: 'Chicken Hat', 1018: 'Wolf Tail', 1019: 'Deer Antlers', 1020: 'Cat Ears' } },
+  { cell: 0, who: 'leon', type: 'costume', items: { 102: 'Jacket', 103: 'Shirt', 104: 'Pinstripe', 105: 'Hero', 106: 'Villain', 107: 'Casual', 108: 'Romantic', 300: 'R.P.D. Uniform' } },
+  { cell: 1, who: 'leon', type: 'accessory', items: { 1001: 'Glasses (Lexington)', 1002: 'Glasses (Square)', 1003: 'Glasses (Round)', 1004: 'Sunglasses (Sporty)', 1005: 'Sunglasses (Frameless)', 1006: 'Sunglasses (Round)', 1007: 'Gas Mask', 1008: 'Face Guard', 1009: 'Flight Helmet', 1010: 'Skull Mask', 1011: 'Iron Helmet', 1012: 'Foam Mask', 1013: 'Surgical Mask', 1014: 'Eye Patch', 1015: 'Knitted Hat', 1016: 'Flight Cap', 1017: 'Chicken Hat', 1018: 'Wolf Tail', 1019: 'Deer Antlers', 1020: 'Cat Ears' } },
   { cell: 2, who: 'ashley', type: 'costume', items: { 110: 'Jacket', 111: 'No Jacket', 112: 'Armor', 113: 'Casual', 114: 'Romantic' } },
   { cell: 3, who: 'ashley', type: 'accessory', items: { 1021: 'Hair Color (Red)', 1022: 'Hair Color (Blue)', 1023: 'Glasses (Wellington)', 1024: 'Sunglasses (Cat Eye)', 1025: 'Stylish Mask' } },
   { cell: 6, who: 'ada', type: 'costume', items: { 201: 'Dress', 202: 'Undercover' } },
-  { cell: 7, who: 'ada', type: 'accessory', items: { 2001: 'Glasses (Rectangular)', 2002: 'Glasses (Windsor)', 2003: 'Glasses (Round)', 2004: 'Sunglasses (Windsor)', 2005: 'Sunglasses (Oversized)', 2006: 'Sunglasses (Browline)', 2007: 'Hair Color (Blonde)', 2011: 'Hair Color (Green)' } },
+  { cell: 7, who: 'ada', type: 'accessory', items: { 2001: 'Glasses (Rectangular)', 2002: 'Glasses (Windsor)', 2003: 'Glasses (Round)', 2004: 'Sunglasses (Windsor)', 2005: 'Sunglasses (Oversized)', 2006: 'Sunglasses (Browline)', 2007: 'Hair Color (Green)', 2008: 'Countess Set', 2009: 'Cute Bear Earring', 2011: 'Hair Color (Blonde)', 2014: 'Chicken Hat', 2015: 'Wolf Set', 2016: 'Cat Set', 2017: 'Bear Hat' } },
   { cell: 8, who: 'luis', type: 'costume', items: { 211: 'Vest' } },
   { cell: 10, who: 'wesker', type: 'costume', items: { 221: 'Suit' } },
 ];
@@ -718,8 +725,8 @@ function outfitRecords(S) {
   const gc = sec(S, 'GuiCostumeManager.SystemSaveData');
   const arr = gc && F(S, gc, 'CostumeSettingList');
   if (!arr || !arr.items || arr.items.length !== 12) return null;
-  const recs = arr.items.map((nid) => { const o = S.parsed.nodes[nid]; return { kind: F(S, o, 'Kind'), no: F(S, o, 'SelectNo') }; });
-  if (recs.some((r) => !r.kind || !r.no)) return null;
+  const recs = arr.items.map((nid) => { const o = S.parsed.nodes[nid]; return { no: F(S, o, 'SelectNo') }; });
+  if (recs.some((r) => !r.no)) return null;
   const open = new Set();
   for (const field of ['saveCostumeDatas', 'saveAccessoryDatas']) {
     const a = F(S, gc, field);
@@ -735,7 +742,6 @@ function outfits(S) {
   const r = outfitRecords(S);
   if (!r) return null;
   return {
-    kept: r.recs.every((x, i) => Number(readValue(S.buf, x.kind)) === i),
     cells: OUTFIT_CELLS.map((c) => {
       const id = Number(readValue(S.buf, r.recs[c.cell].no));
       const names = c.items;
@@ -748,10 +754,10 @@ function outfits(S) {
 // After something was locked again: the game must not keep wearing it
 function dropLockedOutfits(S) {
   const o = outfits(S);
-  if (o && o.kept) setOutfit(S, null);
+  if (o) setOutfit(S, null);
 }
 
-// cell = null only makes the game keep the outfits that are chosen already
+// cell = null only takes off what is not unlocked
 function setOutfit(S, cell, id) {
   const r = outfitRecords(S);
   if (!r) throw new Error('Outfit data not found in this profile');
@@ -765,12 +771,10 @@ function setOutfit(S, cell, id) {
     if (v !== 0 && !r.open.has(v)) throw new Error('This item is not unlocked in the profile');
     set(r.recs[c.cell].no, v);
   }
-  // From now on the game reads every cell. A choice that is not unlocked here (a profile from another
-  // account, for example) was ignored before, so it goes back to the default. 4 and 5 are not outfits.
+  // A choice that is not unlocked here goes back to the default. 4 and 5 are not outfits.
   r.recs.forEach((x, i) => {
     const no = Number(readValue(S.buf, x.no));
     if (i !== 4 && i !== 5 && no !== 0 && !r.open.has(no)) set(x.no, 0);
-    set(x.kind, i);
   });
   return { ok: true, changed, outfits: outfits(S) };
 }
@@ -1011,6 +1015,16 @@ function setProfileUnlocks(S, kind, action) {
       if (!validSet.has(id)) continue;
       if (setF(o, '_IsUnlock', on)) changed++;
       setF(o, '_IsNewMark', 0);
+    }
+    const shopIds = kind === 'costumes' ? SHOP_COSTUMES : SHOP_ACCESSORIES;
+    const shop = gr && F(S, gr, 'SaveRecordExShopList');
+    for (const nid of (shop && shop.items) || []) {
+      const el = F(S, S.parsed.nodes[nid], 'ElementData');
+      const bidN = el && F(S, el, '_BonusID');
+      if (!bidN || !shopIds.has(Number(readValue(S.buf, bidN)))) continue;
+      const u = setF(el, '_IsUnlock', on), bought = setF(el, '_IsBuy', on);
+      if (u || bought) changed++;
+      setF(el, '_IsNewMark', 0);
     }
     changed += clearProfileNewMarks(S, false);
   } else if (kind === 'gallery') {
@@ -1764,7 +1778,7 @@ const PROFILE_REWARDS = [
   { bonusId: 8, group: 'weapons', key: 'rw_primalKnife' },
   // Key costumes & modes (Main Story)
   { bonusId: 29, guiCostumeId: 112, group: 'costumes', key: 'rw_ashleyArmor' },
-  { bonusId: 19, guiCostumeId: 102, group: 'costumes', key: 'rw_leonPinstripe' },
+  { bonusId: 19, guiCostumeId: 104, group: 'costumes', key: 'rw_leonPinstripe' },
   { bonusId: 424, guiCostumeId: 300, group: 'costumes', key: 'rw_leonRpd' },
   { bonusId: 0, group: 'costumes', key: 'rw_proMain' },
   { bonusId: 1, group: 'costumes', key: 'rw_proSw' },
@@ -2072,7 +2086,6 @@ function describeExtraChanges(S, O) {
   if (oO && oN) {
     const parts = oN.cells.filter((c, i) => c.id !== oO.cells[i].id).map((c) => `${c.who} ${c.type === 'costume' ? 'costume' : 'accessory'}: ${c.name}`);
     if (parts.length) out.push({ icon: 'star', text: 'Outfits: ' + parts.join(', ') });
-    if (!oO.kept && oN.kept) out.push({ icon: 'star', text: 'Outfits are kept after a restart of the game' });
   }
   const wO = worldFigures(O), wN = worldFigures(S);
   if (wO && wN && wO.broken !== wN.broken) out.push({ icon: 'star', text: `Clockwork Castellans in the levels: ${wO.broken} → ${wN.broken} broken` });
@@ -2132,7 +2145,7 @@ module.exports = {
   gameRank, setGameRank,
   castellans, setCastellans,
   worldFigures, setWorldFigures,
-  outfits, setOutfit,
+  outfits, setOutfit, OUTFIT_CELLS,
   gallery, setGallery,
   charms, setCharm, addAllMissingCharms,
   merchantUpgrades, unlockMerchantUpgrades,

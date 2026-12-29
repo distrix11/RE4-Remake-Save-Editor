@@ -835,6 +835,10 @@ async function online() {
       if (o.outfits) {
         const n0 = 'data00-1.bin';
         const cells = o.outfits.cells, at = (r, c) => r.outfits.cells.find((x) => x.cell === c);
+        const leon = cells[0].options.filter((v) => v.id >= 102 && v.id <= 104).every((v) => v.name === ['Jacket', 'Shirt', 'Pinstripe'][v.id - 102]);
+        const ada = require('../app/extras').OUTFIT_CELLS.find((v) => v.cell === 7).items;
+        check('Outfits: numbers of Ada as the game writes them', ada[2007] === 'Hair Color (Green)' && ada[2011] === 'Hair Color (Blonde)' &&
+          ada[2008] === 'Countess Set' && ada[2014] === 'Chicken Hat' && ada[2015] === 'Wolf Set' && ada[2016] === 'Cat Set' && ada[2017] === 'Bear Hat' && !ada[2010] && !ada[2012] && !ada[2013]);
         const c0 = cells.find((c) => c.options.some((v) => v.id !== c.id));
         const pick = c0.options.find((v) => v.id !== c0.id);
         const k1 = await api('outfit', { name: n0, cell: c0.cell, id: pick.id });
@@ -846,9 +850,9 @@ async function online() {
         const k5 = await api('outfit', { name: n0, cell: null });
         const same = k5.outfits.cells.every((c, i) => c.id === cells[i].id);
         await api('revert', { name: n0 });
-        check('Outfits: choose, keep after a restart, refuse what does not fit',
-          !k1.error && k1.outfits.kept === true && at(k1, c0.cell).id === pick.id && kd.changes.some((c) => /Outfits/.test(c.text)) &&
-          !!k2.error && !!k3.error && at(k4, c0.cell).id === 0 && k5.outfits.kept === true && same, JSON.stringify([k1.error, k4.error, k5.error]));
+        check('Outfits: choose, refuse what does not fit',
+          !k1.error && at(k1, c0.cell).id === pick.id && kd.changes.some((c) => /Outfits/.test(c.text)) &&
+          !!k2.error && !!k3.error && at(k4, c0.cell).id === 0 && !k5.error && same && leon, JSON.stringify([k1.error, k4.error, k5.error]));
       }
       if (o.worldFigures) {
         const n0 = 'data00-1.bin';
@@ -871,8 +875,14 @@ async function online() {
             EX.setProfileReward(S0, 57, 'lock');
             check('Outfits: a reward locked again is taken off', worn === 1020 && EX.outfits(S0).cells[1].id === 0);
           }
+          // the game locks at the start what is not bought in the shop: both must be set
+          EX.setProfileUnlocks(S0, 'accessories', 'unlock-all'); EX.setProfileUnlocks(S0, 'costumes', 'unlock-all');
+          const n1 = S0.parsed.nodes, f1b = (x, k) => { const e = x.f.find((q) => q[0] === k); return e && n1[e[1]]; };
+          const buy = new Map(n1.filter((x) => x.k === 'o' && f1b(x, '_BonusID') && f1b(x, '_IsBuy')).map((x) => [rr(S0.buf, f1b(x, '_BonusID')), rr(S0.buf, f1b(x, '_IsBuy'))]));
+          check('Profile: "Unlock all" for costumes and accessories also marks them as bought',
+            [19, 29, 40, 44, 46, 50, 57, 62, 370, 383, 363, 366, 424].every((i) => !buy.has(i) || buy.get(i) === 1));
           check('Outfits: a choice that is not unlocked goes back to the default', recs.length !== 12 ||
-            (rr(bb, fld(recs[0], 'SelectNo')) === 0 && rr(bb, fld(recs[5], 'SelectNo')) === music && EX.outfits(S0).kept));
+            (rr(bb, fld(recs[0], 'SelectNo')) === 0 && rr(bb, fld(recs[5], 'SelectNo')) === music));
         }
         // an entry the editor inserts must be the same as the one the game wrote
         const EXT = require('../app/extras'), LIME = require('../app/lime');
