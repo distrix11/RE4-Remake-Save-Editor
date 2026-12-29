@@ -292,7 +292,7 @@
   "figuresProgress": "{done} di {total} rotti",
   "figuresRestore": "Ripristina tutte le statuette",
   "figuresBreak": "Rompi {n} statuette",
-  "figuresNote": "Le statuette in sé, per tutti gli slot insieme. Quelle rotte si possono ripristinare. Da qui se ne possono rompere {n} su 16: l'editor non conosce ancora quelle dei capitoli 5, 6 e 8. Il progresso non cambia: si trova nella scheda della partita di uno slot.",
+  "figuresNote": "Le statuette in sé, per tutti gli slot insieme. Quelle rotte si possono ripristinare. Da qui si possono anche rompere tutte e 16. Il progresso non cambia: si trova nella scheda della partita di uno slot.",
   "toastCastellansUpdated": "Castellani meccanici aggiornati ({done}/{total})",
   "charmsTitle": "Ciondoli e Gettoni del Poligono di tiro",
   "charmSlot": "Slot ciondolo {n}",

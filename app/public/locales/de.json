@@ -292,7 +292,7 @@
   "figuresProgress": "{done} von {total} zerstört",
   "figuresRestore": "Alle Figuren zurückholen",
   "figuresBreak": "{n} Figuren zerstören",
-  "figuresNote": "Die Figuren selbst, für alle Slots zugleich. Zerstörte lassen sich zurückholen. {n} der 16 lassen sich von hier aus zerstören: Die Figuren der Kapitel 5, 6 und 8 kennt der Editor noch nicht. Der Fortschritt ändert sich dadurch nicht, er steht im Slot auf dem Tab zum Durchgang.",
+  "figuresNote": "Die Figuren selbst, für alle Slots zugleich. Zerstörte lassen sich zurückholen. Alle 16 lassen sich auch von hier aus zerstören. Der Fortschritt ändert sich dadurch nicht, er steht im Slot auf dem Tab zum Durchgang.",
   "toastCastellansUpdated": "Aufziehkastellane aktualisiert ({done}/{total})",
   "charmsTitle": "Talismane & Schießstand-Jetons",
   "charmSlot": "Talisman-Slot {n}",

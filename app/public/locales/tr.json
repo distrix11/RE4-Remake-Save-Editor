@@ -292,7 +292,7 @@
   "figuresProgress": "{done} / {total} kırık",
   "figuresRestore": "Tüm figürleri geri getir",
   "figuresBreak": "{n} figürü kır",
-  "figuresNote": "Figürlerin kendisi, tüm yuvalar için birlikte. Kırılanlar geri getirilebilir. 16 figürden {n} tanesi buradan kırılabilir: 5, 6 ve 8. bölümlerin figürlerini düzenleyici henüz bilmiyor. Bu, ilerlemeyi değiştirmez; ilerleme yuvanın oynanış sekmesindedir.",
+  "figuresNote": "Figürlerin kendisi, tüm yuvalar için birlikte. Kırılanlar geri getirilebilir. 16 figürün tamamı buradan kırılabilir de. Bu, ilerlemeyi değiştirmez; ilerleme yuvanın oynanış sekmesindedir.",
   "toastCastellansUpdated": "Kurmalı Castellanlar güncellendi ({done}/{total})",
   "charmsTitle": "Tılsımlar ve Atış Poligonu Jetonları",
   "charmSlot": "Tılsım yuvası {n}",

@@ -292,7 +292,7 @@
   "figuresProgress": "Rozbite: {done} z {total}",
   "figuresRestore": "Przywróć wszystkie figurki",
   "figuresBreak": "Rozbij figurki ({n})",
-  "figuresNote": "Same figurki, dla wszystkich slotów naraz. Rozbite można przywrócić. Stąd można rozbić {n} z 16: figurek z rozdziałów 5, 6 i 8 edytor jeszcze nie zna. Postęp się przez to nie zmienia, jest na karcie rozgrywki w slocie.",
+  "figuresNote": "Same figurki, dla wszystkich slotów naraz. Rozbite można przywrócić. Stąd można też rozbić wszystkie 16. Postęp się przez to nie zmienia, jest na karcie rozgrywki w slocie.",
   "toastCastellansUpdated": "Zaktualizowano Nakręcane Kasztelany ({done}/{total})",
   "charmsTitle": "Breloki i żetony na Strzelnicę",
   "charmSlot": "Slot breloka {n}",

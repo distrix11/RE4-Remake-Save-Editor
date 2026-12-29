@@ -620,7 +620,7 @@ function renderWorldFigures(root) {
   btn('restore', 'figuresRestore', 'restore-all', 'pri', wf.broken === 0);
   btn('check', 'figuresBreak', 'break-all', 'ghost', wf.broken >= wf.known);
   card.append(bar);
-  card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('figuresNote', { n: wf.known })) + '</p>');
+  card.insertAdjacentHTML('beforeend', '<p class="note">' + esc(t('figuresNote')) + '</p>');
   root.append(card);
 }
 

@@ -292,7 +292,7 @@
   "figuresProgress": "{done} de {total} quebrados",
   "figuresRestore": "Trazer todos os bonecos de volta",
   "figuresBreak": "Quebrar {n} bonecos",
-  "figuresNote": "Os bonecos em si, para todos os slots de uma vez. Os quebrados podem voltar. Daqui é possível quebrar {n} dos 16: o editor ainda não conhece os dos capítulos 5, 6 e 8. Isso não muda o progresso, que fica na aba da jogada de um slot.",
+  "figuresNote": "Os bonecos em si, para todos os slots de uma vez. Os quebrados podem voltar. Daqui também é possível quebrar todos os 16. Isso não muda o progresso, que fica na aba da jogada de um slot.",
   "toastCastellansUpdated": "Castelhanos Mecânicos atualizados ({done}/{total})",
   "charmsTitle": "Pingentes e Fichas da Galeria de Tiro",
   "charmSlot": "Espaço de pingente {n}",

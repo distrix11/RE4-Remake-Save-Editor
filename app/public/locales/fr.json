@@ -292,7 +292,7 @@
   "figuresProgress": "{done} sur {total} cassés",
   "figuresRestore": "Remettre toutes les figurines",
   "figuresBreak": "Casser {n} figurines",
-  "figuresNote": "Les figurines elles-mêmes, pour tous les emplacements à la fois. Celles qui sont cassées peuvent être remises. {n} sur 16 peuvent être cassées d'ici : l'éditeur ne connaît pas encore celles des chapitres 5, 6 et 8. Cela ne change pas la progression, qui se trouve dans l'onglet de la partie d'un emplacement.",
+  "figuresNote": "Les figurines elles-mêmes, pour tous les emplacements à la fois. Celles qui sont cassées peuvent être remises. Les 16 peuvent aussi être cassées d'ici. Cela ne change pas la progression, qui se trouve dans l'onglet de la partie d'un emplacement.",
   "toastCastellansUpdated": "Châtelains mécaniques mis à jour ({done}/{total})",
   "charmsTitle": "Porte-bonheurs & Jetons du Stand de tir",
   "charmSlot": "Emplacement {n}",

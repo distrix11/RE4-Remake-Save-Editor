@@ -292,7 +292,7 @@
   "figuresProgress": "{done} / {total} összetörve",
   "figuresRestore": "Minden bábu visszahozása",
   "figuresBreak": "{n} bábu összetörése",
-  "figuresNote": "Maguk a bábuk, egyszerre minden mentéshez. Az összetörtek visszahozhatók. A 16-ból {n} törhető össze innen: az 5., 6. és 8. fejezet bábuit a szerkesztő még nem ismeri. A haladás ettől nem változik, az a mentés végigjátszás lapján van.",
+  "figuresNote": "Maguk a bábuk, egyszerre minden mentéshez. Az összetörtek visszahozhatók. Innen mind a 16 össze is törhető. A haladás ettől nem változik, az a mentés végigjátszás lapján van.",
   "toastCastellansUpdated": "Óraműves Castellanok frissítve ({done}/{total})",
   "charmsTitle": "Függők és Lőtér zsetonok",
   "charmSlot": "{n}. függőhely",

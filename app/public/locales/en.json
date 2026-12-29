@@ -292,7 +292,7 @@
   "figuresProgress": "{done} of {total} broken",
   "figuresRestore": "Bring all figures back",
   "figuresBreak": "Break {n} figures",
-  "figuresNote": "The figures themselves, for all slots at once. Broken ones can be brought back. {n} of the 16 can be broken from here: the figures of Chapters 5, 6 and 8 are not known to the editor yet. This does not change the progress, which is on the Playthrough tab of a slot.",
+  "figuresNote": "The figures themselves, for all slots at once. Broken ones can be brought back. All 16 can also be broken from here. This does not change the progress, which is on the Playthrough tab of a slot.",
   "toastCastellansUpdated": "Clockwork Castellans updated ({done}/{total})",
   "charmsTitle": "Charms & Shooting Gallery Tokens",
   "charmSlot": "Charm slot {n}",

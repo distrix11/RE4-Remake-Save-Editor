@@ -899,7 +899,7 @@ async function online() {
         const fields = (S) => S.parsed.nodes.map((n) => [n.k, n.n, n.fh, n.tag, n.sz, n.et, n.cnt, n.ch, n.k === 'v' ? rv(S.buf, n) : ''].join()).join('|');
         const less = EXT.worldFigures(S2).broken; EXT.setWorldFigures(S2, 'break-all');
         check('Clockwork Castellans in the levels: bring back, remove, insert like the game',
-          !f1.error && f1.broken === 0 && f1.worldFigures.broken === 0 && !f2.error && f2.broken >= 13 && fd.changed === 0 &&
+          !f1.error && f1.broken === 0 && f1.worldFigures.broken === 0 && !f2.error && f2.broken === 16 && fd.changed === 0 &&
           less === EXT.worldFigures(S1).broken - 1 && S2.buf.length === S1.buf.length && fields(S2) === fields(S1), JSON.stringify([f1.error, f2.error, less, S2.buf.length, S1.buf.length]));
       }
       if (o.profileRewards) {

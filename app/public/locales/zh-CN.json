@@ -292,7 +292,7 @@
   "figuresProgress": "已破坏 {done} / {total}",
   "figuresRestore": "恢复所有人偶",
   "figuresBreak": "打碎 {n} 个人偶",
-  "figuresNote": "人偶本身，对所有栏位同时生效。已破坏的可以恢复。16 个中有 {n} 个可以在这里打碎：编辑器尚不清楚第 5、6、8 章的人偶。这不会改变进度，进度在栏位的流程标签页中。",
+  "figuresNote": "人偶本身，对所有栏位同时生效。已破坏的可以恢复。也可以在这里打碎全部 16 个。这不会改变进度，进度在栏位的流程标签页中。",
   "toastCastellansUpdated": "发条城主已更新 ({done}/{total})",
   "charmsTitle": "挂件与靶场代币",
   "charmSlot": "挂件槽位 {n}",

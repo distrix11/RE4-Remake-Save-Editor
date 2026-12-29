@@ -781,10 +781,10 @@ function setOutfit(S, cell, id) {
 
 // ---- Clockwork Castellans in the levels (data00-1.bin) ---------------------
 // GimmickManager.SystemSaveData.Datas: one entry per figure the game has seen broken, for all slots.
-// IsBroken = 0 brings the figure back (checked in the game). The object ids below come from a real
-// profile; the figures of Chapters 5, 6 and 8 are not known yet, so they cannot be broken from here.
-const FIGURE_IDS = [[11, 3072], [11, 3438], [11, 3440], [11, 3441], [12, 1152], [12, 2199], [12, 2200], [12, 2201],
-  [17, 745], [17, 746], [17, 747], [17, 748], [17, 750]];
+// IsBroken = 0 brings the figure back (checked in the game). The object ids below are all 16 figures
+// placed in the game's level files; 13 of them were also seen in a real profile.
+const FIGURE_IDS = [[11, 3072], [11, 3438], [11, 3439], [11, 3440], [11, 3441], [12, 1152], [12, 2199], [12, 2200], [12, 2201], [12, 2202],
+  [17, 745], [17, 746], [17, 747], [17, 748], [17, 749], [17, 750]];
 
 function figureEntries(S) {
   const gm = sec(S, 'GimmickManager.SystemSaveData');

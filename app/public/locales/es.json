@@ -292,7 +292,7 @@
   "figuresProgress": "{done} de {total} rotos",
   "figuresRestore": "Recuperar todas las figuras",
   "figuresBreak": "Romper {n} figuras",
-  "figuresNote": "Las figuras en sí, para todas las ranuras a la vez. Las rotas se pueden recuperar. Desde aquí se pueden romper {n} de las 16: el editor aún no conoce las de los capítulos 5, 6 y 8. Esto no cambia el progreso, que está en la pestaña de partida de cada ranura.",
+  "figuresNote": "Las figuras en sí, para todas las ranuras a la vez. Las rotas se pueden recuperar. Desde aquí también se pueden romper las 16. Esto no cambia el progreso, que está en la pestaña de partida de cada ranura.",
   "toastCastellansUpdated": "Castellanos mecánicos actualizados ({done}/{total})",
   "charmsTitle": "Amuletos y fichas de la Galería de tiro",
   "charmSlot": "Ranura de amuleto {n}",
