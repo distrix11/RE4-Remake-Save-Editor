@@ -70,7 +70,7 @@ function renderAboutUpdateStatus(u) {
 async function loadUpdate() { try { showUpdate(await api('update', {})); } catch { /* offline or private repo: stay silent */ } }
 
 async function openAbout() {
-  $('#aboutModal').classList.add('on');
+  showSettingsTab('about');
   $('#abVersion').textContent = 'v' + (typeof cfg !== 'undefined' && cfg ? cfg.version : '');
   try {
     const u = await api('update', {});
@@ -78,9 +78,7 @@ async function openAbout() {
     renderAboutUpdateStatus(u);
   } catch (e) { $('#abStatus').textContent = ''; }
 }
-$('#bAbout').onclick = openAbout;
-$('#aboutClose').onclick = () => $('#aboutModal').classList.remove('on');
-$('#aboutModal').onclick = (e) => { if (e.target.id === 'aboutModal') $('#aboutModal').classList.remove('on'); };
+$('#tabAbout').onclick = openAbout;
 $('#abUpd').onchange = async () => {
   try { const u = await api('update', { enabled: $('#abUpd').checked }); showUpdate(u); renderAboutUpdateStatus(u); toast(u.enabled ? t('updCheckOn') : t('updCheckOff'), 'ok'); }
   catch (e) { toast(e.message, 'err'); }
@@ -121,7 +119,7 @@ $('#abNews').onclick = async () => {
   try {
     const n = await api('whatsnew');
     if (!n.items.length) { window.open(REPO_URL + '/releases', '_blank', 'noopener'); return; }
-    $('#aboutModal').classList.remove('on'); showNews(n);
+    $('#settingsModal').classList.remove('on'); showNews(n);
   } catch (e) { toast(e.message, 'err'); }
 };
 // at start, unless there is no save folder yet (then Settings opens first, and the notes wait for the next start)

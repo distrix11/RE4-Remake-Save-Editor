@@ -11,8 +11,15 @@ function showWarnings(list) {
 }
 
 // ---------------------------------------------------------------- settings
-async function openSettings() {
+// one window with two tabs: Settings and About
+function showSettingsTab(name) {
+  for (const [k, tab, pane] of [['settings', '#tabSettings', '#paneSettings'], ['about', '#tabAbout', '#paneAbout']]) {
+    $(tab).classList.toggle('on', k === name); $(pane).hidden = k !== name;
+  }
   $('#settingsModal').classList.add('on');
+}
+async function openSettings() {
+  showSettingsTab('settings');
   try {
     const s = await api('settings');
     $('#setDir').value = s.saveDir || '';
@@ -38,6 +45,7 @@ async function applyFolder(dir) {
   } catch (e) { toast(e.message, 'err'); }
 }
 $('#bSettings').onclick = openSettings;
+$('#tabSettings').onclick = openSettings;
 $('#settingsClose').onclick = () => $('#settingsModal').classList.remove('on');
 $('#settingsModal').onclick = (e) => { if (e.target.id === 'settingsModal') $('#settingsModal').classList.remove('on'); };
 $('#setApply').onclick = () => applyFolder($('#setDir').value.trim());
@@ -152,3 +160,19 @@ if ($('#setExportAll')) $('#setExportAll').onclick = () => { if (typeof exportAl
 $('#setShortcut').onclick = async () => {
   try { await api('shortcut', {}); toast(t('shortcutCreated'), 'ok'); } catch (e) { toast(e.message, 'err'); }
 };
+
+// ---------------------------------------------------------------- header: always one line, labels go away step by step when the window is narrow
+(() => {
+  const h = document.querySelector('body>header');
+  if (!h) return;
+  const steps = ['fit1', 'fit2', 'fit3', 'wrap'];
+  const fit = () => {
+    h.classList.remove(...steps);
+    for (const s of steps) { if (h.scrollWidth <= h.clientWidth) break; h.classList.add(s); }
+  };
+  window.fitHeader = fit;
+  new ResizeObserver(fit).observe(h);
+  // the language, the "Unsaved" mark and button texts change the width too
+  new MutationObserver(fit).observe(h, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+  fit();
+})();

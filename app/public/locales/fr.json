@@ -26,7 +26,7 @@
   "copySlot": "Copier l'emplacement…",
   "exportOutput": "Exporter dans output/",
   "aboutTitle": "À propos, licence, mises à jour",
-  "settingsTitle": "Paramètres : dossier de sauvegarde, copies, langue, diagnostics",
+  "settingsTitle": "Paramètres : dossier de sauvegarde, copies, langue, diagnostics · À propos",
   "yourSaves": "Vos sauvegardes",
   "chooseSlotHint": "Choisissez un emplacement à modifier. Il est conseillé de fermer le jeu.",
   "noSlots": "Aucun emplacement de sauvegarde dans ce dossier. Sauvegardez une fois en jeu, puis rouvrez l'éditeur.",

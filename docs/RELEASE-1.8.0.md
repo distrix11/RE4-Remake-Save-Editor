@@ -2,7 +2,7 @@
 
 Choose your outfits, and Clockwork Castellans done properly.
 
-> **Correction:** the first version of these notes said that the game forgets your outfits after a restart. That was our mistake, the game keeps them by itself. Some outfit names in 1.8.0 are wrong too: please use [1.8.1](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.8.1).
+> **Correction:** the first version of these notes said that the game forgets your outfits after a restart. This is wrong: the game keeps them by itself. Some outfit names in 1.8.0 are wrong too: please use [1.8.1](https://github.com/distrix11/RE4-Remake-Save-Editor/releases/tag/v1.8.1).
 
 ### What's New
 - **Outfits**: a new block on the profile page (`data00-1.bin`) to choose the costumes and accessories of Leon, Ashley, Ada, Luis and Wesker. Only items unlocked in your profile are offered.

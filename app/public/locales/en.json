@@ -26,7 +26,7 @@
   "copySlot": "Copy slot…",
   "exportOutput": "Export to output/",
   "aboutTitle": "About, license, updates",
-  "settingsTitle": "Settings: save folder, backups, language, diagnostics",
+  "settingsTitle": "Settings: save folder, backups, language, diagnostics · About",
   "yourSaves": "Your saves",
   "chooseSlotHint": "Choose a slot to edit. Best with the game closed.",
   "noSlots": "No save slots in this folder yet. Save once in the game, then reopen the editor.",

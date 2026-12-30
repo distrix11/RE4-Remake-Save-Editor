@@ -1360,7 +1360,8 @@ function buildPaletteCommands() {
   add(t('cmdGrpActions'), 'export', t('exportAllZipBtn'), '', 'backup export all saves zip archive', () => exportAllSavesZip());
   add(t('cmdGrpActions'), 'key', t('resignBtn'), '', 'resign steamid transfer batch', () => openResignModal());
   add(t('cmdGrpActions'), 'restore', t('manageBackups'), '', 'backups restore', () => openBackups());
-  add(t('cmdGrpActions'), 'tools', t('settingsHeader'), '', 'settings folder theme language', () => openSettings());
+  add(t('cmdGrpActions'), 'gear', t('settingsHeader'), '', 'settings folder theme language', () => openSettings());
+  add(t('cmdGrpActions'), 'file', t('aboutHeader'), '', 'about help license update version', () => openAbout());
 
   // 3. Save Slots
   if (cfg && cfg.files) {

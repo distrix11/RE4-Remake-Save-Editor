@@ -26,7 +26,7 @@
   "copySlot": "复制槽位…",
   "exportOutput": "导出到 output/",
   "aboutTitle": "关于、许可证、更新",
-  "settingsTitle": "设置：存档目录、备份、语言、诊断信息",
+  "settingsTitle": "设置：存档目录、备份、语言、诊断信息 · 关于",
   "yourSaves": "你的存档",
   "chooseSlotHint": "选择一个存档槽位进行编辑。建议先关闭游戏。",
   "noSlots": "此文件夹中还没有存档槽位。请先在游戏中保存一次，再重新打开编辑器。",

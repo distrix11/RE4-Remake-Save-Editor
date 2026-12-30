@@ -7,7 +7,7 @@ Corrects the outfits added in 1.8.0.
 - **All accessories of Leon and Ada** can be chosen: added Flight Helmet and Surgical Mask for Leon, and Countess Set, Wolf Set, Cat Set, Bear Hat, Chicken Hat and Cute Bear Earring for Ada.
 - **Fixed: "Unlock all" for accessories and costumes**. The game locked them again at the next start, because they were not marked as bought in the Extra Content Shop. Now they are, without spending CP. If you used these buttons before, press them once more.
 - **Fixed: the "Leon (Pinstripe)" reward** unlocked the wrong costume.
-- **Correction**: we wrote that the game forgets your outfits after a restart. That was our mistake: the game keeps them by itself. The note and the button about it are gone.
+- **Corrected**: the game keeps outfits after a restart. The wrong note about it and its button were removed.
 
 ### Good to know
 - **Close the game before you save**, then start it again.
