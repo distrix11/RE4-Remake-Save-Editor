@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.2
+- **All 16 Clockwork Castellans can be broken** from the profile page: the figures of Chapters 5, 6 and 8 are added. This changes the figures in the levels for all slots at once; the progress marks stay on the **Playthrough** tab of a slot.
+- **One gear button** for **Settings** and **About**: both are tabs of one window now, and About can also be opened from the search (`Ctrl+K`).
+- **The same header in every theme**, in the style of Classic Herb.
+- **Fixed: header buttons dropped to a second line** in some themes and languages. When the window is narrow, less important labels are hidden first.
+- **Thanks to SiposMarci310** for reports and testing.
+
 ## 1.8.1
 - **Fixed: names of outfits**. In 1.8.0 Leon's **Jacket**, **Shirt** and **Pinstripe** were mixed up, Ada's **blonde** and **green** hair were swapped, and Leon's Foam Mask was called Surgical Mask. Every name of Leon's and Ada's accessories is now matched with the menu of the game.
 - **All accessories of Leon and Ada** can be chosen: added Flight Helmet and Surgical Mask for Leon, and Countess Set, Wolf Set, Cat Set, Bear Hat, Chicken Hat and Cute Bear Earring for Ada.
