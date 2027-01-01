@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="re4">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resident Evil 4 Remake Save Editor for Steam (free, open source)</title>
+<meta name="description" content="Free, open-source save editor for Resident Evil 4 Remake (2023) on Steam. Edit the attaché case, weapons, upgrades, money, charms, outfits and S+ rank, or move a save to another SteamID. Automatic backups.">
+<link rel="canonical" href="https://distrix11.github.io/RE4-Remake-Save-Editor/">
+<link rel="icon" type="image/png" href="site/icon.png">
+<meta name="theme-color" content="#0b0c0e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Resident Evil 4 Remake Save Editor">
+<meta property="og:description" content="Attaché case, weapons, money, charms and outfits in one window. Free, open source, with a backup before every write.">
+<meta property="og:url" content="https://distrix11.github.io/RE4-Remake-Save-Editor/">
+<meta property="og:image" content="https://distrix11.github.io/RE4-Remake-Save-Editor/site/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"RE4 Save Editor","alternateName":["Resident Evil 4 Remake Save Editor","RE4 Remake Save Editor"],"description":"Unofficial save editor for Resident Evil 4 (2023) on Steam.","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","url":"https://distrix11.github.io/RE4-Remake-Save-Editor/","downloadUrl":"https://github.com/distrix11/RE4-Remake-Save-Editor/releases/latest","image":"https://distrix11.github.io/RE4-Remake-Save-Editor/site/preview.jpg","license":"https://opensource.org/licenses/MIT","author":{"@type":"Person","name":"distrix11","url":"https://github.com/distrix11"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+<style>
+/* the same four palettes as in the editor */
+:root{--bg:#0b0c0e;--panel:#14161a;--panel2:#1f2229;--line:#2b2e36;--line2:#3e424d;--text:#dcd7cd;--bright:#f6f1e7;--dim:#a19c92;
+--accent:#c9383e;--accent2:#921f24;--link:#ee7b7f;--pri:#fff6ee;--brass:#caa65a;--halo:rgba(175,34,40,.26);--grid:rgba(255,255,255,.025);
+--case1:#d6ac4c;--case2:#6f4f18;--foam:#0a0b0d;--foamline:rgba(202,166,90,.15);color-scheme:dark;
+--head:Bahnschrift,"DIN Alternate","Barlow Semi Condensed","Segoe UI Semibold","Roboto Condensed",system-ui,sans-serif}
+[data-theme=merchant]{--bg:#0b0913;--panel:#141021;--panel2:#201a34;--line:#30264c;--line2:#47386e;--text:#e0d8ef;--bright:#f8f4ff;--dim:#a99dc0;
+--accent:#8f52ee;--accent2:#5c29b8;--link:#c194ff;--brass:#e6bc5c;--halo:rgba(136,72,240,.30);--grid:rgba(182,140,255,.04);--case1:#5b4a86;--case2:#271c45;--foamline:rgba(230,188,92,.15)}
+[data-theme=winter]{--bg:#090f17;--panel:#111b28;--panel2:#1b2a3e;--line:#283c54;--line2:#3d5878;--text:#d9e6f1;--bright:#f6fbff;--dim:#9ab3ca;
+--accent:#7ec8f7;--accent2:#3d84b8;--link:#a6dcff;--pri:#07131f;--brass:#ebd082;--halo:rgba(110,185,245,.24);--grid:rgba(185,225,255,.04);--case1:#c3ced8;--case2:#566573;--foamline:rgba(155,212,255,.16)}
+[data-theme=herb]{--bg:#12150f;--panel:#1a1f15;--panel2:#272e21;--line:#3b4631;--line2:#515f43;--text:#dbe1cc;--bright:#f3f7e6;--dim:#a3ae94;
+--accent:#a9c58a;--accent2:#7f9d63;--link:#b8d69a;--pri:#10150b;--brass:#c9ad6a;--halo:rgba(169,197,138,.18);--grid:rgba(169,197,138,.045);--case1:#7a5433;--case2:#382414;--foamline:rgba(169,197,138,.18)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{margin:0;color:var(--text);background-color:var(--bg);font:17px/1.62 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip;transition:background-color .35s,color .35s;
+background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:36px 36px}
+a{color:var(--link);text-underline-offset:3px}
+img{display:block;max-width:100%;height:auto}
+h1,h2,h3,p,dl,ul{margin:0}
+h1,h2,h3{font-family:var(--head);font-weight:600;color:var(--bright);line-height:1.1;text-wrap:balance}
+h1{font-size:clamp(36px,4.9vw,60px)}
+h2{font-size:clamp(28px,3.4vw,40px)}
+h3{font-size:22px}
+:focus-visible{outline:2px solid var(--brass);outline-offset:3px;border-radius:2px}
+.wrap{width:min(1180px,100% - 40px);margin-inline:auto}
+section{padding:76px 0}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+header{position:sticky;top:0;z-index:9;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:0 1px 0 var(--accent2)}
+header .wrap{display:flex;align-items:center;gap:26px;min-height:62px}
+.brand{display:flex;align-items:center;gap:11px;margin-right:auto;font:600 18px var(--head);letter-spacing:.02em;color:var(--bright);text-decoration:none;white-space:nowrap}
+.brand span{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--accent2);color:var(--link);background:var(--panel2)}
+nav{display:flex;gap:24px}
+nav a{color:var(--dim);text-decoration:none;font-size:16px;padding:9px 0}
+nav a:hover{color:var(--bright)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:10px 24px;border:1px solid var(--line2);border-radius:3px;background:var(--panel2);color:var(--bright);font:600 17px var(--head);text-decoration:none;cursor:pointer;transition:border-color .15s,filter .15s}
+.btn:hover{border-color:var(--accent);filter:brightness(1.12)}
+.btn.main{background:linear-gradient(var(--accent),var(--accent2));border-color:var(--accent);color:var(--pri)}
+.btn.small{min-height:42px;padding:6px 16px;font-size:16px}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+
+.hero{padding:58px 0 70px;background:radial-gradient(ellipse 70% 80% at 72% 38%,var(--halo),transparent 70%)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:54px;align-items:center}
+.lead{font-size:20px;line-height:1.5;margin:20px 0 28px;max-width:34em}
+.fine{color:var(--dim);font-size:15px;margin-top:16px}
+
+/* the case: drag, arrow keys, R */
+.case{padding:clamp(9px,1.5vw,16px);border-radius:12px;background:linear-gradient(155deg,var(--case1),var(--case2));box-shadow:0 26px 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.35);position:relative}
+.case::before{content:"";position:absolute;left:50%;top:-15px;width:110px;height:16px;margin-left:-55px;border:5px solid var(--case1);border-bottom:0;border-radius:9px 9px 0 0}
+.foam{position:relative;aspect-ratio:10/7;border-radius:4px;background-color:var(--foam);background-image:linear-gradient(var(--foamline) 1px,transparent 1px),linear-gradient(90deg,var(--foamline) 1px,transparent 1px);background-size:10% calc(100%/7);box-shadow:inset 0 0 26px #000;overflow:hidden}
+.it{position:absolute;padding:0;border:1px solid transparent;border-radius:2px;background:linear-gradient(rgba(231,227,218,.10),rgba(231,227,218,.02));cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;transition:left .22s,top .22s,background .15s}
+.it:hover,.it:focus-visible{border-color:var(--brass);outline-offset:-2px}
+.it.drag{transition:none;z-index:3;cursor:grabbing;border-color:var(--brass);filter:drop-shadow(0 10px 8px rgba(0,0,0,.6))}
+.it span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:block;pointer-events:none}
+.it.turn span{transform:translate(-50%,-50%) rotate(90deg)}
+.it img{width:100%;height:100%;object-fit:contain;padding:5%;filter:drop-shadow(0 3px 3px rgba(0,0,0,.6))}
+.spot{position:absolute;z-index:2;background:rgba(130,201,142,.26);outline:1px solid #82c98e;pointer-events:none}
+.spot.no{background:rgba(217,72,59,.26);outline-color:#d9483b}
+.under{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;margin-top:16px;color:var(--dim);font-size:15px}
+kbd{font:600 .86em var(--head);color:var(--bright);background:var(--panel2);border:1px solid var(--line2);border-bottom-width:2px;border-radius:3px;padding:1px 7px}
+
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;border-block:1px solid var(--line);padding:30px 0}
+.facts b{display:block;font:600 19px/1.25 var(--head);color:var(--bright)}
+.facts span{display:block;margin-top:5px;color:var(--dim);font-size:16px;line-height:1.5}
+.shot{display:block;width:100%;padding:0;border:1px solid var(--line2);border-radius:5px;overflow:hidden;background:var(--panel);cursor:zoom-in;box-shadow:0 14px 34px rgba(0,0,0,.4)}
+.shot:hover{border-color:var(--accent)}
+.shot img{width:100%}
+.stage{text-align:center}
+.stage p{margin:12px auto 24px;max-width:38em;color:var(--dim)}
+.themes{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:4px;margin-bottom:20px;background:var(--panel);border:1px solid var(--line);border-radius:5px}
+.themes button{min-height:42px;padding:6px 18px;font:600 16px var(--head);color:var(--dim);background:none;border:0;border-radius:3px;cursor:pointer}
+.themes button:hover{color:var(--bright)}
+.themes [aria-pressed=true],.themes [aria-pressed=true]:hover{background:var(--accent);color:var(--pri)}
+.stage .shot{max-width:980px;margin-inline:auto}
+
+.feature{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:52px;align-items:center;padding:42px 0}
+.feature:nth-child(even){grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.feature:nth-child(even) .text{order:2}
+.feature p{margin-top:14px}
+.feature ul{margin-top:16px;padding:0;list-style:none}
+.feature li{position:relative;margin-top:8px;padding-left:24px}
+.feature li::before{content:"";position:absolute;left:2px;top:.62em;width:9px;height:5px;border:solid var(--brass);border-width:0 0 2px 2px;transform:rotate(-45deg)}
+
+.band{background:var(--panel);border-block:1px solid var(--line)}
+.head{max-width:720px;margin-bottom:32px}
+.head p{margin-top:12px;color:var(--dim)}
+.more{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 40px}
+.more div{border-top:1px solid var(--line2);padding:17px 0 22px}
+.more dt{font:600 19px var(--head);color:var(--bright)}
+.more dd{margin:5px 0 0;color:var(--dim);font-size:16px;line-height:1.55}
+.pics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:24px}
+.langs{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:32px;padding:0;list-style:none}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:56px}
+.cols p{margin-top:6px}
+ol{margin:14px 0 0;padding-left:24px}
+ol li{margin-top:10px;padding-left:4px}
+ol li::marker{color:var(--brass);font-weight:700}
+code{font:.91em Consolas,ui-monospace,monospace;background:var(--panel2);border-radius:3px;padding:2px 6px;overflow-wrap:anywhere}
+.note{margin-top:34px;padding:16px 20px;border:1px solid var(--brass);border-radius:3px}
+.note b{color:var(--brass)}
+details{border-top:1px solid var(--line2)}
+details:last-of-type{border-bottom:1px solid var(--line2)}
+summary{position:relative;padding:18px 40px 18px 0;font:600 19px/1.35 var(--head);color:var(--bright);cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";position:absolute;right:10px;top:24px;width:9px;height:9px;border:solid var(--brass);border-width:0 2px 2px 0;transform:rotate(45deg)}
+details[open] summary::after{transform:translateY(5px) rotate(225deg)}
+details p{max-width:800px;padding:0 20px 20px 0}
+.end{text-align:center}
+.end .row{justify-content:center;margin-top:24px}
+footer{padding:34px 0 46px;color:var(--dim);font-size:15px}
+footer p+p{margin-top:10px}
+dialog{border:0;padding:0;background:none;max-width:96vw;max-height:94vh;margin:auto}
+dialog::backdrop{background:rgba(0,0,0,.88)}
+dialog img{max-width:96vw;max-height:94vh;cursor:zoom-out}
+
+@media(max-width:940px){
+ .hero .wrap,.feature,.feature:nth-child(even),.cols{grid-template-columns:minmax(0,1fr)}
+ .hero .wrap{gap:50px}.feature{gap:24px;padding:32px 0}.feature:nth-child(even) .text{order:0}.cols{gap:38px}
+ .facts,.more{grid-template-columns:repeat(2,minmax(0,1fr))}nav{display:none}section{padding:56px 0}
+}
+@media(max-width:560px){
+ body{font-size:16px}.facts,.more,.pics{grid-template-columns:minmax(0,1fr)}.facts{gap:20px}.hero{padding:36px 0 50px}.hero .row .btn{width:100%}.lead{font-size:18px}
+ header .wrap{gap:12px}.brand{font-size:16px}.themes button{padding:6px 11px;font-size:15px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="leaf" viewBox="0 0 24 24"><path d="M12 22V9M12 9c-1.500-2-1.500-4.500 0-7 1.500 2.500 1.500 5 0 7zM12 14c-3 0-5.500-1.500-6.500-4.500 3 0 5.500 1.200 6.500 4.500zM12 14c3 0 5.500-1.500 6.500-4.500-3 0-5.500 1.200-6.500 4.500zM12 19c-2.500 0-4.500-1-5.500-3.500 2.700-.2 4.700 1 5.500 3.500zM12 19c2.500 0 4.500-1 5.500-3.500-2.700-.2-4.700 1-5.500 3.500z"/></symbol>
+ <symbol id="down" viewBox="0 0 24 24"><path d="M12 4v11m-5-4.500 5 5 5-5M5 20h14"/></symbol>
+</svg>
+
+<header><div class="wrap">
+ <a class="brand" href="#top"><span><svg class="i" aria-hidden="true"><use href="#leaf"/></svg></span>RE4 Save Editor</a>
+ <nav aria-label="Page"><a href="#features">Features</a><a href="#install">Install</a><a href="#safety">Safety</a><a href="#faq">FAQ</a><a href="https://github.com/distrix11/RE4-Remake-Save-Editor">GitHub</a></nav>
+ <a class="btn main small" href="https://github.com/distrix11/RE4-Remake-Save-Editor/releases/latest">Download</a>
+</div></header>
+
+<main id="top">
+<section class="hero"><div class="wrap">
+ <div>
+  <h1>Resident&nbsp;Evil&nbsp;4 Remake Save&nbsp;Editor</h1>
+  <p class="lead">Your attaché case, weapons, money, charms and outfits in one window. For the 2023 game on Steam, with a backup before every write.</p>
+  <div class="row">
+   <a class="btn main" href="https://github.com/distrix11/RE4-Remake-Save-Editor/releases/latest"><svg class="i" aria-hidden="true"><use href="#down"/></svg>Download for Windows</a>
+   <a class="btn" href="https://www.nexusmods.com/residentevil42023/mods/8173">Nexus Mods page</a>
+  </div>
+  <p class="fine">Free and open source. No installer: unzip and run.</p>
+ </div>
+ <div>
+  <div class="case"><div class="foam" id="foam" role="group" aria-label="A small attaché case you can rearrange"></div></div>
+  <div class="under"><span>Try it: drag an item, press <kbd>R</kbd> or double-click to turn it.</span><button class="btn small" id="sort" type="button">Sort the case</button></div>
+ </div>
+</div></section>
+
+<div class="wrap"><div class="facts">
+ <div><b>A backup with every save</b><span>Plus a protected first copy of every slot and named checkpoints.</span></div>
+ <div><b>Undo for every edit</b><span>You see the full list of changes before anything is written.</span></div>
+ <div><b>Works with files only</b><span>It never touches the running game or its memory.</span></div>
+ <div><b>14 languages</b><span>Picked automatically, switched at any time.</span></div>
+</div></div>
+
+<section class="stage"><div class="wrap">
+ <h2>The case, just like in the game</h2>
+ <p>Move, swap and merge with the mouse. Every item and weapon has its own 3D picture, made for this editor. Four themes, and this page follows along:</p>
+ <div class="themes" role="group" aria-label="Theme of the editor and of this page">
+  <button type="button" data-set="re4" aria-pressed="true">RE4 Dark</button><button type="button" data-set="merchant" aria-pressed="false">Merchant Flame</button><button type="button" data-set="winter" aria-pressed="false">Winter</button><button type="button" data-set="herb" aria-pressed="false">Classic Herb</button>
+ </div>
+ <button class="shot" type="button"><img id="stage" src="site/case-re4.webp" width="1800" height="1500" loading="lazy" alt="Case view of the editor: weapons and ammo in a gold attaché case"></button>
+</div></section>
+
+<section id="features" style="padding-top:0"><div class="wrap">
+ <div class="feature"><div class="text">
+  <h2>Weapons the way you want them</h2>
+  <p>Add a weapon, copy it from another slot, or bring the one you have to the top.</p>
+  <ul><li>Upgrade levels one by one, or max everything in the case and storage</li><li>Exclusive upgrades, ammo, durability, quick slots 1 to 8</li><li>Save a whole loadout to a file and load it into another slot</li><li>Repair knives and body armor, fill every ammo stack</li></ul>
+ </div><button class="shot" type="button"><img src="site/weapons.webp" width="1680" height="1140" loading="lazy" alt="Inventory list with weapons, upgrade levels and ammo"></button></div>
+
+ <div class="feature"><div class="text">
+  <h2>Save a run that went wrong</h2>
+  <p>Used a herb on a Frugalist run? See which challenges are still possible and clear a failed one.</p>
+  <ul><li>S+ rank tracker with the time and save limits of each difficulty</li><li>Switch the difficulty, or turn New Game+ into New Game</li><li>Play time, saves, deaths, kills and accuracy</li><li>The hidden adaptive difficulty, made visible</li></ul>
+ </div><button class="shot" type="button"><img src="site/playthrough.webp" width="1680" height="1140" loading="lazy" alt="Playthrough tab: S+ rank tracker and challenge runs"></button></div>
+
+ <div class="feature"><div class="text">
+  <h2>Outfits, CP and the Extra Content Shop</h2>
+  <p>Your profile is a file too. Open it to dress Leon, Ashley, Ada, Luis and Wesker, or to unlock what you never got around to.</p>
+  <ul><li>Costumes, accessories and bonus weapons, one by one or all at once</li><li>CP, tutorials, challenges and the shooting gallery</li><li>Break or bring back all 16 Clockwork Castellans</li><li>Paid DLC stays locked unless you own it</li></ul>
+ </div><button class="shot" type="button"><img src="site/outfits.webp" width="1680" height="1140" loading="lazy" alt="Profile page: outfits of five characters and Clockwork Castellans"></button></div>
+
+ <div class="feature"><div class="text">
+  <h2>Three charms, every bonus spelled out</h2>
+  <p>Choose what hangs on the case and read what each charm does before you pick it.</p>
+  <ul><li>32 charms, each with its own 3D figure</li><li>Silver and gold tokens for the charm machine</li><li>A missing charm is added for you</li></ul>
+ </div><button class="shot" type="button"><img src="site/charms.webp" width="1680" height="1140" loading="lazy" alt="Charms on the attaché case with their bonuses"></button></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+ <div class="head"><h2>Everything else you can change</h2></div>
+ <dl class="more">
+  <div><dt>Money and health</dt><dd>Pesetas, Spinel, health of Leon, Ashley and Ada, body armor.</dd></div>
+  <div><dt>Treasures</dt><dd>A gem calculator that finds the best price for everything you carry.</dd></div>
+  <div><dt>Merchant requests</dt><dd>Track them, complete them, add the item a request asks for.</dd></div>
+  <div><dt>Separate Ways</dt><dd>Ada's campaign has its own weapons, charms and upgrades here too.</dd></div>
+  <div><dt>The Mercenaries</dt><dd>Characters, stages and rewards, even before you play the mode.</dd></div>
+  <div><dt>Crafting and files</dt><dd>Every recipe, story file and radio log.</dd></div>
+  <div><dt>Another Steam account</dt><dd>Re-sign one save or a whole pack for a different SteamID.</dd></div>
+  <div><dt>Compare saves</dt><dd>Two slots side by side, with the differences marked.</dd></div>
+  <div><dt>Search</dt><dd><kbd>Ctrl</kbd> <kbd>K</kbd> finds any tab, item or action.</dd></div>
+ </dl>
+ <div class="pics">
+  <button class="shot" type="button"><img src="site/treasures.webp" width="1680" height="1140" loading="lazy" alt="Treasures tab with the gem calculator"></button>
+  <button class="shot" type="button"><img src="site/compare.webp" width="1680" height="1140" loading="lazy" alt="Two save slots compared side by side"></button>
+  <button class="shot" type="button"><img src="site/requests.webp" width="1680" height="1140" loading="lazy" alt="Merchant requests"></button>
+ </div>
+ <ul class="langs" aria-label="Languages"><li lang="en">English</li><li lang="de">Deutsch</li><li lang="es">Español</li><li lang="fr">Français</li><li lang="it">Italiano</li><li lang="hu">Magyar</li><li lang="pl">Polski</li><li lang="pt-BR">Português (Brasil)</li><li lang="tr">Türkçe</li><li lang="ru">Русский</li><li lang="uk">Українська</li><li lang="zh-Hans">简体中文</li><li lang="ja">日本語</li><li lang="ko">한국어</li></ul>
+</div></section>
+
+<section id="install"><div class="wrap">
+ <div class="head"><h2>Up and running in three steps</h2></div>
+ <div class="cols">
+  <div><h3>All-in-one</h3><p>For most players. Nothing to install, updates itself when you press the button.</p>
+   <ol><li>Download the file ending in <code>windows-allinone.zip</code> from <a href="https://github.com/distrix11/RE4-Remake-Save-Editor/releases/latest">the latest release</a>.</li><li>Extract the whole archive anywhere.</li><li>Double-click <code>Start RE4 Save Editor.js</code>. It finds your saves by itself.</li></ol></div>
+  <div><h3>Script package</h3><p>Plain JavaScript files, no .exe inside.</p>
+   <ol><li>Install <a href="https://nodejs.org">Node.js 20 or newer (LTS)</a> with the default options.</li><li>Download the package from <a href="https://www.nexusmods.com/residentevil42023/mods/8173?tab=files">Nexus Mods</a> and extract it.</li><li>Double-click <code>Start RE4 Save Editor.js</code>.</li></ol></div>
+ </div>
+ <p class="note"><b>Close the game before you save,</b> then start it again. Otherwise it may overwrite your changes or refuse the slot until the next start.</p>
+</div></section>
+
+<section class="band" id="safety"><div class="wrap">
+ <div class="head"><h2>What to know before you edit</h2></div>
+ <dl class="more">
+  <div><dt>Every write is checked</dt><dd>The new file is read back and compared before it replaces yours.</dd></div>
+  <div><dt>After a game update</dt><dd>If the save format changes, the risky edits switch themselves off and the editor tells you.</dd></div>
+  <div><dt>Online leaderboards</dt><dd>Edited Mercenaries scores are for your eyes only. When the game asks to send results, choose No.</dd></div>
+  <div><dt>Steam on Windows only</dt><dd>Console saves and pirated copies are not supported.</dd></div>
+  <div><dt>Hardly any internet</dt><dd>One look at the latest version number a day. You can switch it off.</dd></div>
+  <div><dt>Keep your own copy</dt><dd>The editor is shared as is. Copy your saves before bigger changes.</dd></div>
+ </dl>
+</div></section>
+
+<section id="faq"><div class="wrap">
+ <div class="head"><h2>Questions</h2></div>
+ <details><summary>The game says "incompatible save data"</summary><p>Restart the game. This happens when a slot was changed while the game was running and had already saved it. Nothing is damaged, the slot loads normally after a restart.</p></details>
+ <details><summary>Where are the Resident Evil 4 Remake save files?</summary><p>In your Steam folder: <code>Steam\userdata\&lt;your account&gt;\2050650\remote\win64_save</code>. The slots are called <code>data001Slot.bin</code> and so on, the profile is <code>data00-1.bin</code>. The editor finds the folder by itself.</p></details>
+ <details><summary>Can I use a save I downloaded, or one from a friend?</summary><p>Yes. Saves are tied to a Steam account, so a foreign file does not load as it is. Choose <b>Re-sign save (SteamID)</b> on the start screen, drop the files in, and install them or download them as a .zip.</p></details>
+ <details><summary>Windows opens the start file in Notepad</summary><p>Right-click <code>Start RE4 Save Editor.js</code>, choose <b>Open with</b>, then <b>Microsoft Windows Based Script Host</b>.</p></details>
+ <details><summary>My antivirus complains about the download</summary><p>One engine on VirusTotal tends to flag the small script that starts the editor. The whole source is on GitHub, and the notes of every release give the SHA-256 sums so you can check the files yourself.</p></details>
+ <details><summary>A bonus weapon disappeared from my case</summary><p>The game removes bonus and DLC weapons that are not unlocked for you. Unlock the bonus weapon in the profile first. Paid DLC has to be owned on Steam.</p></details>
+ <details><summary>How do I undo a save I regret?</summary><p>Open the slot, then <b>More</b>, <b>Restore from backup</b>. Every write leaves a copy of the file from before.</p></details>
+ <details><summary>I found a bug</summary><p>Please report it on <a href="https://github.com/distrix11/RE4-Remake-Save-Editor/issues">GitHub Issues</a> or Nexus Mods: what you did and what happened. <b>Copy diagnostics</b> in the settings gives the technical details.</p></details>
+</div></section>
+
+<section class="band end"><div class="wrap">
+ <h2>Pack your case</h2>
+ <div class="row"><a class="btn main" href="https://github.com/distrix11/RE4-Remake-Save-Editor/releases/latest"><svg class="i" aria-hidden="true"><use href="#down"/></svg>Download for Windows</a><a class="btn" href="https://github.com/distrix11/RE4-Remake-Save-Editor">Source on GitHub</a></div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+ <p>MIT licensed. Save encryption ported from <a href="https://github.com/mi5hmash/LimebrellaSharp">LimebrellaSharp</a> by Michał Gębicki, field names from <a href="https://github.com/alphazolam/RE_RSZ">RE_RSZ</a> by alphazolam, item numbers from the "Ultimate Item ID List" by kTeo.</p>
+ <p>Created by distrix11, co-authored with Claude (Anthropic). By the same author: <a href="https://distrix11.github.io/Remnant2Editor/">Remnant 2 Save Editor</a>.</p>
+ <p>A fan project, not affiliated with Capcom or Valve. Resident Evil is a trademark of Capcom. Contains no game files. This page has no cookies and no tracking.</p>
+</div></footer>
+
+<dialog id="zoom" aria-label="Screenshot"><img alt=""></dialog>
+<script>
+(function(){
+ var root=document.documentElement,$=function(s){return document.querySelector(s)},all=function(s){return [].slice.call(document.querySelectorAll(s))};
+ all("[data-set]").forEach(function(b){b.addEventListener("click",function(){
+  root.dataset.theme=b.dataset.set;$("#stage").src="site/case-"+b.dataset.set+".webp";
+  all("[data-set]").forEach(function(x){x.setAttribute("aria-pressed",x===b)});
+  $("meta[name=theme-color]").content=getComputedStyle(root).getPropertyValue("--bg").trim();
+ })});
+ var zoom=$("#zoom");
+ all(".shot").forEach(function(s){s.addEventListener("click",function(){var i=s.querySelector("img"),z=zoom.querySelector("img");z.src=i.src;z.alt=i.alt;zoom.showModal()})});
+ zoom.addEventListener("click",function(){zoom.close()});
+
+ // the little case: name, picture, width and height in cells (as in the game), place
+ var W=10,H=7,foam=$("#foam"),drag=null,spot=null;
+ var items=[["Shotgun W-870","w870",8,2,1,4],["Red9","red9",3,2,6,1],["Broken Butterfly","butterfly",3,2,1,0],["Combat Knife","knife",1,3,0,2],
+  ["Green Herb","herb_green",1,2,4,1],["Red Herb","herb_red",1,2,9,2],["First Aid Spray","spray",1,2,2,2],["Flash Grenade","flash",1,2,5,2],
+  ["Shotgun Ammo","ammo_shotgun",2,1,7,6],["Magnum Ammo","ammo_magnum",2,1,3,3],["Handgun Ammo","ammo_handgun",2,1,7,0],["Golden Egg","egg",1,1,0,0],["Black Bass","bass",2,1,0,6]]
+  .map(function(a){return {name:a[0],pic:a[1],w:a[2],h:a[3],x:a[4],y:a[5],turn:false}});
+ function free(it,x,y,w,h){return x>=0&&y>=0&&x+w<=W&&y+h<=H&&items.every(function(o){return o===it||o.x===null||x>=o.x+o.w||o.x>=x+w||y>=o.y+o.h||o.y>=y+h})}
+ function put(el,x,y,w,h){el.style.left=x/W*100+"%";el.style.top=y/H*100+"%";el.style.width=w/W*100+"%";el.style.height=h/H*100+"%"}
+ function draw(it){put(it.el,it.x,it.y,it.w,it.h);it.el.classList.toggle("turn",it.turn);
+  var s=it.el.firstChild;s.style.width=(it.turn?it.h/it.w:1)*100+"%";s.style.height=(it.turn?it.w/it.h:1)*100+"%"}
+ function turn(it){var w=it.h,h=it.w;
+  for(var d=0;d<9;d++)for(var dy=-d;dy<=d;dy++)for(var dx=-d;dx<=d;dx++)if(Math.max(Math.abs(dx),Math.abs(dy))===d&&free(it,it.x+dx,it.y+dy,w,h)){it.x+=dx;it.y+=dy;it.w=w;it.h=h;it.turn=!it.turn;draw(it);return}}
+ function cell(e){var r=foam.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H}}
+ function mark(){var x=Math.round(drag.x),y=Math.round(drag.y);x=Math.max(0,Math.min(W-drag.it.w,x));y=Math.max(0,Math.min(H-drag.it.h,y));
+  drag.to=free(drag.it,x,y,drag.it.w,drag.it.h)?{x:x,y:y}:null;if(!spot){spot=document.createElement("div");foam.append(spot)}spot.className="spot"+(drag.to?"":" no");put(spot,x,y,drag.it.w,drag.it.h)}
+ function drop(){if(!drag)return;var d=drag;drag=null;d.it.el.classList.remove("drag");if(d.to){d.it.x=d.to.x;d.it.y=d.to.y}else if(d.back){var w=d.it.w;d.it.w=d.it.h;d.it.h=w;d.it.turn=!d.it.turn}draw(d.it);if(spot){spot.remove();spot=null}}
+ items.forEach(function(it){
+  var b=it.el=document.createElement("button");b.type="button";b.className="it";b.title=it.name;b.setAttribute("aria-label",it.name+". Arrow keys move it, R turns it.");
+  var s=document.createElement("span"),i=new Image;i.src="site/items/"+it.pic+".webp";i.alt="";i.draggable=false;s.append(i);b.append(s);foam.append(b);draw(it);
+  b.addEventListener("pointerdown",function(e){if(e.button)return;var c=cell(e);drag={it:it,dx:c.x-it.x,dy:c.y-it.y,x:it.x,y:it.y,sx:e.clientX,sy:e.clientY,on:false,to:null};b.setPointerCapture(e.pointerId)});
+  b.addEventListener("pointermove",function(e){if(!drag||drag.it!==it)return;if(!drag.on&&Math.abs(e.clientX-drag.sx)+Math.abs(e.clientY-drag.sy)<5)return;
+   drag.on=true;b.classList.add("drag");var c=cell(e);drag.x=c.x-drag.dx;drag.y=c.y-drag.dy;put(b,drag.x,drag.y,it.w,it.h);mark()});
+  b.addEventListener("pointerup",drop);b.addEventListener("pointercancel",drop);
+  b.addEventListener("dblclick",function(){turn(it)});
+  b.addEventListener("keydown",function(e){var m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+   if(m){e.preventDefault();if(free(it,it.x+m[0],it.y+m[1],it.w,it.h)){it.x+=m[0];it.y+=m[1];draw(it)}}});
+ });
+ var over=null;foam.addEventListener("pointerover",function(e){over=e.target.closest(".it")});foam.addEventListener("pointerleave",function(){over=null});
+ document.addEventListener("keydown",function(e){if(e.code!=="KeyR"||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(drag&&drag.on){var it=drag.it,w=it.w;it.w=it.h;it.h=w;it.turn=!it.turn;drag.dx=it.w/2;drag.dy=it.h/2;draw(it);put(it.el,drag.x,drag.y,it.w,it.h);drag.back=!drag.back;mark();return}
+  var el=over||(document.activeElement&&document.activeElement.closest(".it")),x=items.filter(function(o){return o.el===el})[0];if(x)turn(x)});
+ $("#sort").addEventListener("click",function(){
+  var o=items.slice().sort(function(a,b){return b.w*b.h-a.w*a.h||b.h-a.h});var old=items.map(function(i){return [i.x,i.y]});items.forEach(function(i){i.x=null});
+  var ok=o.every(function(it){for(var y=0;y<H;y++)for(var x=0;x<W;x++)if(free(it,x,y,it.w,it.h)){it.x=x;it.y=y;return true}return false});
+  items.forEach(function(i,k){if(!ok){i.x=old[k][0];i.y=old[k][1]}draw(i)})});
+})();
+</script>
+</body>
+</html>
