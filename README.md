@@ -2,6 +2,7 @@
 
 <p align="center"><a href="https://github.com/distrix11/RE4-Remake-Save-Editor/releases"><img src="docs/btn-github.png" alt="Download from GitHub Releases" height="56"></a>&nbsp;&nbsp;<a href="https://www.nexusmods.com/residentevil42023/mods/8173?tab=files"><img src="docs/btn-nexus.png" alt="Download from Nexus Mods" height="56"></a></p>
 <p align="center"><b>GitHub:</b> nothing to install, extract the zip and double-click <code>Start RE4 Save Editor.js</code>.<br><b>Nexus Mods:</b> script package, needs <a href="https://nodejs.org">Node.js</a> 20+, double-click <code>Start RE4 Save Editor.js</code>.</p>
+<p align="center"><a href="https://distrix11.github.io/RE4-Remake-Save-Editor/"><b>Website</b></a>: what the editor can do, in pictures</p>
 
 # RE4 Remake Save Editor
 
