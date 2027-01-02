@@ -23,6 +23,7 @@ async function openSettings() {
   try {
     const s = await api('settings');
     $('#setDir').value = s.saveDir || '';
+    $('#setDots').value = s.weaponDots;
     $('#setVersion').textContent = 'RE4 Save Editor ' + s.version + ' · config file: app/config.json';
     const box = $('#setCands'); box.innerHTML = '';
     if (!s.candidates.length) box.innerHTML = '<div class="dim" style="font-size:12px">' + esc(t('noFolders')) + '</div>';
@@ -44,6 +45,7 @@ async function applyFolder(dir) {
     toast(t('saveFolderSet'), 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }
+$('#setDots').onchange = (e) => api('weapon-dots', { mode: e.target.value }).catch((x) => toast(x.message, 'err'));
 $('#bSettings').onclick = openSettings;
 $('#tabSettings').onclick = openSettings;
 $('#settingsClose').onclick = () => $('#settingsModal').classList.remove('on');

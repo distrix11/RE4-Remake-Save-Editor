@@ -764,6 +764,16 @@ async function online() {
         arr.items = arr.items.filter((i) => T.parsed.nodes[i].c !== 'chainsaw.NewMarkRequest_InGameShopCustom'); arr.cnt = arr.items.length;
         T.buf = ser(T.parsed, T.buf).buf; T.parsed = prs(T.buf);
         const none = shape().length, before = EXT.slotNewMarks(T).unread, done = EXT.clearSlotNewMarks(T), mine = shape();
+        {
+          const U = { name: v15Slot, buf: Buffer.from(T.buf), parsed: prs(T.buf) };
+          const marks = () => U.parsed.nodes.filter((n) => n.c === 'chainsaw.NewMarkRequest_InGameShopCustom').length;
+          const own = EXT.ownWeapons(U), one = [...own].find((id) => (EXT.UPGRADE_KINDS[4000 + (id - 274835456) / 1600] || []).length);
+          const all = marks(), list = U.parsed.nodes.find((n) => n.k === 'a' && n.n === 'Requests');
+          list.items = list.items.filter((i) => U.parsed.nodes[i].c !== 'chainsaw.NewMarkRequest_InGameShopCustom'); list.cnt = list.items.length;
+          U.buf = ser(U.parsed, U.buf).buf; U.parsed = prs(U.buf);
+          const none2 = EXT.markWeaponsSeen(U, own);
+          if (one) { own.delete(one); const n1 = EXT.markWeaponsSeen(U, own); check('Only the added weapon gets its dots marked as seen', none2 === 0 && n1 === EXT.UPGRADE_KINDS[4000 + (one - 274835456) / 1600].length && marks() === n1 && n1 <= all); }
+        }
         check('Upgrade dots of own weapons are added as seen, exactly like the game writes them', none === 0 && mine.length === before && done.changed === before &&
           done.slotNewMarks.unread === 0 && mine.every((x) => game.has(x)) && EXT.clearSlotNewMarks(T).changed === 0, JSON.stringify([none, before, done.changed, mine.length, game.size]));
       }

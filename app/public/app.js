@@ -41,6 +41,7 @@ const slotTitle = (n) => {
   return n;
 };
 const itemName = (it) => userNames[it.itemId.value] || it.name;
+const catRank = (c) => { const k = Object.keys(cfg.categories).indexOf(c); return k < 0 ? 99 : k; }; // unknown things last
 const catName = (c) => (c === 'key' ? t('invKeys') : c === 'treasure' ? t('invTreasures') : t('cat_' + (c && cfg.categories[c] ? c : 'other')));
 
 function setButtons() { const on = !!(data && cur); $('#bMore').disabled = !on; for (const id of ['bRevert', 'bCheckpoint', 'bRestore', 'bOut', 'bGame']) if ($('#' + id)) $('#' + id).disabled = !on;
@@ -315,7 +316,7 @@ function render() {
   view.style.minHeight = view.offsetHeight + 'px'; // no jump while the page is rebuilt
   view.innerHTML = '';
   const list = data.isSlot
-    ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ['run', t('tabRun')], ...(data.quests && data.quests.length ? [['quests', t('tabQuestsShort')]] : []), ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ...(data.files ? [['files', t('tabFiles')]] : []), ...((data.charms || data.gallery) ? [['extras', t('tabExtras')]] : []), ['achievements', t('tabAchievements')], ['tree', t('tabAdvanced')]]
+    ? [['money', t('tabOverview')], ['inv', t('tabInventory')], ...(data.treasures ? [['treasures', t('tabTreasures')]] : []), ...((data.charms || data.gallery) ? [['extras', t('tabExtras')]] : []), ['run', t('tabRun')], ...(data.quests && data.quests.length ? [['quests', t('tabQuestsShort')]] : []), ...(data.files ? [['files', t('tabFiles')]] : []), ['achievements', t('tabAchievements')], ['tree', t('tabAdvanced')]]
     : [...(data.profile ? [['profile', t('tabProfile')]] : []), ...(data.mercenaries ? [['mercenaries', t('tabMercenaries')]] : []), ...(data.tutorials ? [['tutorials', t('tabTutorials')]] : []), ['tree', t('tabFileData')]];
   const tabs = document.createElement('div'); tabs.className = 'tabs';
   for (const [k, t] of list) {
@@ -854,7 +855,7 @@ function renderInventory(root) {
 
   const bar = document.createElement('div'); bar.className = 'toolbar';
   const q = document.createElement('input'); q.placeholder = t('searchPlaceholder'); q.value = ui.q;
-  const cats = [...new Set(inv.items.map((i) => i.cat || 'other'))];
+  const cats = [...new Set(inv.items.map((i) => i.cat || 'other'))].sort((a, b) => catRank(a) - catRank(b));
   const sel = document.createElement('select');
   sel.innerHTML = '<option value="all">' + esc(t('allCategories')) + '</option>' + cats.map((c) => `<option value="${c}">${esc(catName(c === 'other' ? null : c))}</option>`).join('');
   sel.value = cats.includes(ui.cat) ? ui.cat : 'all'; ui.cat = sel.value;
@@ -885,7 +886,7 @@ function sortedItems(items) {
   const ql = ui.q.trim().toLowerCase();
   let list = items.filter((it) => (ui.cat === 'all' || (it.cat || 'other') === ui.cat) &&
     (!ql || String(itemName(it) || '').toLowerCase().includes(ql) || String(it.itemId.value).includes(ql)));
-  const key = { game: (a) => a.idx, name: (a) => String(itemName(a) || 'zzz' + a.itemId.value).toLowerCase(), cat: (a) => catName(a.cat) + '|' + String(itemName(a) || '').toLowerCase(),
+  const key = { game: (a) => a.idx, name: (a) => String(itemName(a) || 'zzz' + a.itemId.value).toLowerCase(), cat: (a) => String(catRank(a.cat)).padStart(2, '0') + '|' + String(itemName(a) || '').toLowerCase(),
     count: (a) => (a.count ? Number(a.count.value) : 0), id: (a) => Number(a.itemId.value) }[ui.sort];
   list = list.slice().sort((a, b) => { const x = key(a), y = key(b); return (x > y ? 1 : x < y ? -1 : 0) * ui.dir; });
   return list;
@@ -1185,7 +1186,7 @@ function drawAdd() {
   const cats = Object.keys(cfg.categories).filter((c) => !['weapon', 'money'].includes(c));
   const box = $('#addCats'); box.innerHTML = '';
   const all = document.createElement('button'); all.className = 'chip' + (add.cat === 'all' ? ' on' : ''); all.textContent = t('questFilterAll'); all.onclick = () => { add.cat = 'all'; drawAdd(); }; box.append(all);
-  for (const c of cats) { const b = document.createElement('button'); b.className = 'chip' + (add.cat === c ? ' on' : ''); b.innerHTML = ic(c) + esc(cfg.categories[c]); b.onclick = () => { add.cat = c; drawAdd(); }; box.append(b); }
+  for (const c of cats) { const b = document.createElement('button'); b.className = 'chip' + (add.cat === c ? ' on' : ''); b.innerHTML = ic(c) + esc(catName(c)); b.onclick = () => { add.cat = c; drawAdd(); }; box.append(b); }
   const ql = add.q.trim().toLowerCase();
   const rows = Object.entries(cfg.catalog).filter(([id, v]) => !['weapon', 'money'].includes(v.c) && !v.x && (v.c !== 'throw' || / (Grenade|Egg)$/.test(v.n)) && (ql || add.cat === 'all' || v.c === add.cat) &&
     (!ql || (userNames[id] || v.n).toLowerCase().includes(ql) || id.includes(ql))).sort((a, b) => a[1].n.localeCompare(b[1].n));

@@ -2000,22 +2000,45 @@ function clearSlotNewMarks(S) {
       changed++;
     }
   }
-  const missing = reqs.k === 'a' && reqs.et === 0x11 ? missingUpgradeMarks(S, reqs) : [];
-  if (missing.length) {
-    const nodes = S.parsed.nodes;
-    const val = (p, n, fh, tag, sz, v) => { const data = Buffer.alloc(sz); data.writeIntLE(v, 0, sz); const id = nodes.length; nodes.push({ k: 'v', n, p, id, fh, tag, sz, data }); return [n, id, fh]; };
-    for (const [item, kind] of missing) {
-      const o = { k: 'o', n: '', p: reqs.id, id: nodes.length, ch: 2156230312, c: 'chainsaw.NewMarkRequest_InGameShopCustom', f: [] };
-      nodes.push(o);
-      o.f.push(val(o.id, 'ItemIdHash', 109565202, 8, 4, item), val(o.id, 'CustomCategoryHash', 1457091437, 8, 4, kind), val(o.id, '_IsChecked', NM_CHK_FH, 2, 1, 1));
-      reqs.items.push(o.id); reqs.cnt += 1; changed++;
-    }
-    const out = serialize(S.parsed, S.buf);
-    const parsed = parse(out.buf);
-    if (parsed.trailer !== S.parsed.trailer) throw new Error('Internal error: the file tail changed');
-    S.buf = out.buf; S.parsed = parsed;
-  }
+  changed += insertUpgradeMarks(S, reqs, missingUpgradeMarks(S, reqs));
   return { ok: true, changed, slotNewMarks: slotNewMarks(S) };
+}
+
+function insertUpgradeMarks(S, reqs, missing) {
+  if (!missing.length || reqs.k !== 'a' || reqs.et !== 0x11) return 0;
+  const nodes = S.parsed.nodes;
+  const val = (p, n, fh, tag, sz, v) => { const data = Buffer.alloc(sz); data.writeIntLE(v, 0, sz); const id = nodes.length; nodes.push({ k: 'v', n, p, id, fh, tag, sz, data }); return [n, id, fh]; };
+  for (const [item, kind] of missing) {
+    const o = { k: 'o', n: '', p: reqs.id, id: nodes.length, ch: 2156230312, c: 'chainsaw.NewMarkRequest_InGameShopCustom', f: [] };
+    nodes.push(o);
+    o.f.push(val(o.id, 'ItemIdHash', 109565202, 8, 4, item), val(o.id, 'CustomCategoryHash', 1457091437, 8, 4, kind), val(o.id, '_IsChecked', NM_CHK_FH, 2, 1, 1));
+    reqs.items.push(o.id); reqs.cnt += 1;
+  }
+  const out = serialize(S.parsed, S.buf);
+  const parsed = parse(out.buf);
+  if (parsed.trailer !== S.parsed.trailer) throw new Error('Internal error: the file tail changed');
+  S.buf = out.buf; S.parsed = parsed;
+  return missing.length;
+}
+
+// Ids of the weapons in the case and storage
+const ownWeapons = (S) => new Set([...(((INV.model(S) || [])[0] || {}).items || []), ...(INV.storage(S) || [])].filter((i) => i.cls === 'WeaponItem').map((i) => Number(i.itemId.value)));
+
+// Weapons that were just added: their upgrade dots are marked as seen, all other dots stay
+function markWeaponsSeen(S, before) {
+  const nm = sec(S, 'NewMarkGuiManagerGameSaveData');
+  const reqs = nm && F(S, nm, 'Requests');
+  const added = [...ownWeapons(S)].filter((id) => !before.has(id));
+  if (!reqs || !reqs.items || !added.length) return 0;
+  const names = new Set(added.map((id) => hashText('it_wp' + (4000 + (id - 274835456) / 1600) + '_00_0') | 0));
+  let changed = 0;
+  for (const nid of reqs.items) {
+    const o = S.parsed.nodes[nid];
+    if (!o.c || !o.c.endsWith('NewMarkRequest_InGameShopCustom') || !names.has(Number(readValue(S.buf, F(S, o, 'ItemIdHash'))))) continue;
+    const chk = F(S, o, '_IsChecked');
+    if (Number(readValue(S.buf, chk)) === 0) { writeValue(S.buf, chk, '1'); changed++; }
+  }
+  return changed + insertUpgradeMarks(S, reqs, missingUpgradeMarks(S, reqs).filter(([item]) => names.has(item)));
 }
 
 // ---- 17. Compare Two Save Slots Snapshot -----------------------------------
@@ -2204,7 +2227,7 @@ module.exports = {
   playthrough, setPlaythrough,
   profileRewards, setProfileReward,
   craftingRecipes, unlockAllRecipes,
-  slotNewMarks, clearSlotNewMarks, UPGRADE_KINDS,
+  slotNewMarks, clearSlotNewMarks, ownWeapons, markWeaponsSeen, UPGRADE_KINDS,
   compareSnapshot,
   describeExtraChanges,
   SILVER_TOKEN_ID, GOLD_TOKEN_ID,

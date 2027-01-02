@@ -586,7 +586,12 @@ const routes = {
   // the one-time "Advanced is for experienced users" confirmation is remembered in config.json
   'POST /api/advanced-accept': async () => { cfg.advancedAccepted = true; const conf = readJsonSafe(CFG_PATH, {}); conf.advancedAccepted = true; fs.writeFileSync(CFG_PATH, JSON.stringify(conf, null, 2)); return { ok: true }; },
   'POST /api/update-dismiss': async (b) => { UPD.dismiss(b.version); return { ok: true }; },
-  'GET /api/settings': async () => ({ saveDir: cfg.saveDir, candidates: detectSaveDirs().map((c) => ({ dir: c.dir, account: c.account, mtime: c.mtime })), configFile: CFG_PATH, version: VERSION }),
+  'GET /api/settings': async () => ({ saveDir: cfg.saveDir, candidates: detectSaveDirs().map((c) => ({ dir: c.dir, account: c.account, mtime: c.mtime })), configFile: CFG_PATH, version: VERSION, weaponDots: cfg.weaponDots === 'keep' ? 'keep' : 'clear' }),
+  'POST /api/weapon-dots': async (b) => {
+    if (!['clear', 'keep'].includes(b.mode)) throw new Error('Invalid value');
+    cfg.weaponDots = b.mode; const conf = readJsonSafe(CFG_PATH, {}); conf.weaponDots = b.mode; fs.writeFileSync(CFG_PATH, JSON.stringify(conf, null, 2));
+    return { ok: true, weaponDots: b.mode };
+  },
   'POST /api/settings': async (b) => {
     const dir = path.resolve(String(b.saveDir || ''));
     let ok = false; try { ok = fs.statSync(dir).isDirectory() && fs.readdirSync(dir).some((x) => SAVE_RE.test(x)); } catch { /* not a folder */ }
@@ -751,12 +756,12 @@ const routes = {
   'POST /api/add-weapon': async (b) => {
     const S = need(b.name); guard(S);
     const n = caseCount(S);
-    if (b.lib && INV.STORAGE_ONLY.has(String(b.lib))) { const r = INV.libraryToStorage(S, String(b.lib), isSeparateWaysSlot(b.name)); S.dirty = true; return { ...r, ...fresh(S) }; }
-    if (b.lib) { const r = INV.addWeaponFromLibrary(S, String(b.lib), isSeparateWaysSlot(b.name)); S.dirty = true; return { ...r, ...placed(S, n, b.at), ...fresh(S) }; }
+    if (b.lib && INV.STORAGE_ONLY.has(String(b.lib))) { const r = withoutDots(S, () => INV.libraryToStorage(S, String(b.lib), isSeparateWaysSlot(b.name))); S.dirty = true; return { ...r, ...fresh(S) }; }
+    if (b.lib) { const r = withoutDots(S, () => INV.addWeaponFromLibrary(S, String(b.lib), isSeparateWaysSlot(b.name))); S.dirty = true; return { ...r, ...placed(S, n, b.at), ...fresh(S) }; }
     if (!SAVE_RE.test(b.from || '') || !/Slot\.bin$/.test(b.from) || b.from === b.name) throw new Error('Invalid source slot');
     if (isSeparateWaysSlot(b.from) !== isSeparateWaysSlot(b.name)) throw new Error('The game removes weapons of the other campaign (Separate Ways and the main game do not share weapons), so this copy would be lost. Take the weapon from a slot of the same campaign.');
     const buf = await unpackCached(b.from); const src = { name: b.from, buf, parsed: readSave(buf, b.from) };
-    const r = INV.addWeaponFrom(S, src, Number(b.idx)); S.dirty = true; return { ...r, ...placed(S, n, b.at), ...fresh(S) };
+    const r = withoutDots(S, () => INV.addWeaponFrom(S, src, Number(b.idx))); S.dirty = true; return { ...r, ...placed(S, n, b.at), ...fresh(S) };
   },
   'POST /api/quick-slot': async (b) => { const S = need(b.name); guard(S); const r = INV.setQuickSlot(S, Number(b.idx), Number(b.key)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/equip-weapon': async (b) => { const S = need(b.name); const r = INV.setEquipped(S, b.slot, b.idx); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
@@ -774,7 +779,7 @@ const routes = {
   },
   'POST /api/to-storage': async (b) => { const S = need(b.name); guard(S); const r = INV.caseToStorage(S, Number(b.idx)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/from-storage': async (b) => { const S = need(b.name); guard(S); const r = INV.storageToCase(S, Number(b.idx)); S.dirty = true; return { ...r, ...fresh(S) }; },
-  'POST /api/lib-to-storage': async (b) => { const S = need(b.name); guard(S); const r = INV.libraryToStorage(S, String(b.lib), isSeparateWaysSlot(b.name)); S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/lib-to-storage': async (b) => { const S = need(b.name); guard(S); const r = withoutDots(S, () => INV.libraryToStorage(S, String(b.lib), isSeparateWaysSlot(b.name))); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/dup': async (b) => { const S = need(b.name); guard(S); const r = INV.duplicateItem(S, Number(b.inv), Number(b.idx)); S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/quest-complete': async (b) => { const S = need(b.name); const r = INV.completeQuest(S, b.idx === 'all' ? 'all' : Number(b.idx)); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/tutorials': async (b) => { const S = need(b.name); const r = INV.setTutorials(S, b.action, b.idx); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
@@ -796,7 +801,7 @@ const routes = {
   'POST /api/playthrough': async (b) => { const S = need(b.name); guard(S); const r = EXT.setPlaythrough(S, !!b.ngPlus); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/profile-reward': async (b) => { const S = need(b.name); const r = EXT.setProfileReward(S, b.bonusId, b.mode); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/loadout-export': async (b) => { const S = need(b.name); return { ok: true, loadout: EXT.exportLoadout(S, isSeparateWaysSlot(b.name)) }; },
-  'POST /api/loadout-import': async (b) => { const S = need(b.name); guard(S); const r = EXT.importLoadout(S, b.loadout, isSeparateWaysSlot(b.name)); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
+  'POST /api/loadout-import': async (b) => { const S = need(b.name); guard(S); const r = withoutDots(S, () => EXT.importLoadout(S, b.loadout, isSeparateWaysSlot(b.name))); if (r.changed) S.dirty = true; return { ...r, ...fresh(S) }; },
   'POST /api/resign': async (b) => {
     const buf = Buffer.from(String(b.data || ''), 'base64');
     if (!LIME.isEncrypted(buf)) throw new Error('This is not a valid encrypted RE4 Remake save file (DSSS header missing)');
@@ -909,6 +914,13 @@ const routes = {
 };
 
 // Every request that changes the open file remembers how it was before, for "Undo". A request that fails half way is rolled back.
+// adds weapons; unless turned off in Settings, the Merchant's upgrade dots of the new ones are marked as seen
+function withoutDots(S, add) {
+  if (cfg.weaponDots === 'keep') return add();
+  const before = EXT.ownWeapons(S), r = add();
+  EXT.markWeaponsSeen(S, before);
+  return r;
+}
 function caseCount(S) { const m = INV.model(S)[0]; return m ? m.items.length : 0; }
 function placed(S, n, at) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {};
@@ -928,7 +940,7 @@ async function withUndo(key, body) {
   if (!S.buf.equals(before.buf)) { S.undo.push(before); if (S.undo.length > UNDO_STEPS) S.undo.shift(); S.redo = []; }
   return { ...result, undo: S.undo.length, redo: (S.redo || []).length };
 }
-const NO_SAVE_OK = new Set(['POST /api/shortcut', 'POST /api/advanced-accept', 'GET /api/whatsnew', 'POST /api/whatsnew-seen', 'GET /api/update', 'POST /api/update', 'POST /api/update-install', 'POST /api/update-dismiss', 'GET /api/config', 'GET /api/status', 'GET /api/settings', 'POST /api/settings', 'POST /api/browse', 'GET /api/diagnostics', 'POST /api/resign', 'POST /api/resign-batch']);
+const NO_SAVE_OK = new Set(['POST /api/shortcut', 'POST /api/advanced-accept', 'GET /api/whatsnew', 'POST /api/whatsnew-seen', 'GET /api/update', 'POST /api/update', 'POST /api/update-install', 'POST /api/update-dismiss', 'GET /api/config', 'GET /api/status', 'GET /api/settings', 'POST /api/settings', 'POST /api/weapon-dots', 'POST /api/browse', 'GET /api/diagnostics', 'POST /api/resign', 'POST /api/resign-batch']);
 const MIME = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8' };
 // Every open window of the editor holds one connection to /api/live. Started by a launcher (EXIT_WITH_WINDOW), the server stops by itself a few
 // seconds after the last window is gone (or when none ever appears). The launcher cannot tell reliably: Edge may hand a new window to an old

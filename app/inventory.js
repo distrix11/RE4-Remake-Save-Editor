@@ -7,9 +7,9 @@ const { parse, readValue, writeValue, isEditable } = require('./parser');
 const { serialize } = require('./serializer');
 
 // ---- catalog --------------------------------------------------------------
-const CATEGORIES = {
-  weapon: 'Weapons', throw: 'Throwables', ammo: 'Ammo and crafting', heal: 'Healing', acc: 'Accessories',
-  key: 'Key items', treasure: 'Treasures', special: 'Special (recipes, cases)', charm: 'Charms', money: 'Money',
+const CATEGORIES = { // in the order of the filter, the sorting and the Add item window
+  weapon: 'Weapons', ammo: 'Ammo and crafting', heal: 'Healing', throw: 'Throwables', acc: 'Accessories',
+  treasure: 'Treasures', charm: 'Charms', special: 'Special (recipes, cases)', key: 'Key items', money: 'Money',
 };
 const CATALOG = {};
 for (const line of fs.readFileSync(path.join(__dirname, 'catalog.txt'), 'utf8').split(/\r?\n/)) {

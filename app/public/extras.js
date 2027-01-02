@@ -1279,13 +1279,13 @@ function buildPaletteCommands() {
   if (cur) add(t('cmdGrpTabs'), 'home', t('allSlotsTitle'), '', 'home start slots', () => goHome());
   if (data && data.isSlot) {
     add(t('cmdGrpTabs'), 'coin', t('tabOverview'), '', 'money ptas spinel health', () => { tab = 'money'; render(); });
-    add(t('cmdGrpTabs'), 'clock', t('tabRun'), '', 'playthrough challenges stats s+ rank difficulty castellans merchant', () => { tab = 'run'; render(); });
     add(t('cmdGrpTabs'), 'case', t('tabInventory'), t('viewList'), 'inventory weapons items ammo', () => { tab = 'inv'; ui.view = 'list'; render(); });
     add(t('cmdGrpTabs'), 'grid', t('tabInventory') + ' (' + t('viewCase') + ')', '', 'case 3d grid attache', () => { tab = 'inv'; ui.inv = 0; ui.view = '3d'; render(); });
-    if (data.quests && data.quests.length) add(t('cmdGrpTabs'), 'quest', t('tabQuests'), '', 'merchant requests', () => { tab = 'quests'; render(); });
     if (data.treasures) add(t('cmdGrpTabs'), 'treasure', t('tabTreasures'), '', 'treasures gems', () => { tab = 'treasures'; render(); });
-    if (data.files) add(t('cmdGrpTabs'), 'file', t('tabFiles'), '', 'files documents radio notes', () => { tab = 'files'; render(); });
     if (data.charms || data.gallery) add(t('cmdGrpTabs'), 'charm', t('tabExtras'), '', 'charms shooting gallery tokens', () => { tab = 'extras'; render(); });
+    add(t('cmdGrpTabs'), 'clock', t('tabRun'), '', 'playthrough challenges stats s+ rank difficulty castellans merchant', () => { tab = 'run'; render(); });
+    if (data.quests && data.quests.length) add(t('cmdGrpTabs'), 'quest', t('tabQuests'), '', 'merchant requests', () => { tab = 'quests'; render(); });
+    if (data.files) add(t('cmdGrpTabs'), 'file', t('tabFiles'), '', 'files documents radio notes', () => { tab = 'files'; render(); });
     add(t('cmdGrpTabs'), 'trophy', t('tabAchievements'), '', 'achievements steam', () => { tab = 'achievements'; render(); });
     add(t('cmdGrpTabs'), 'tools', t('tabAdvanced'), '', 'tree raw fields', () => { tab = 'tree'; render(); });
   } else if (data && !data.isSlot) {
