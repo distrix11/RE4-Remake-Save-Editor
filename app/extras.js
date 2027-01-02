@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const { parse, readValue, writeValue, isEditable } = require('./parser');
 const { serialize } = require('./serializer');
 const INV = require('./inventory');
+const { hashText } = require('./murmur');
 
 const F = (S, o, name) => {
   if (!o || o.k !== 'o') return null;
@@ -1944,6 +1945,37 @@ function unlockAllRecipes(S, isSw) {
 }
 
 // ---- 16. In-Slot Orange NEW Dots Cleaner (NewMarkGuiManagerGameSaveData) ---
+// The Merchant's upgrade dots: one NewMarkRequest_InGameShopCustom per weapon and kind of upgrade, named by
+// the hashes of the item ("it_wp4000_00_0") and the kind. The game adds them for every weapon when the
+// Merchant opens, so a slot of the first chapter has none. Kinds per weapon as in real saves; weapons that
+// the Merchant cannot upgrade are not listed.
+const UPGRADE_KINDS = (() => {
+  const A = 'AttackUp', M = 'AmmoMaxUp', R = 'ReloadSpeed', F = 'Rapid', out = {};
+  for (const n of [4000, 4001, 4002, 4003, 4004, 4100, 4101, 4102, 4400, 4401, 4500, 4501, 4502, 4600, 6000, 6001, 6100, 6103, 6105, 6112, 6113, 6114]) out[n] = [A, M, R, F];
+  for (const n of [4200, 4201, 4202, 4402, 6101, 6104]) out[n] = [A, M, R];
+  for (const n of [5000, 5001, 5006, 6107]) out[n] = [A, 'Strength'];
+  for (const n of [4701, 6108]) out[n] = [A];
+  out[6102] = [A, R];
+  return out;
+})();
+const upgradeKey = (o, S) => readValue(S.buf, F(S, o, 'ItemIdHash')) + ':' + readValue(S.buf, F(S, o, 'CustomCategoryHash'));
+
+// Upgrade dots of the weapons in the case and storage that the game has not added yet
+function missingUpgradeMarks(S, reqs) {
+  const have = new Set();
+  for (const nid of reqs.items) { const o = S.parsed.nodes[nid]; if (o.c && o.c.endsWith('NewMarkRequest_InGameShopCustom')) have.add(upgradeKey(o, S)); }
+  const out = [], inv = INV.model(S) || [];
+  for (const it of [...((inv[0] && inv[0].items) || []), ...(INV.storage(S) || [])]) {
+    if (it.cls !== 'WeaponItem') continue;
+    const no = 4000 + (Number(it.itemId.value) - 274835456) / 1600;
+    for (const kind of UPGRADE_KINDS[no] || []) {
+      const a = hashText('it_wp' + no + '_00_0') | 0, b = hashText(kind) | 0;
+      if (!have.has(a + ':' + b)) { have.add(a + ':' + b); out.push([a, b]); }
+    }
+  }
+  return out;
+}
+
 function slotNewMarks(S) {
   const nm = sec(S, 'NewMarkGuiManagerGameSaveData');
   const reqs = nm && F(S, nm, 'Requests');
@@ -1953,7 +1985,7 @@ function slotNewMarks(S) {
     const chk = F(S, S.parsed.nodes[nid], '_IsChecked');
     if (chk && Number(readValue(S.buf, chk)) === 0) unread++;
   }
-  return { total: reqs.items.length, unread };
+  return { total: reqs.items.length, unread: unread + missingUpgradeMarks(S, reqs).length };
 }
 
 function clearSlotNewMarks(S) {
@@ -1967,6 +1999,21 @@ function clearSlotNewMarks(S) {
       writeValue(S.buf, chk, '1');
       changed++;
     }
+  }
+  const missing = reqs.k === 'a' && reqs.et === 0x11 ? missingUpgradeMarks(S, reqs) : [];
+  if (missing.length) {
+    const nodes = S.parsed.nodes;
+    const val = (p, n, fh, tag, sz, v) => { const data = Buffer.alloc(sz); data.writeIntLE(v, 0, sz); const id = nodes.length; nodes.push({ k: 'v', n, p, id, fh, tag, sz, data }); return [n, id, fh]; };
+    for (const [item, kind] of missing) {
+      const o = { k: 'o', n: '', p: reqs.id, id: nodes.length, ch: 2156230312, c: 'chainsaw.NewMarkRequest_InGameShopCustom', f: [] };
+      nodes.push(o);
+      o.f.push(val(o.id, 'ItemIdHash', 109565202, 8, 4, item), val(o.id, 'CustomCategoryHash', 1457091437, 8, 4, kind), val(o.id, '_IsChecked', NM_CHK_FH, 2, 1, 1));
+      reqs.items.push(o.id); reqs.cnt += 1; changed++;
+    }
+    const out = serialize(S.parsed, S.buf);
+    const parsed = parse(out.buf);
+    if (parsed.trailer !== S.parsed.trailer) throw new Error('Internal error: the file tail changed');
+    S.buf = out.buf; S.parsed = parsed;
   }
   return { ok: true, changed, slotNewMarks: slotNewMarks(S) };
 }
@@ -2157,7 +2204,7 @@ module.exports = {
   playthrough, setPlaythrough,
   profileRewards, setProfileReward,
   craftingRecipes, unlockAllRecipes,
-  slotNewMarks, clearSlotNewMarks,
+  slotNewMarks, clearSlotNewMarks, UPGRADE_KINDS,
   compareSnapshot,
   describeExtraChanges,
   SILVER_TOKEN_ID, GOLD_TOKEN_ID,

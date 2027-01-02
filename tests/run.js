@@ -752,6 +752,20 @@ async function online() {
         const cnm = await api('clear-slot-newmarks', { name: v15Slot });
         await api('revert', { name: v15Slot });
         check('v1.6.0 clear-slot-newmarks marks all unread NEW dots as seen', !cnm.error && cnm.slotNewMarks && cnm.slotNewMarks.unread === 0, cnm.error);
+        // a slot before the first Merchant has no upgrade dots: the editor adds them as seen, the same way the game writes them
+        const EXT = require('../app/extras'), LIME = require('../app/lime'), { serialize: ser } = require('../app/serializer');
+        const { parse: prs, readValue: rv } = require('../app/parser');
+        const raw = Buffer.from(LIME.unpack(fs.readFileSync(path.join(dir, v15Slot)), Number(path.basename(path.resolve(dir, '..', '..', '..')))));
+        const T = { name: v15Slot, buf: raw, parsed: prs(raw) };
+        const shape = () => T.parsed.nodes.filter((n) => n.c === 'chainsaw.NewMarkRequest_InGameShopCustom')
+          .map((o) => o.ch + ' ' + o.f.map((x) => { const n = T.parsed.nodes[x[1]]; return [x[0], n.fh, n.tag, n.sz, x[0] === '_IsChecked' ? '' : rv(T.buf, n)].join(); }).join(' '));
+        EXT.clearSlotNewMarks(T);
+        const game = new Set(shape()), arr = T.parsed.nodes.find((n) => n.k === 'a' && n.n === 'Requests');
+        arr.items = arr.items.filter((i) => T.parsed.nodes[i].c !== 'chainsaw.NewMarkRequest_InGameShopCustom'); arr.cnt = arr.items.length;
+        T.buf = ser(T.parsed, T.buf).buf; T.parsed = prs(T.buf);
+        const none = shape().length, before = EXT.slotNewMarks(T).unread, done = EXT.clearSlotNewMarks(T), mine = shape();
+        check('Upgrade dots of own weapons are added as seen, exactly like the game writes them', none === 0 && mine.length === before && done.changed === before &&
+          done.slotNewMarks.unread === 0 && mine.every((x) => game.has(x)) && EXT.clearSlotNewMarks(T).changed === 0, JSON.stringify([none, before, done.changed, mine.length, game.size]));
       }
       if (slots.length >= 2) {
         const cmp = await api('compare-slots', { slotA: slots[0], slotB: slots[1] });
